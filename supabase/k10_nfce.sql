@@ -90,6 +90,29 @@ begin
 end
 $$;
 
+-- o CEO libera o gerente pelo portal (Equipe › Novo acesso): a função do portal passa a aceitar 'gerente'
+create or replace function public.k10_admin_equipe_salvar(p_email text, p_login text, p_nome text, p_papel text)
+returns jsonb
+language plpgsql
+security definer
+set search_path to 'public'
+as $function$
+begin
+  if public.k10_papel() is distinct from 'admin' then raise exception 'Sem permissão.'; end if;
+  if p_papel not in ('admin', 'driver', 'gerente') then return jsonb_build_object('erro', 'Papel inválido.'); end if;
+  if coalesce(p_login, '') !~ '^[a-z0-9._-]{3,30}$' then
+    return jsonb_build_object('erro', 'Usuário inválido (use letras minúsculas, números, ponto ou traço).');
+  end if;
+  if not exists (select 1 from auth.users where lower(email) = lower(p_email)) then
+    return jsonb_build_object('erro', 'Crie primeiro o usuário ' || p_email || ' no Supabase (Authentication › Users).');
+  end if;
+  insert into public.k10_equipe (email, login, nome, papel, ativo)
+  values (lower(p_email), lower(p_login), left(coalesce(nullif(trim(p_nome), ''), p_login), 60), p_papel, true)
+  on conflict (email) do update set login = excluded.login, nome = excluded.nome, papel = excluded.papel, ativo = true;
+  return jsonb_build_object('ok', true);
+end
+$function$;
+
 -- Para liberar um gerente sem usar o portal (troque usuario e nome):
 --   1) Supabase › Authentication › Users › Add user: usuario@k10delivery.app + senha forte (Auto Confirm)
 --   2) insert into public.k10_equipe (email, login, nome, papel, ativo)
