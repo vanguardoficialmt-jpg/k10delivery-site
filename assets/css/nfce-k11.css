@@ -87,3 +87,7 @@
 .nf-semcod-ean{width:170px;min-height:38px;border-radius:10px;border:1px dashed #2ec0ff;background:#0f1428;color:#fff;padding:6px 10px;font-size:14px;letter-spacing:.5px}
 .nf-mes{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap}
 .nf-mes .field{max-width:220px}
+.nf-ean-tab{width:150px;padding:7px 9px;border-radius:9px;border:1px solid #3b4158;background:#0b1024;color:#fff;font:600 13px/1.2 Inter,system-ui,sans-serif;letter-spacing:.02em}
+.nf-ean-tab:focus{outline:0;border-color:#3d9bff;box-shadow:0 0 0 3px #3d9bff33}
+.nf-ean-tab.ok{border-color:#27b866}
+html.k10-light .nf-ean-tab{background:#fff;color:#111;border-color:#c9d3e3}

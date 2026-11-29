@@ -233,14 +233,20 @@ async function lojaPausada(): Promise<boolean> {
 }
 
 /* ---------------- produtos ---------------- */
-type Produto = { id: string; nome: string; descricao: string; categoria: string; marca: string; preco: number; estoque: number | null };
+type Produto = { id: string; nome: string; descricao: string; categoria: string; marca: string; preco: number; estoque: number | null; ean: string };
 function numero(v: unknown): number | null {
   if (v === null || v === undefined || v === '') return null;
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
 }
 async function produtos(cfg: Config): Promise<Produto[]> {
-  const linhas = await banco('k10_catalogo?select=id,publico,ordem&tipo=eq.p&order=ordem.asc');
+  // código de barras: o mesmo do cadastro fiscal (Preços e margem › Editar ou Cupom fiscal K11)
+  const [linhas, est] = await Promise.all([
+    banco('k10_catalogo?select=id,publico,ordem&tipo=eq.p&order=ordem.asc'),
+    banco('k10_estado?select=dados&chave=eq.fiscal').catch(() => null),
+  ]);
+  const fiscal = (Array.isArray(est) && est[0] && est[0].dados) || {};
+  const fp = (fiscal && typeof fiscal.produtos === 'object' && fiscal.produtos) || {};
   const fora = new Set(cfg.opcoes.ocultar);
   const lista: Produto[] = [];
   for (const l of Array.isArray(linhas) ? linhas : []) {
@@ -257,7 +263,8 @@ async function produtos(cfg: Config): Promise<Produto[]> {
     // com "todas as mercadorias" o totem não limita pelo estoque (a baixa continua acontecendo na venda)
     const estoque = todos || est === null ? null : Math.floor(est);
     if (!todos && (est === null ? !cfg.opcoes.mostrar_sem_estoque : est <= 0)) continue;
-    lista.push({ id: String(l.id), nome, descricao: String(p.description || ''), categoria, marca: String(p.brand || ''), preco, estoque });
+    const ean = String((fp[l.id] && fp[l.id].ean) || '').replace(/\D/g, '').slice(0, 14);
+    lista.push({ id: String(l.id), nome, descricao: String(p.description || ''), categoria, marca: String(p.brand || ''), preco, estoque, ean });
   }
   return lista;
 }

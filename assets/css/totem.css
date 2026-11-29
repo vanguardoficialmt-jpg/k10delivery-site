@@ -409,3 +409,5 @@ img{-webkit-user-drag:none;user-select:none}
 
 /* fotos nítidas: nada de 3D permanente em cima das fotos dos produtos */
 .tt-prod-foto img,.tt-cat-fotos img,.tt-c3d-foto img,.tt-sl-img,.tt-cl img{image-rendering:auto}
+.tt-cl.lido{animation:ttLido .7s ease}
+@keyframes ttLido{0%{box-shadow:inset 0 0 0 3px var(--go1);background:#e9fbf0}100%{box-shadow:inset 0 0 0 1px var(--linha)}}

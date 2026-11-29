@@ -223,7 +223,11 @@
     var j = await api('inicio');
     S.dados = j; S.carregadoEm = Date.now(); S.ultimoErro = '';
     S.prods = Array.isArray(j.produtos) ? j.produtos : [];
-    S.porId = {}; S.prods.forEach(function (p) { S.porId[p.id] = p; });
+    S.porId = {}; S.porEan = {};
+    S.prods.forEach(function (p) {
+      S.porId[p.id] = p;
+      if (p.ean) { S.porEan[p.ean] = p; if (p.ean.length === 13 && p.ean.charAt(0) === '0') S.porEan[p.ean.slice(1)] = p; if (p.ean.length === 12) S.porEan['0' + p.ean] = p; }
+    });
     S.vendidos = Array.isArray(j.mais_vendidos) ? j.mais_vendidos : [];
     var mudou = false;
     Object.keys(S.cart).forEach(function (id) {
@@ -237,6 +241,13 @@
   /* ---------------- som "plim" e sensação de toque ---------------- */
   var AC = null;
   function audio() { try { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); } catch (e) { AC = null; } return AC; }
+  function bip(ok) {
+    var ac = audio(); if (!ac) return;
+    var o = ac.createOscillator(), g = ac.createGain(), t0 = ac.currentTime + .01;
+    o.type = ok ? 'square' : 'sawtooth'; o.frequency.value = ok ? 1950 : 220;
+    g.gain.setValueAtTime(ok ? .08 : .12, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + (ok ? .09 : .35));
+    o.connect(g); g.connect(ac.destination); o.start(t0); o.stop(t0 + (ok ? .1 : .36));
+  }
   function plim() {
     var ac = audio(); if (!ac) return;
     var t0 = ac.currentTime + .02;
@@ -471,7 +482,7 @@
           '<div class="tt-step tt-step-p"><button type="button" data-a="menos" data-id="' + esc(l.p.id) + '" aria-label="Tirar um">−</button><b>' + l.q + '</b><button type="button" data-a="mais" data-id="' + esc(l.p.id) + '" aria-label="Pôr mais um"' + (l.q >= limite(l.p) ? ' disabled' : '') + '>+</button></div>' +
           '<span class="tt-cl-v">' + money(l.total) + '</span></div>';
       }).join('') + '<button type="button" class="tt-limpar" data-a="limpar">Esvaziar carrinho</button>' :
-        '<div class="tt-cart-vazio"><span>🛒</span><p>Toque em <b>+ Adicionar</b> nos produtos para montar o seu pedido.</p></div>') + '</div>' +
+        '<div class="tt-cart-vazio"><span>🛒</span><p>Toque em <b>+ Adicionar</b> nos produtos<br>ou <b>passe o código de barras</b> no leitor.</p></div>') + '</div>' +
       '<div class="tt-cart-pe"><div class="tt-total"><span>Total</span><b>' + money(tot) + '</b></div>' +
       '<button type="button" class="tt-btn tt-btn-go tt-finalizar" data-a="finalizar"' + (n ? '' : ' disabled') + '>Finalizar compra</button></div>';
   }
@@ -1004,6 +1015,41 @@
     }
   });
 
+  /* ---------------- leitor de código de barras ----------------
+     O leitor USB ou Bluetooth funciona como um teclado: "digita" os números bem rápido e aperta Enter.
+     Não precisa tocar em nada: lendo o código, o produto entra no carrinho. */
+  var LEITOR = { buf: '', t0: 0, ult: 0 };
+  function lerCodigo(cod) {
+    var p = S.porEan && (S.porEan[cod] || (cod.length === 13 && cod.charAt(0) === '0' ? S.porEan[cod.slice(1)] : null));
+    if (S.tela === 'pagar' || S.tela === 'aguardando') { bip(false); toast('Termine o pagamento antes de passar outro produto.'); return; }
+    if (S.dados && (S.dados.loja_pausada || !S.dados.caixa_aberto)) { bip(false); if (S.tela === 'loja') toast('O caixa do totem está fechado.'); return; }
+    if (!p) { bip(false); if (S.tela !== 'loja') { S.cat = null; irPara('loja'); } toast('Código ' + cod + ' não cadastrado. Cadastre em Preços e margem.'); return; }
+    if (S.tela === 'pago' || S.tela === 'dinheiro' || S.tela === 'falha') { S.cart = {}; S.cob = null; S.chave = null; LS.set(CKEY, null); }
+    if (S.tela !== 'loja') { S.cat = null; S.avisoAte = 0; irPara('loja'); telaCheia(); manterAcesa(); }
+    if (S.avisoAte) { S.avisoAte = 0; var a = document.getElementById('ttAinda'); if (a) a.remove(); }
+    var antes = qtd(p.id);
+    somar(p.id, 1, null);
+    if (qtd(p.id) > antes) { bip(true); var l = document.querySelector('[data-linha="' + CSS.escape(p.id) + '"]'); if (l) { l.classList.remove('lido'); void l.offsetWidth; l.classList.add('lido'); } }
+    else bip(false);
+  }
+  document.addEventListener('keydown', function (e) {
+    var alvo = e.target, campo = alvo && /^(INPUT|TEXTAREA|SELECT)$/.test(alvo.tagName);
+    if (campo || S.tela === 'login' || S.tela === 'boot' || S.cx || S.menu) return;     // digitando em um campo: não é o leitor
+    var agora = Date.now();
+    if (e.key === 'Enter' || e.key === 'Tab') {
+      var cod = LEITOR.buf, rapido = cod.length >= 8 && (LEITOR.ult - LEITOR.t0) / Math.max(1, cod.length - 1) < 80;
+      LEITOR.buf = '';
+      if (cod && /^\d{8,14}$/.test(cod) && rapido) { e.preventDefault(); S.toque = agora; lerCodigo(cod); }
+      return;
+    }
+    if (/^\d$/.test(e.key)) {
+      if (agora - LEITOR.ult > 120) { LEITOR.buf = ''; LEITOR.t0 = agora; }
+      LEITOR.buf += e.key; LEITOR.ult = agora;
+      if (LEITOR.buf.length > 20) LEITOR.buf = '';
+      e.preventDefault();
+    }
+  }, true);
+
   document.addEventListener('contextmenu', function (e) { if (!e.target.closest('input')) e.preventDefault(); });
   document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
   document.addEventListener('dblclick', function (e) { e.preventDefault(); }, { passive: false });
@@ -1034,6 +1080,6 @@
 
   // sem a fonte condensada (internet lenta), os títulos ficam um pouco menores para caber
   try { if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (!document.fonts.check('800 20px "Saira Condensed"')) document.documentElement.classList.add('sem-saira'); }); } catch (e) { /* sem API de fontes */ }
-  window.K10Totem = { estado: S, plim: plim };   // para testes e suporte
+  window.K10Totem = { estado: S, plim: plim, ler: lerCodigo };   // para testes e suporte
   iniciar();
 })();

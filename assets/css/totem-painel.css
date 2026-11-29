@@ -1,5 +1,5 @@
 /* K10 · Totem no Portal da Equipe (aviso com plim + aba do CEO) · 29/11/2026 */
-.tp-flut{position:fixed;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:9000;width:min(380px,calc(100vw - 32px));max-height:calc(100vh - 140px);display:flex;flex-direction:column;border-radius:20px;overflow:hidden;
+.tp-flut{position:fixed;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:9000;width:min(380px,calc(100vw - 32px));max-height:min(62vh,640px);display:flex;flex-direction:column;border-radius:20px;overflow:hidden;
   background:#0b1636;color:#fff;box-shadow:0 0 0 2px #27e07f,0 20px 60px #000c,0 0 40px #27e07f55;animation:tpChega .35s ease both;font-family:Inter,system-ui,sans-serif}
 .tp-flut[hidden]{display:none}
 .tp-flut-cab{display:flex;align-items:center;gap:10px;padding:12px 16px;background:linear-gradient(90deg,#10b45c,#0b8f4a);cursor:pointer;color:#032012}
