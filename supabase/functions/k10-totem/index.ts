@@ -224,7 +224,8 @@ async function mp(metodo: string, caminho: string, corpo?: unknown, extra: Recor
 function mensagemMp(j: any): string {
   if (!j) return 'sem resposta';
   const e = Array.isArray(j.errors) && j.errors[0] ? j.errors[0] : null;
-  const partes = [e && (e.message || e.code), j.message, j.error].filter(Boolean).map(String);
+  const det = e && Array.isArray(e.details) ? e.details.map(String).join(', ') : '';
+  const partes = [e && e.code, e && e.message, det, j.message, j.error].filter(Boolean).map(String);
   return [...new Set(partes)].join(' · ').slice(0, 300) || 'erro desconhecido';
 }
 function explicarErroMp(http: number, j: any): string {
@@ -234,6 +235,11 @@ function explicarErroMp(http: number, j: any): string {
   if (/pdv|operating.?mode|standalone/i.test(m)) return 'A maquininha não está no modo PDV (integrado). Ligue o modo PDV no portal (aba Totem K10) e reinicie a maquininha.';
   if (/(busy|in use|queued|already.*(order|queue)|pending order)/i.test(m)) return 'A maquininha já está com outra cobrança aberta. Cancele na maquininha e tente de novo.';
   return 'O Mercado Pago não aceitou a cobrança (' + m + ').';
+}
+/** erro de configuração: o cliente vê uma frase simples; o detalhe técnico fica gravado para o CEO */
+function paraCliente(msg: string): string {
+  return /Access Token|não foi encontrada|modo PDV|outra cobrança aberta/.test(msg) ? msg.replace(/ Confira o token nos secrets do Supabase\.| Escolha a maquininha de novo no portal \(aba Totem K10\)\.| Ligue o modo PDV no portal \(aba Totem K10\) e reinicie a maquininha\./, ' Peça ajuda no balcão ou pague em dinheiro.')
+    : 'A maquininha não aceitou a cobrança agora. Peça ajuda no balcão ou pague em dinheiro.';
 }
 
 /* ---------------- cobranças ---------------- */
@@ -437,26 +443,38 @@ async function cobrar(p: Pessoa, b: any) {
 
 /** manda a cobrança para a maquininha (mesma chave de idempotência: reenviar não duplica) */
 async function enviarOrdem(c: any): Promise<any> {
-  const corpo = {
+  const base = {
     type: 'point',
     external_reference: ('k10totem_' + c.codigo + '_' + String(c.id).slice(0, 8)).slice(0, 64),
     expiration_time: EXPIRA,
-    description: 'K10 autoatendimento ' + c.codigo,
     transactions: { payments: [{ amount: reais(c.total) }] },
+  };
+  // cartão: a maquininha já abre em débito ou crédito. Pix: o cliente escolhe Pix na tela da maquininha.
+  const tipo = (FORMAS[c.forma] || FORMAS.debito).tipo;
+  const corpo = {
+    ...base,
+    description: 'K10 autoatendimento ' + c.codigo,
     config: {
-      point: { terminal_id: c.terminal_id, print_on_terminal: 'seller_ticket', ticket_number: c.codigo },
-      payment_method: { default_type: (FORMAS[c.forma] || FORMAS.debito).tipo },
+      point: { terminal_id: c.terminal_id, print_on_terminal: 'seller_ticket' },
+      ...(c.forma === 'pix' ? {} : { payment_method: { default_type: tipo } }),
     },
   };
-  const { http, j, rede } = await mp('POST', '/v1/orders', corpo, { 'X-Idempotency-Key': c.id });
+  let { http, j, rede } = await mp('POST', '/v1/orders', corpo, { 'X-Idempotency-Key': c.id });
+  if (!rede && http === 400 && /unsupported_properties|property_value|not supported/i.test(mensagemMp(j))) {
+    // alguma opção não é aceita por este modelo de maquininha: manda só o essencial (valor e maquininha)
+    console.warn('k10-totem: Mercado Pago recusou opções da cobrança, reenviando simples:', mensagemMp(j));
+    ({ http, j, rede } = await mp('POST', '/v1/orders', { ...base, config: { point: { terminal_id: c.terminal_id } } }, { 'X-Idempotency-Key': c.id + '-s' }));
+  }
   if (rede || http >= 500) {
     await atualizar(c.id, { mensagem: 'Sem resposta do Mercado Pago ao enviar a cobrança.' });
     throw new Falha(504, 'O Mercado Pago não respondeu. Toque de novo na forma de pagamento.');
   }
   if (http < 200 || http >= 300 || !j || !j.id) {
     const msg = explicarErroMp(http, j);
+    console.error('k10-totem: cobrança recusada', http, mensagemMp(j));
     const f = await atualizar(c.id, { status: 'falhou', mp_status: 'erro_' + http, mensagem: msg.slice(0, 300) });
-    throw new Falha(502, msg, { cobranca: paraTela(f) });
+    const cli = paraCliente(msg);
+    throw new Falha(502, cli, { cobranca: { ...paraTela(f), mensagem: cli } });
   }
   return await atualizar(c.id, { mp_order_id: String(j.id), mp_status: String(j.status || 'created'), mensagem: null });
 }

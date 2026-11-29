@@ -31,7 +31,7 @@
   ];
   var OUTROS = { id: 'outros', nome: 'Outros produtos', sub: '', cor: '#8fb4ff' };
   var FORMAS = {
-    pix: { nome: 'Pix', ico: '⚡', dica: 'Abra o app do seu banco e leia o QR Code que aparece na tela da maquininha.' },
+    pix: { nome: 'Pix', ico: '⚡', dica: 'Na maquininha, toque em Pix e leia o QR Code com o app do seu banco.' },
     debito: { nome: 'Débito', ico: '💳', dica: 'Aproxime, insira ou passe o seu cartão na maquininha e digite a senha se ela pedir.' },
     credito: { nome: 'Crédito', ico: '💳', dica: 'Aproxime, insira ou passe o seu cartão na maquininha e digite a senha se ela pedir.' },
     dinheiro: { nome: 'Dinheiro', ico: '💵', dica: 'Pague no balcão.' }
