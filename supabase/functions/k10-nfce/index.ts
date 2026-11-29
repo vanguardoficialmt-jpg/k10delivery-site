@@ -43,8 +43,9 @@ const SB_KEY = chaveServico();
 
 const AMBIENTE: 'producao' | 'homologacao' =
   (Deno.env.get('FOCUS_NFE_AMBIENTE') || '').trim().toLowerCase() === 'producao' ? 'producao' : 'homologacao';
-// token colado com espaço, quebra de linha ou aspas: a Focus recusa ("caracteres inválidos"), então limpa
-const limparToken = (v: string | undefined) => String(v || '').replace(/\s+/g, '').replace(/^["'`]+|["'`]+$/g, '');
+// token colado com espaço, quebra de linha, aspas ou caractere invisível: a Focus recusa ("caracteres inválidos").
+// Token da Focus só tem letras e números, então fica só o que é visível e sem acento.
+const limparToken = (v: string | undefined) => String(v || '').replace(/[^\x21-\x7e]/g, '').replace(/^["'`]+|["'`]+$/g, '');
 const NOME_TOKEN = AMBIENTE === 'producao' ? 'FOCUS_NFE_TOKEN' : 'FOCUS_NFE_TOKEN_HOMOLOGACAO';
 const FOCUS_TOKEN = limparToken(Deno.env.get(NOME_TOKEN));
 const FOCUS_URL = AMBIENTE === 'producao' ? 'https://api.focusnfe.com.br' : 'https://homologacao.focusnfe.com.br';
@@ -696,10 +697,13 @@ async function liberarGerente(p: Pessoa, b: any) {
 
 /** só o formato dos tokens (tamanho e tipos de caractere), nunca o valor: ajuda a achar token colado errado */
 function formaDoToken(nome: string) {
-  const t = limparToken(Deno.env.get(nome));
+  const bruto = String(Deno.env.get(nome) || '');
+  const removidos = [...new Set([...bruto].filter((c) => !/[\x21-\x7e]/.test(c)).map((c) =>
+    'U+' + c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0') + (/\s/.test(c) ? ' (espaço/quebra)' : /[\u200b-\u200f\u2060\ufeff\u00ad]/.test(c) ? ' (invisível)' : ' (acento/símbolo)')))];
+  const t = limparToken(bruto);
   const nomes: Record<string, string> = { '*': 'asterisco', ':': 'dois-pontos', '-': 'traço', '_': 'sublinhado', '.': 'ponto', '/': 'barra', '@': 'arroba' };
   const outros = [...new Set(t.replace(/[A-Za-z0-9]/g, '').split('').filter(Boolean))].map((c) => nomes[c] || (/[^\x20-\x7e]/.test(c) ? 'acento ou símbolo especial' : 'outro símbolo'));
-  return { secret: nome, cadastrado: !!t, tamanho: t.length, so_letras_e_numeros: /^[A-Za-z0-9]+$/.test(t), outros_caracteres: [...new Set(outros)] };
+  return { secret: nome, cadastrado: !!t, tamanho_salvo: bruto.length, tamanho_usado: t.length, removidos, so_letras_e_numeros: /^[A-Za-z0-9]+$/.test(t), outros_caracteres: [...new Set(outros)] };
 }
 
 /* ---------------- entrada ---------------- */
