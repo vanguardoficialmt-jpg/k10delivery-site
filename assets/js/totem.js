@@ -405,24 +405,38 @@
           '<span class="tt-c3d-mais" aria-hidden="true">+</span><span class="tt-c3d-foto">' + imgProd(p) + '</span><b>' + esc(p.nome) + '</b><em>' + money(p.preco) + '</em></button>';
       }).join('') + '</div><span class="tt-c3d-chao"></span></div></section>';
   }
-  var C3 = { giro: 0, vel: 0, arrasta: false, x0: 0, g0: 0, movido: 0, ultimo: 0, raf: 0, ultX: 0, ultT: 0 };
+  // vitrine: gira um produto de cada vez e para alinhada (parada, a foto da frente fica nítida)
+  var C3 = { giro: 0, alvo: 0, vel: 0, arrasta: false, x0: 0, g0: 0, movido: 0, ultimo: 0, raf: 0, ultX: 0, ultT: 0, passo: 36 };
   function girarVitrine() {
     cancelAnimationFrame(C3.raf);
     var caixa = document.getElementById('ttC3d'); if (!caixa) return;
     var anel = caixa.firstElementChild, itens = Array.prototype.slice.call(anel.children), n = itens.length;
     var r = parseFloat(anel.style.getPropertyValue('--r')) || 300;
-    function quadro() {
-      if (!caixa.isConnected) return;
-      if (!C3.arrasta) {
-        if (Math.abs(C3.vel) > .05) { C3.giro += C3.vel; C3.vel *= .94; }
-        else if (Date.now() - C3.ultimo > 2500) C3.giro -= .12;
-      }
-      anel.style.transform = 'translateZ(' + (-r) + 'px) rotateY(' + C3.giro.toFixed(2) + 'deg)';
+    C3.passo = 360 / n; C3.giro = C3.alvo = Math.round(C3.giro / C3.passo) * C3.passo; C3.ultimo = Date.now();
+    var ultimoDesenho = null;
+    function desenhar() {
+      if (ultimoDesenho === C3.giro) return;
+      ultimoDesenho = C3.giro;
+      anel.style.transform = 'translateZ(' + (-r) + 'px) rotateY(' + C3.giro.toFixed(3) + 'deg)';
       for (var i = 0; i < n; i++) {
-        var ang = ((i * 360 / n + C3.giro) % 360 + 360) % 360, c = Math.cos(ang * Math.PI / 180);
+        var ang = ((i * C3.passo + C3.giro) % 360 + 360) % 360, c = Math.cos(ang * Math.PI / 180);
         var it = itens[i]; it.style.opacity = (.25 + .75 * Math.max(0, (c + .35) / 1.35)).toFixed(2);
         it.style.pointerEvents = c > .55 ? 'auto' : 'none';
       }
+    }
+    function quadro() {
+      if (!caixa.isConnected) return;
+      var agora = Date.now();
+      if (!C3.arrasta) {
+        if (Math.abs(C3.vel) > .4) { C3.giro += C3.vel; C3.vel *= .92; C3.alvo = Math.round(C3.giro / C3.passo) * C3.passo; C3.ultimo = agora; }
+        else {
+          C3.vel = 0;
+          if (C3.giro === C3.alvo && agora - C3.ultimo > 3200) { C3.alvo -= C3.passo; C3.ultimo = agora; }
+          var d = C3.alvo - C3.giro;
+          if (Math.abs(d) < .05) C3.giro = C3.alvo; else C3.giro += d * .1;
+        }
+      }
+      desenhar();
       C3.raf = requestAnimationFrame(quadro);
     }
     quadro();
@@ -846,7 +860,7 @@
     clearTimeout(segurar);
     if (lg) segurar = setTimeout(function () { S.menu = true; S.confirmaSair = false; render(); vibrar(80); }, 3000);
   }, true);
-  ['pointerup', 'pointercancel'].forEach(function (ev) { root.addEventListener(ev, function () { clearTimeout(segurar); if (C3.arrasta) { C3.arrasta = false; C3.ultimo = Date.now(); } }, true); });
+  ['pointerup', 'pointercancel'].forEach(function (ev) { root.addEventListener(ev, function () { clearTimeout(segurar); if (C3.arrasta) { C3.arrasta = false; C3.ultimo = Date.now(); C3.alvo = Math.round((C3.giro + C3.vel * 8) / C3.passo) * C3.passo; } }, true); });
   root.addEventListener('pointermove', function (e) {
     if (!C3.arrasta) return;
     var dx = e.clientX - C3.x0, agora = Date.now();
