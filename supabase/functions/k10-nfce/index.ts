@@ -43,12 +43,13 @@ const SB_KEY = chaveServico();
 
 const AMBIENTE: 'producao' | 'homologacao' =
   (Deno.env.get('FOCUS_NFE_AMBIENTE') || '').trim().toLowerCase() === 'producao' ? 'producao' : 'homologacao';
-const FOCUS_TOKEN = (AMBIENTE === 'producao'
-  ? Deno.env.get('FOCUS_NFE_TOKEN')
-  : Deno.env.get('FOCUS_NFE_TOKEN_HOMOLOGACAO')) || '';
+// token colado com espaço, quebra de linha ou aspas: a Focus recusa ("caracteres inválidos"), então limpa
+const limparToken = (v: string | undefined) => String(v || '').replace(/\s+/g, '').replace(/^["'`]+|["'`]+$/g, '');
+const NOME_TOKEN = AMBIENTE === 'producao' ? 'FOCUS_NFE_TOKEN' : 'FOCUS_NFE_TOKEN_HOMOLOGACAO';
+const FOCUS_TOKEN = limparToken(Deno.env.get(NOME_TOKEN));
 const FOCUS_URL = AMBIENTE === 'producao' ? 'https://api.focusnfe.com.br' : 'https://homologacao.focusnfe.com.br';
 const K11_CNPJ = (Deno.env.get('K11_CNPJ') || '').replace(/\D/g, '');
-const SENHA_CEO = Deno.env.get('NFCE_SENHA_CEO') || '';
+const SENHA_CEO = (Deno.env.get('NFCE_SENHA_CEO') || '').replace(/[\r\n]+$/, '');
 const TRIBUTACAO: 'simples' | 'produto' =
   (Deno.env.get('NFCE_TRIBUTACAO') || '').trim().toLowerCase() === 'produto' ? 'produto' : 'simples';
 const ORIGENS = (Deno.env.get('NFCE_ORIGENS') || 'https://k10delivery.com.br,https://www.k10delivery.com.br')
@@ -293,7 +294,7 @@ async function produtosK11(): Promise<{ lista: Produto[]; porId: Map<string, Pro
 
 function configuracao() {
   const faltando: string[] = [];
-  if (!FOCUS_TOKEN) faltando.push(AMBIENTE === 'producao' ? 'FOCUS_NFE_TOKEN' : 'FOCUS_NFE_TOKEN_HOMOLOGACAO (ou FOCUS_NFE_AMBIENTE=producao)');
+  if (!FOCUS_TOKEN) faltando.push(AMBIENTE === 'producao' ? NOME_TOKEN : NOME_TOKEN + ' (ou FOCUS_NFE_AMBIENTE=producao)');
   if (!cnpjValido(K11_CNPJ)) faltando.push('K11_CNPJ');
   if (SENHA_CEO.length < 6) faltando.push('NFCE_SENHA_CEO');
   return {
@@ -423,7 +424,7 @@ async function aplicarResposta(nota: any, http: number, j: any, rede: boolean) {
     return await atualizar(nota.id, { status: 'recusada', mensagem: mensagemFocus(j) });
   }
   if (http === 401 || http === 403) {
-    return await atualizar(nota.id, { status: 'erro', mensagem: 'A Focus NFe recusou o token (confira o FOCUS_NFE_TOKEN e o ambiente). ' + mensagemFocus(j) });
+    return await atualizar(nota.id, { status: 'erro', mensagem: `A Focus NFe recusou o token: confira o secret ${NOME_TOKEN} no Supabase (ambiente de ${AMBIENTE === 'producao' ? 'produção' : 'teste'}). ` + mensagemFocus(j) });
   }
   if (http === 404 && nota.status === 'processando') {
     return await atualizar(nota.id, { status: 'erro', mensagem: 'A nota não chegou à Focus NFe. Nenhuma nota foi emitida; faça a venda de novo.' });
