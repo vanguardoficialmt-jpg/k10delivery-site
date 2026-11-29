@@ -1,0 +1,727 @@
+// K10 Delivery · função k10-nfce (Supabase Edge Function) · 28/11/2026
+//
+// Emite, consulta e cancela a NFC-e da K11 pela Focus NFe e guarda o histórico na
+// tabela k10_nfce. O site só manda "quais produtos e quantos"; preço, código de barras,
+// NCM, CNPJ da K11 e o token da Focus NFe ficam aqui no servidor.
+//
+// Quem pode usar: só quem está ativo na tabela k10_equipe com papel 'admin' (CEO) ou
+// 'gerente'. Emitir e cancelar pedem também a senha do CEO para notas (NFCE_SENHA_CEO).
+//
+// Secrets (Supabase › Edge Functions › Secrets):
+//   FOCUS_NFE_TOKEN               token de PRODUÇÃO da Focus NFe (obrigatório para emitir de verdade)
+//   FOCUS_NFE_TOKEN_HOMOLOGACAO   token de teste da Focus NFe (opcional, para testar antes)
+//   FOCUS_NFE_AMBIENTE            "producao" para emitir de verdade; qualquer outro valor = homologação (teste)
+//   K11_CNPJ                      CNPJ da K11 (só números ou com pontos) · é o emitente de todas as notas
+//   NFCE_SENHA_CEO                senha do CEO para autorizar emitir e cancelar nota (mínimo 6 caracteres)
+//   NFCE_TRIBUTACAO               opcional: "simples" (padrão) ou "produto" (usa CSOSN/CFOP/PIS de cada produto)
+//   NFCE_ORIGENS                  opcional: sites que podem chamar a função (padrão: k10delivery.com.br)
+//   K10_SERVICE_KEY               opcional: chave secreta (sb_secret_...) se a SUPABASE_SERVICE_ROLE_KEY não funcionar
+//
+// Ações (POST com JSON { acao: ... }):
+//   papel      → { papel, nome } de quem está logado (qualquer pessoa ativa da equipe)
+//   inicio     → configuração + produtos da K11 que têm código de barras
+//   emitir     → { chave, itens:[{id,q}], pagamento, recebido?, cpf?, senha } emite a NFC-e
+//   consultar  → { id } confere na Focus uma nota que ficou "processando"
+//   cancelar   → { id, motivo, senha } cancela em até 30 minutos
+//   historico  → { de, ate } notas do período (datas AAAA-MM-DD, horário de Cuiabá)
+//   equipe_gerente → { login, nome, senha? } (só CEO) libera alguém como gerente (com senha, cria o login também)
+
+const SB_URL = (Deno.env.get('SUPABASE_URL') || '').replace(/\/+$/, '');
+
+function chaveServico(): string {
+  const propria = (Deno.env.get('K10_SERVICE_KEY') || '').trim();
+  if (propria) return propria;
+  try {
+    const novas = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}');
+    if (novas && typeof novas.default === 'string' && novas.default) return novas.default;
+  } catch (_) { /* sem chaves novas */ }
+  return (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '').trim();
+}
+const SB_KEY = chaveServico();
+
+const AMBIENTE: 'producao' | 'homologacao' =
+  (Deno.env.get('FOCUS_NFE_AMBIENTE') || '').trim().toLowerCase() === 'producao' ? 'producao' : 'homologacao';
+const FOCUS_TOKEN = (AMBIENTE === 'producao'
+  ? Deno.env.get('FOCUS_NFE_TOKEN')
+  : Deno.env.get('FOCUS_NFE_TOKEN_HOMOLOGACAO')) || '';
+const FOCUS_URL = AMBIENTE === 'producao' ? 'https://api.focusnfe.com.br' : 'https://homologacao.focusnfe.com.br';
+const K11_CNPJ = (Deno.env.get('K11_CNPJ') || '').replace(/\D/g, '');
+const SENHA_CEO = Deno.env.get('NFCE_SENHA_CEO') || '';
+const TRIBUTACAO: 'simples' | 'produto' =
+  (Deno.env.get('NFCE_TRIBUTACAO') || '').trim().toLowerCase() === 'produto' ? 'produto' : 'simples';
+const ORIGENS = (Deno.env.get('NFCE_ORIGENS') || 'https://k10delivery.com.br,https://www.k10delivery.com.br')
+  .split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean);
+
+const PRAZO_CANCELAR_MIN = 30;
+const MAX_FALHAS_SENHA = 5;
+const BLOQUEIO_MIN = 15;
+const TEXTO_HOMOLOGACAO = 'NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL';
+const FORMAS: Record<string, string> = { dinheiro: '01', credito: '03', debito: '04', pix: '17' };
+
+class Falha extends Error {
+  status: number;
+  extra: Record<string, unknown>;
+  constructor(status: number, mensagem: string, extra: Record<string, unknown> = {}) {
+    super(mensagem);
+    this.status = status;
+    this.extra = extra;
+  }
+}
+
+/* ---------------- utilidades ---------------- */
+const soNumeros = (v: unknown) => String(v ?? '').replace(/\D/g, '');
+const semAcento = (v: unknown) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const reais = (centavos: number) => (Math.round(centavos) / 100).toFixed(2);
+const agoraIso = () => new Date().toISOString();
+
+function dataEmissaoCuiaba(d = new Date()): string {
+  // Cuiabá fica em UTC-4 o ano todo (sem horário de verão)
+  const local = new Date(d.getTime() - 4 * 3600 * 1000);
+  return local.toISOString().slice(0, 19) + '-04:00';
+}
+
+function gtinValido(codigo: string): boolean {
+  if (!/^(\d{8}|\d{12}|\d{13}|\d{14})$/.test(codigo)) return false;
+  if (/^0+$/.test(codigo)) return false;
+  const nums = codigo.split('').map(Number);
+  const dv = nums.pop() as number;
+  let soma = 0;
+  nums.reverse().forEach((n, i) => { soma += n * (i % 2 === 0 ? 3 : 1); });
+  return (10 - (soma % 10)) % 10 === dv;
+}
+
+function cpfValido(v: string): boolean {
+  const c = soNumeros(v);
+  if (c.length !== 11 || /^(\d)\1+$/.test(c)) return false;
+  for (let t = 9; t < 11; t++) {
+    let s = 0;
+    for (let i = 0; i < t; i++) s += Number(c[i]) * (t + 1 - i);
+    if (((s * 10) % 11) % 10 !== Number(c[t])) return false;
+  }
+  return true;
+}
+
+function cnpjValido(v: string): boolean {
+  const c = soNumeros(v);
+  if (c.length !== 14 || /^(\d)\1+$/.test(c)) return false;
+  const calc = (n: number) => {
+    let s = 0, p = n - 7;
+    for (let i = 0; i < n; i++) { s += Number(c[i]) * p--; if (p < 2) p = 9; }
+    const r = s % 11;
+    return r < 2 ? 0 : 11 - r;
+  };
+  return calc(12) === Number(c[12]) && calc(13) === Number(c[13]);
+}
+
+function mascararDoc(v: string | null): string {
+  const c = soNumeros(v);
+  if (c.length === 11) return `***.${c.slice(3, 6)}.${c.slice(6, 9)}-**`;
+  if (c.length === 14) return `**.${c.slice(2, 5)}.${c.slice(5, 8)}/****-${c.slice(12)}`;
+  return '';
+}
+
+function mascararCnpj(c: string): string {
+  return c.length === 14 ? `${c.slice(0, 2)}.${c.slice(2, 5)}.${c.slice(5, 8)}/${c.slice(8, 12)}-${c.slice(12)}` : '';
+}
+
+async function iguais(a: string, b: string): Promise<boolean> {
+  // compara pelo resumo SHA-256, sempre no mesmo tempo (não entrega pista pelo relógio)
+  const enc = new TextEncoder();
+  const [ha, hb] = await Promise.all([
+    crypto.subtle.digest('SHA-256', enc.encode('k10|' + a)),
+    crypto.subtle.digest('SHA-256', enc.encode('k10|' + b)),
+  ]);
+  const x = new Uint8Array(ha), y = new Uint8Array(hb);
+  let dif = 0;
+  for (let i = 0; i < x.length; i++) dif |= x[i] ^ y[i];
+  return dif === 0;
+}
+
+/* ---------------- CORS ---------------- */
+function cabecalhos(req: Request): Record<string, string> {
+  const origem = (req.headers.get('origin') || '').replace(/\/+$/, '');
+  return {
+    'Access-Control-Allow-Origin': ORIGENS.includes(origem) ? origem : ORIGENS[0],
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
+    'Access-Control-Max-Age': '86400',
+    'Vary': 'Origin',
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  };
+}
+function responder(req: Request, status: number, corpo: unknown): Response {
+  return new Response(JSON.stringify(corpo), { status, headers: cabecalhos(req) });
+}
+
+/* ---------------- banco (PostgREST com a chave secreta) ---------------- */
+type Opcoes = { method?: string; body?: unknown; prefer?: string };
+async function banco(caminho: string, op: Opcoes = {}): Promise<any> {
+  if (!SB_URL || !SB_KEY) throw new Falha(503, 'A função está sem a chave do banco. Confira os secrets da função no Supabase.');
+  const h: Record<string, string> = { apikey: SB_KEY, 'Content-Type': 'application/json' };
+  if (SB_KEY.startsWith('eyJ')) h.Authorization = 'Bearer ' + SB_KEY;
+  if (op.prefer) h.Prefer = op.prefer;
+  const r = await fetch(SB_URL + '/rest/v1/' + caminho, {
+    method: op.method || 'GET',
+    headers: h,
+    body: op.body === undefined ? undefined : JSON.stringify(op.body),
+  });
+  const texto = await r.text();
+  let j: any = null;
+  try { j = texto ? JSON.parse(texto) : null; } catch (_) { j = null; }
+  if (!r.ok) {
+    const msg = String((j && (j.message || j.hint)) || r.status);
+    if (/k10_nfce/.test(msg) && /(does not exist|schema cache|não existe)/i.test(msg)) {
+      throw new Falha(503, 'Falta criar as tabelas das notas: rode o arquivo supabase/k10_nfce.sql no SQL Editor do Supabase.');
+    }
+    const e = new Falha(r.status === 409 ? 409 : 500, 'Banco de dados: ' + msg);
+    throw e;
+  }
+  return j;
+}
+const q = encodeURIComponent;
+
+/* ---------------- quem está chamando ---------------- */
+type Pessoa = { email: string; login: string; nome: string; papel: string };
+async function quemChama(req: Request): Promise<Pessoa> {
+  const jwt = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
+  if (!jwt || jwt.split('.').length !== 3) throw new Falha(401, 'Sessão expirada. Entre de novo no portal.');
+  const r = await fetch(SB_URL + '/auth/v1/user', { headers: { apikey: SB_KEY, Authorization: 'Bearer ' + jwt } });
+  if (!r.ok) throw new Falha(401, 'Sessão expirada. Entre de novo no portal.');
+  const u = await r.json().catch(() => ({}));
+  const email = String(u?.email || '').trim().toLowerCase();
+  if (!email) throw new Falha(401, 'Sessão expirada. Entre de novo no portal.');
+  const linhas = await banco('k10_equipe?select=email,login,nome,papel,ativo&email=eq.' + q(email));
+  const e = Array.isArray(linhas) ? linhas[0] : null;
+  if (!e || e.ativo === false) throw new Falha(403, 'Este usuário não tem acesso ao portal da equipe.');
+  return {
+    email,
+    login: String(e.login || email.split('@')[0]),
+    nome: String(e.nome || e.login || email.split('@')[0]),
+    papel: String(e.papel || ''),
+  };
+}
+
+/* ---------------- senha do CEO (com trava de 5 erros) ---------------- */
+async function conferirSenhaCeo(p: Pessoa, senha: unknown) {
+  if (SENHA_CEO.length < 6) {
+    throw new Falha(503, 'A senha do CEO para notas ainda não foi cadastrada no Supabase (secret NFCE_SENHA_CEO).');
+  }
+  const linhas = await banco('k10_nfce_trava?select=falhas,bloqueado_ate&usuario=eq.' + q(p.email));
+  const t = Array.isArray(linhas) ? linhas[0] : null;
+  if (t && t.bloqueado_ate && new Date(t.bloqueado_ate).getTime() > Date.now()) {
+    const min = Math.max(1, Math.ceil((new Date(t.bloqueado_ate).getTime() - Date.now()) / 60000));
+    throw new Falha(429, `A senha do CEO foi digitada errado muitas vezes. Aguarde ${min} min para tentar de novo.`);
+  }
+  const ok = typeof senha === 'string' && senha.length > 0 && senha.length <= 200 && await iguais(senha, SENHA_CEO);
+  const gravar = (falhas: number, bloqueado_ate: string | null) => banco('k10_nfce_trava?on_conflict=usuario', {
+    method: 'POST',
+    prefer: 'resolution=merge-duplicates,return=minimal',
+    body: [{ usuario: p.email, falhas, bloqueado_ate, atualizado_em: agoraIso() }],
+  });
+  if (!ok) {
+    const falhas = ((t && Number(t.falhas)) || 0) + 1;
+    if (falhas >= MAX_FALHAS_SENHA) {
+      await gravar(0, new Date(Date.now() + BLOQUEIO_MIN * 60000).toISOString());
+      throw new Falha(429, `Senha do CEO errada ${MAX_FALHAS_SENHA} vezes. Emitir e cancelar ficam bloqueados por ${BLOQUEIO_MIN} minutos para este usuário.`);
+    }
+    await gravar(falhas, null);
+    const resta = MAX_FALHAS_SENHA - falhas;
+    throw new Falha(403, `Senha do CEO incorreta. ${resta === 1 ? 'Resta 1 tentativa' : `Restam ${resta} tentativas`}.`, { senha: false });
+  }
+  if (t && (Number(t.falhas) || t.bloqueado_ate)) await gravar(0, null);
+}
+
+/* ---------------- produtos da K11 ---------------- */
+type Produto = {
+  id: string; nome: string; categoria: string; preco: number; estoque: number | null;
+  ean: string; ncm: string; cest: string; csosn: string; cfop: string; pis: string; origem: string;
+  pronto: boolean; falta: string[];
+};
+
+function proibidoNaK11(id: string, nome: string, categoria: string, ncm: string): boolean {
+  const t = semAcento(id + ' ' + nome);
+  if (/isqueiro|(^|\s)bic(-|\s|$)/.test(t)) return true;                  // isqueiro
+  if (/^(2402|9613)/.test(ncm)) return true;                               // NCM de cigarro / isqueiro
+  if (/cigarr|palheiro|marlboro|rothmans|lucky|kent|carlton|new york|ny-azul/.test(t)) return true;
+  if (semAcento(categoria) === 'tabacaria' && !/essencia|narguil|(^|\s)ess-/.test(t)) return true;
+  if (id === 'ficha-sinuca') return true;                                  // serviço, não é mercadoria
+  return false;
+}
+
+async function produtosK11(): Promise<{ lista: Produto[]; porId: Map<string, Produto>; semCodigo: number }> {
+  const [cat, est] = await Promise.all([
+    banco('k10_catalogo?select=id,publico,privado&tipo=eq.p&order=ordem.asc'),
+    banco('k10_estado?select=dados&chave=eq.fiscal'),
+  ]);
+  const fiscal = (Array.isArray(est) && est[0] && est[0].dados) || {};
+  const fp = (fiscal && typeof fiscal.produtos === 'object' && fiscal.produtos) || {};
+  const lista: Produto[] = [];
+  let semCodigo = 0;
+  for (const r of Array.isArray(cat) ? cat : []) {
+    const pu = r.publico || {}, pr = r.privado || {}, f = fp[r.id] || {};
+    const id = String(r.id);
+    const nome = String(pu.name || id).replace(/\s+/g, ' ').trim().slice(0, 120);
+    const categoria = String(pu.category || '');
+    const ncm = soNumeros(f.ncm);
+    if (pu.active === false || f.k11 === false) continue;
+    if (proibidoNaK11(id, nome, categoria, ncm)) continue;
+    const preco = Math.round(Number(pr.price11 ?? pu.price11));
+    const ean = soNumeros(f.ean);
+    const falta: string[] = [];
+    if (!gtinValido(ean)) { semCodigo++; continue; }                       // só produto com código de barras
+    if (!/^\d{8}$/.test(ncm)) falta.push('NCM');
+    if (!(preco > 0)) falta.push('preço K11');
+    const cest = soNumeros(f.cest);
+    const csosn = soNumeros(f.csosn);
+    const cfop = soNumeros(f.cfop);
+    const pis = soNumeros(f.pis);
+    if (TRIBUTACAO === 'produto') {
+      if (!/^\d{3}$/.test(csosn)) falta.push('CSOSN');
+      if (!/^5\d{3}$/.test(cfop)) falta.push('CFOP');
+      if (csosn === '500' && !/^\d{7}$/.test(cest)) falta.push('CEST');
+    }
+    const origem = /^[0-8]$/.test(String(f.origem ?? '')) ? String(f.origem) : (ncm.startsWith('220830') ? '2' : '0');
+    const estoque = pr.stock11 === null || pr.stock11 === undefined ? null : Math.round(Number(pr.stock11));
+    lista.push({ id, nome, categoria, preco, estoque, ean, ncm, cest, csosn, cfop, pis, origem, pronto: !falta.length, falta });
+  }
+  lista.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  return { lista, porId: new Map(lista.map((p) => [p.id, p])), semCodigo };
+}
+
+function configuracao() {
+  const faltando: string[] = [];
+  if (!FOCUS_TOKEN) faltando.push(AMBIENTE === 'producao' ? 'FOCUS_NFE_TOKEN' : 'FOCUS_NFE_TOKEN_HOMOLOGACAO (ou FOCUS_NFE_AMBIENTE=producao)');
+  if (!cnpjValido(K11_CNPJ)) faltando.push('K11_CNPJ');
+  if (SENHA_CEO.length < 6) faltando.push('NFCE_SENHA_CEO');
+  return {
+    ambiente: AMBIENTE,
+    pronto: !faltando.length,
+    faltando,
+    cnpj: mascararCnpj(K11_CNPJ),
+    tributacao: TRIBUTACAO,
+    tributacao_texto: TRIBUTACAO === 'simples'
+      ? 'Simples Nacional · CSOSN 102 · CFOP 5102 (padrão simples, até o contador confirmar)'
+      : 'Simples Nacional · CSOSN, CFOP e PIS/COFINS de cada produto',
+    prazo_cancelar_min: PRAZO_CANCELAR_MIN,
+  };
+}
+
+/* ---------------- nota → resposta para o site ---------------- */
+function urlFocus(caminho: unknown): string | null {
+  const c = String(caminho || '');
+  if (!c) return null;
+  if (/^https:\/\//.test(c)) return c;
+  return c.startsWith('/') ? FOCUS_URL + c : null;
+}
+
+function paraSite(n: any) {
+  const autorizada = n.autorizada_em ? new Date(n.autorizada_em).getTime() : 0;
+  const limite = autorizada ? autorizada + PRAZO_CANCELAR_MIN * 60000 : 0;
+  return {
+    id: n.id,
+    ambiente: n.ambiente,
+    status: n.status,
+    numero: n.numero,
+    serie: n.serie,
+    chave: n.chave,
+    total: n.total,
+    pagamento: n.pagamento,
+    recebido: n.recebido,
+    troco: n.troco,
+    cpf: mascararDoc(n.cpf),
+    itens: n.itens,
+    emitida_por: n.emitida_por_nome || n.emitida_por,
+    mensagem: n.mensagem,
+    xml: n.caminho_xml,
+    danfe: n.caminho_danfe,
+    qrcode: n.qrcode_url,
+    consulta: n.url_consulta,
+    xml_cancelamento: n.caminho_xml_cancelamento,
+    criado_em: n.criado_em,
+    autorizada_em: n.autorizada_em,
+    cancelar_ate: n.status === 'autorizada' && limite ? new Date(limite).toISOString() : null,
+    cancelada_em: n.cancelada_em,
+    cancelada_por: n.cancelada_por,
+    justificativa: n.justificativa,
+  };
+}
+
+/* ---------------- Focus NFe ---------------- */
+async function focus(metodo: string, caminho: string, corpo?: unknown): Promise<{ http: number; j: any; rede: boolean }> {
+  if (!FOCUS_TOKEN) throw new Falha(503, 'O token da Focus NFe não está cadastrado no Supabase.');
+  try {
+    const r = await fetch(FOCUS_URL + caminho, {
+      method: metodo,
+      headers: { Authorization: 'Basic ' + btoa(FOCUS_TOKEN + ':'), 'Content-Type': 'application/json' },
+      body: corpo === undefined ? undefined : JSON.stringify(corpo),
+      signal: AbortSignal.timeout(55000),
+    });
+    const texto = await r.text();
+    let j: any = null;
+    try { j = texto ? JSON.parse(texto) : null; } catch (_) { j = { mensagem: texto.slice(0, 300) }; }
+    return { http: r.status, j: j || {}, rede: false };
+  } catch (_) {
+    return { http: 0, j: {}, rede: true };
+  }
+}
+
+function mensagemFocus(j: any): string {
+  const partes: string[] = [];
+  if (j?.mensagem_sefaz) partes.push(String(j.mensagem_sefaz));
+  if (j?.mensagem && !partes.includes(String(j.mensagem))) partes.push(String(j.mensagem));
+  if (Array.isArray(j?.erros)) for (const e of j.erros.slice(0, 5)) partes.push(String(e?.mensagem || e?.campo || e));
+  const s = partes.join(' · ').replace(/\s+/g, ' ').trim();
+  return (j?.status_sefaz ? `[${j.status_sefaz}] ` : '') + (s || 'Sem resposta da Sefaz.');
+}
+
+function camposAutorizada(j: any) {
+  return {
+    status: 'autorizada',
+    numero: j.numero ? String(j.numero) : null,
+    serie: j.serie ? String(j.serie) : null,
+    chave: j.chave_nfe ? String(j.chave_nfe).replace(/^NFe/i, '') : null,
+    caminho_xml: urlFocus(j.caminho_xml_nota_fiscal),
+    caminho_danfe: urlFocus(j.caminho_danfe),
+    qrcode_url: j.qrcode_url ? String(j.qrcode_url) : null,
+    url_consulta: j.url_consulta_nf ? String(j.url_consulta_nf) : null,
+    mensagem: mensagemFocus(j),
+  };
+}
+
+async function atualizar(id: string, campos: Record<string, unknown>) {
+  const r = await banco('k10_nfce?id=eq.' + q(id), {
+    method: 'PATCH',
+    prefer: 'return=representation',
+    body: { ...campos, atualizado_em: agoraIso() },
+  });
+  return Array.isArray(r) ? r[0] : r;
+}
+
+/** aplica uma resposta da Focus (emissão ou consulta) na nota guardada */
+async function aplicarResposta(nota: any, http: number, j: any, rede: boolean) {
+  const st = String(j?.status || '');
+  if (rede || http === 0 || http >= 500 || st === 'processando_autorizacao' || j?.codigo === 'pending_operation') {
+    return nota.status === 'processando' ? nota
+      : await atualizar(nota.id, { status: 'processando', mensagem: 'Aguardando a resposta da Sefaz. Toque em "Conferir" em instantes.' });
+  }
+  if (st === 'autorizado') {
+    return await atualizar(nota.id, { ...camposAutorizada(j), autorizada_em: nota.autorizada_em || agoraIso() });
+  }
+  if (st === 'cancelado') {
+    return await atualizar(nota.id, {
+      ...camposAutorizada(j),
+      status: 'cancelada',
+      autorizada_em: nota.autorizada_em || nota.criado_em,
+      cancelada_em: nota.cancelada_em || agoraIso(),
+      caminho_xml_cancelamento: urlFocus(j.caminho_xml_cancelamento) || nota.caminho_xml_cancelamento,
+    });
+  }
+  if (st === 'erro_autorizacao' || st === 'denegado') {
+    return await atualizar(nota.id, { status: 'recusada', mensagem: mensagemFocus(j) });
+  }
+  if (http === 401 || http === 403) {
+    return await atualizar(nota.id, { status: 'erro', mensagem: 'A Focus NFe recusou o token (confira o FOCUS_NFE_TOKEN e o ambiente). ' + mensagemFocus(j) });
+  }
+  if (http === 404 && nota.status === 'processando') {
+    return await atualizar(nota.id, { status: 'erro', mensagem: 'A nota não chegou à Focus NFe. Nenhuma nota foi emitida; faça a venda de novo.' });
+  }
+  return await atualizar(nota.id, { status: 'erro', mensagem: mensagemFocus(j) });
+}
+
+/* ---------------- ações ---------------- */
+async function emitir(p: Pessoa, b: any) {
+  const cfg = configuracao();
+  if (!cfg.pronto) throw new Falha(503, 'A emissão ainda não está configurada no Supabase. Falta: ' + cfg.faltando.join(', ') + '.');
+  const chave = String(b.chave || '').toLowerCase();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(chave)) throw new Falha(400, 'Pedido inválido. Atualize a página.');
+  const ref = 'k11' + chave.replace(/-/g, '');
+
+  await conferirSenhaCeo(p, b.senha);
+
+  // a mesma venda enviada duas vezes (internet caiu, toque duplo) não vira duas notas
+  const ja = await banco('k10_nfce?select=*&ref=eq.' + q(ref));
+  if (Array.isArray(ja) && ja[0]) {
+    let n = ja[0];
+    if (n.status === 'processando') {
+      const r = await focus('GET', '/v2/nfce/' + q(ref));
+      n = await aplicarResposta(n, r.http, r.j, r.rede);
+    }
+    return { nota: paraSite(n), repetida: true };
+  }
+
+  const pagamento = String(b.pagamento || '');
+  if (!FORMAS[pagamento]) throw new Falha(400, 'Escolha a forma de pagamento.');
+  const pedidos = Array.isArray(b.itens) ? b.itens : [];
+  if (!pedidos.length) throw new Falha(400, 'Adicione pelo menos um produto.');
+  if (pedidos.length > 60) throw new Falha(400, 'Máximo de 60 produtos diferentes por nota.');
+
+  const { porId } = await produtosK11();
+  const juntos = new Map<string, number>();
+  for (const it of pedidos) {
+    const id = String(it?.id || '');
+    const qtd = Number(it?.q);
+    if (!Number.isInteger(qtd) || qtd < 1 || qtd > 999) throw new Falha(400, 'Quantidade inválida.');
+    juntos.set(id, (juntos.get(id) || 0) + qtd);
+  }
+  const itens: any[] = [];
+  let total = 0;
+  for (const [id, qtd] of juntos) {
+    const pr = porId.get(id);
+    if (!pr) throw new Falha(422, 'Um dos produtos não pode sair na nota da K11 (sem código de barras, inativo, cigarro ou isqueiro). Atualize a lista.');
+    if (!pr.pronto) throw new Falha(422, `${pr.nome}: falta ${pr.falta.join(', ')} no cadastro fiscal. Peça ao CEO para completar.`);
+    if (qtd > 999) throw new Falha(400, 'Quantidade inválida.');
+    const valor = pr.preco * qtd;
+    total += valor;
+    itens.push({ id, nome: pr.nome, q: qtd, preco: pr.preco, total: valor, ean: pr.ean, ncm: pr.ncm, cest: pr.cest, csosn: pr.csosn, cfop: pr.cfop, pis: pr.pis, origem: pr.origem });
+  }
+  if (!(total > 0)) throw new Falha(400, 'Total inválido.');
+  if (total > 1000000) throw new Falha(400, 'Total acima de R$ 10.000,00: confira as quantidades.');
+
+  let recebido: number | null = null, troco = 0;
+  if (pagamento === 'dinheiro' && b.recebido !== undefined && b.recebido !== null && b.recebido !== '') {
+    recebido = Math.round(Number(b.recebido));
+    if (!Number.isFinite(recebido) || recebido < total) throw new Falha(400, 'O dinheiro recebido é menor que o total.');
+    if (recebido > total + 50000) throw new Falha(400, 'Troco acima de R$ 500,00: confira o valor recebido.');
+    troco = recebido - total;
+  }
+
+  const cpf = soNumeros(b.cpf);
+  if (cpf && !(cpfValido(cpf) || cnpjValido(cpf))) throw new Falha(400, 'CPF ou CNPJ do cliente inválido.');
+
+  // 1) guarda a nota como "processando" antes de falar com a Focus
+  let nota: any;
+  try {
+    const r = await banco('k10_nfce', {
+      method: 'POST',
+      prefer: 'return=representation',
+      body: {
+        ref, ambiente: AMBIENTE, status: 'processando', total, pagamento, recebido, troco,
+        cpf: cpf || null, itens, emitida_por: p.email, emitida_por_nome: p.nome,
+        mensagem: 'Enviando para a Sefaz…',
+      },
+    });
+    nota = Array.isArray(r) ? r[0] : r;
+  } catch (e) {
+    if (e instanceof Falha && e.status === 409) {
+      const again = await banco('k10_nfce?select=*&ref=eq.' + q(ref));
+      return { nota: paraSite(again[0]), repetida: true };
+    }
+    throw e;
+  }
+
+  // 2) monta a NFC-e
+  const homolog = AMBIENTE === 'homologacao';
+  const pag: Record<string, unknown> = {
+    forma_pagamento: FORMAS[pagamento],
+    valor_pagamento: reais(pagamento === 'dinheiro' && recebido ? recebido : total),
+  };
+  if (pagamento !== 'dinheiro') pag.tipo_integracao = '2';               // maquininha / PIX fora do sistema
+  const corpo: Record<string, unknown> = {
+    cnpj_emitente: K11_CNPJ,
+    data_emissao: dataEmissaoCuiaba(),
+    natureza_operacao: 'VENDA AO CONSUMIDOR',
+    presenca_comprador: '1',
+    consumidor_final: '1',
+    modalidade_frete: '9',
+    local_destino: '1',
+    indicador_inscricao_estadual_destinatario: '9',
+    items: itens.map((it, i) => {
+      const linha: Record<string, unknown> = {
+        numero_item: String(i + 1),
+        codigo_produto: it.id.slice(0, 60),
+        descricao: homolog && i === 0 ? TEXTO_HOMOLOGACAO : it.nome,
+        codigo_ncm: it.ncm,
+        codigo_barras_comercial: it.ean,
+        codigo_barras_tributavel: it.ean,
+        unidade_comercial: 'UN',
+        unidade_tributavel: 'UN',
+        quantidade_comercial: it.q.toFixed(4),
+        quantidade_tributavel: it.q.toFixed(4),
+        valor_unitario_comercial: reais(it.preco),
+        valor_unitario_tributavel: reais(it.preco),
+        valor_bruto: reais(it.total),
+        icms_origem: it.origem,
+      };
+      if (TRIBUTACAO === 'produto') {
+        linha.cfop = it.cfop;
+        linha.icms_situacao_tributaria = it.csosn;
+        if (/^\d{7}$/.test(it.cest)) linha.cest = it.cest;
+        if (/^\d{2}$/.test(it.pis)) {
+          linha.pis_situacao_tributaria = it.pis;
+          linha.cofins_situacao_tributaria = it.pis;
+          if (Number(it.pis) >= 49) {
+            Object.assign(linha, {
+              pis_base_calculo: '0.00', pis_aliquota_porcentual: '0.00', pis_valor: '0.00',
+              cofins_base_calculo: '0.00', cofins_aliquota_porcentual: '0.00', cofins_valor: '0.00',
+            });
+          }
+        }
+      } else {
+        // padrão simples do Simples Nacional, até o contador confirmar a tributação de cada produto
+        linha.cfop = '5102';
+        linha.icms_situacao_tributaria = '102';
+      }
+      return linha;
+    }),
+    formas_pagamento: [pag],
+  };
+  if (troco > 0) corpo.valor_troco = reais(troco);
+  if (cpf.length === 11) corpo.cpf_destinatario = cpf;
+  if (cpf.length === 14) corpo.cnpj_destinatario = cpf;
+  if (cpf && homolog) corpo.nome_destinatario = 'NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL';
+
+  // 3) envia (a NFC-e é autorizada ou recusada na mesma hora)
+  const r = await focus('POST', '/v2/nfce?ref=' + q(ref), corpo);
+  if (r.http === 422 && r.j?.codigo === 'already_processed') {
+    const c = await focus('GET', '/v2/nfce/' + q(ref));
+    nota = await aplicarResposta(nota, c.http, c.j, c.rede);
+  } else {
+    nota = await aplicarResposta(nota, r.http, r.j, r.rede);
+  }
+  return { nota: paraSite(nota) };
+}
+
+async function buscarNota(id: unknown) {
+  const s = String(id || '');
+  if (!/^[0-9a-f-]{36}$/i.test(s)) throw new Falha(400, 'Nota inválida.');
+  const r = await banco('k10_nfce?select=*&id=eq.' + q(s));
+  if (!Array.isArray(r) || !r[0]) throw new Falha(404, 'Nota não encontrada.');
+  return r[0];
+}
+
+async function consultar(b: any) {
+  let n = await buscarNota(b.id);
+  if (n.status === 'processando') {
+    const r = await focus('GET', '/v2/nfce/' + q(n.ref));
+    n = await aplicarResposta(n, r.http, r.j, r.rede);
+  } else if (n.status === 'autorizada') {
+    // nota autorizada só muda se a Focus disser com certeza que foi cancelada (ex.: pelo painel da Focus)
+    const r = await focus('GET', '/v2/nfce/' + q(n.ref));
+    if (!r.rede && r.http === 200 && r.j?.status === 'cancelado') n = await aplicarResposta(n, r.http, r.j, r.rede);
+  }
+  return { nota: paraSite(n) };
+}
+
+async function cancelar(p: Pessoa, b: any) {
+  let n = await buscarNota(b.id);
+  if (n.status === 'cancelada') return { nota: paraSite(n) };
+  if (n.status !== 'autorizada') throw new Falha(400, 'Só dá para cancelar nota autorizada.');
+  const desde = new Date(n.autorizada_em || n.criado_em).getTime();
+  if (Date.now() - desde > PRAZO_CANCELAR_MIN * 60000) {
+    throw new Falha(400, `Passou o prazo de ${PRAZO_CANCELAR_MIN} minutos para cancelar esta nota. Fale com o contador.`);
+  }
+  const justificativa = String(b.motivo || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/[^\w .,;:()\/-]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (justificativa.length < 15 || justificativa.length > 255) throw new Falha(400, 'Escreva o motivo do cancelamento (de 15 a 255 letras).');
+  await conferirSenhaCeo(p, b.senha);
+
+  let r = await focus('DELETE', '/v2/nfce/' + q(n.ref), { justificativa });
+  if (String(r.j?.status || '') !== 'cancelado' && !r.rede && r.http !== 0) {
+    // pode já ter sido cancelada antes (toque duplo ou painel da Focus): confere
+    const c = await focus('GET', '/v2/nfce/' + q(n.ref));
+    if (!c.rede && c.http === 200 && c.j?.status === 'cancelado') r = c;
+  }
+  const st = String(r.j?.status || '');
+  if (st === 'cancelado') {
+    n = await atualizar(n.id, {
+      status: 'cancelada',
+      cancelada_em: agoraIso(),
+      cancelada_por: p.nome,
+      justificativa,
+      caminho_xml_cancelamento: urlFocus(r.j.caminho_xml_cancelamento) || n.caminho_xml_cancelamento,
+      mensagem: mensagemFocus(r.j),
+    });
+    return { nota: paraSite(n) };
+  }
+  if (r.rede || r.http === 0 || r.http >= 500) throw new Falha(502, 'A Focus NFe não respondeu. Tente cancelar de novo em instantes.');
+  throw new Falha(422, 'A Sefaz não cancelou: ' + mensagemFocus(r.j));
+}
+
+function diaValido(s: unknown): string | null {
+  const v = String(s || '');
+  return /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(new Date(v + 'T12:00:00Z').getTime()) ? v : null;
+}
+
+async function historico(b: any) {
+  const hoje = dataEmissaoCuiaba().slice(0, 10);
+  const de = diaValido(b.de) || hoje;
+  const ate = diaValido(b.ate) || hoje;
+  if (ate < de) throw new Falha(400, 'A data final é antes da inicial.');
+  const dias = (new Date(ate + 'T12:00:00Z').getTime() - new Date(de + 'T12:00:00Z').getTime()) / 864e5;
+  if (dias > 93) throw new Falha(400, 'Escolha no máximo 3 meses por vez.');
+  const fim = new Date(new Date(ate + 'T12:00:00Z').getTime() + 864e5).toISOString().slice(0, 10);
+  const r = await banco('k10_nfce?select=*&criado_em=gte.' + q(de + 'T00:00:00-04:00') +
+    '&criado_em=lt.' + q(fim + 'T00:00:00-04:00') + '&order=criado_em.desc&limit=2000');
+  return { de, ate, notas: (Array.isArray(r) ? r : []).map(paraSite) };
+}
+
+async function liberarGerente(p: Pessoa, b: any) {
+  if (p.papel !== 'admin') throw new Falha(403, 'Somente o CEO libera gerente.');
+  const login = String(b.login || '').trim().toLowerCase();
+  const nome = String(b.nome || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (!/^[a-z0-9._-]{3,30}$/.test(login)) throw new Falha(400, 'Usuário inválido (3 a 30 letras minúsculas, números, ponto ou traço).');
+  if (nome.length < 2) throw new Falha(400, 'Informe o nome do gerente.');
+  const dominio = p.email.split('@')[1] || 'k10delivery.app';
+  const email = login + '@' + dominio;
+  if (email === p.email) throw new Falha(400, 'Você não pode mudar o seu próprio acesso.');
+  let conta = 'existente';
+  const senha = typeof b.senha === 'string' ? b.senha : '';
+  if (senha) {
+    if (senha.length < 10 || senha.length > 72) throw new Falha(400, 'A senha do gerente precisa ter de 10 a 72 caracteres.');
+    const h: Record<string, string> = { apikey: SB_KEY, 'Content-Type': 'application/json' };
+    if (SB_KEY.startsWith('eyJ')) h.Authorization = 'Bearer ' + SB_KEY;
+    const r = await fetch(SB_URL + '/auth/v1/admin/users', {
+      method: 'POST', headers: h, body: JSON.stringify({ email, password: senha, email_confirm: true }),
+    });
+    if (r.ok) conta = 'criada';
+    else {
+      const j = await r.json().catch(() => ({}));
+      const msg = String(j?.msg || j?.message || j?.error_description || r.status);
+      if (!/already|registered|exists/i.test(msg)) throw new Falha(400, 'Não consegui criar o login do gerente: ' + msg);
+    }
+  }
+  const ja = await banco('k10_equipe?select=email,papel&email=eq.' + q(email));
+  if (Array.isArray(ja) && ja[0]) {
+    if (ja[0].papel === 'admin') throw new Falha(400, 'Esse usuário é CEO. Desative ou use outro usuário.');
+    await banco('k10_equipe?email=eq.' + q(email), { method: 'PATCH', prefer: 'return=minimal', body: { login, nome, papel: 'gerente', ativo: true } });
+  } else {
+    await banco('k10_equipe', { method: 'POST', prefer: 'return=minimal', body: { email, login, nome, papel: 'gerente', ativo: true } });
+  }
+  return { ok: true, email, conta };
+}
+
+/* ---------------- entrada ---------------- */
+Deno.serve(async (req: Request) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cabecalhos(req) });
+  if (req.method !== 'POST') return responder(req, 405, { erro: 'Use POST.' });
+  try {
+    if (Number(req.headers.get('content-length') || 0) > 65536) throw new Falha(413, 'Pedido grande demais.');
+    const b = await req.json().catch(() => ({}));
+    const acao = String(b?.acao || '');
+    const p = await quemChama(req);
+
+    if (acao === 'papel') return responder(req, 200, { papel: p.papel, nome: p.nome });
+    if (acao === 'equipe_gerente') return responder(req, 200, await liberarGerente(p, b));
+
+    if (p.papel !== 'admin' && p.papel !== 'gerente') throw new Falha(403, 'Somente o gerente e o CEO usam o cupom fiscal da K11.');
+
+    if (acao === 'inicio') {
+      const { lista, semCodigo } = await produtosK11();
+      return responder(req, 200, {
+        config: configuracao(),
+        sem_codigo: semCodigo,
+        produtos: lista.map(({ csosn: _a, cfop: _b, pis: _c, origem: _d, ...resto }) => resto),
+      });
+    }
+    if (acao === 'emitir') return responder(req, 200, await emitir(p, b));
+    if (acao === 'consultar') return responder(req, 200, await consultar(b));
+    if (acao === 'cancelar') return responder(req, 200, await cancelar(p, b));
+    if (acao === 'historico') return responder(req, 200, await historico(b));
+    throw new Falha(400, 'Ação desconhecida.');
+  } catch (e) {
+    if (e instanceof Falha) return responder(req, e.status, { erro: e.message, ...e.extra });
+    console.error('k10-nfce', e instanceof Error ? e.message : e);
+    return responder(req, 500, { erro: 'Erro inesperado na função de notas. Tente de novo.' });
+  }
+});
