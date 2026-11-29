@@ -694,6 +694,14 @@ async function liberarGerente(p: Pessoa, b: any) {
   return { ok: true, email, conta };
 }
 
+/** só o formato dos tokens (tamanho e tipos de caractere), nunca o valor: ajuda a achar token colado errado */
+function formaDoToken(nome: string) {
+  const t = limparToken(Deno.env.get(nome));
+  const nomes: Record<string, string> = { '*': 'asterisco', ':': 'dois-pontos', '-': 'traço', '_': 'sublinhado', '.': 'ponto', '/': 'barra', '@': 'arroba' };
+  const outros = [...new Set(t.replace(/[A-Za-z0-9]/g, '').split('').filter(Boolean))].map((c) => nomes[c] || (/[^\x20-\x7e]/.test(c) ? 'acento ou símbolo especial' : 'outro símbolo'));
+  return { secret: nome, cadastrado: !!t, tamanho: t.length, so_letras_e_numeros: /^[A-Za-z0-9]+$/.test(t), outros_caracteres: [...new Set(outros)] };
+}
+
 /* ---------------- entrada ---------------- */
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cabecalhos(req) });
@@ -709,6 +717,10 @@ Deno.serve(async (req: Request) => {
 
     if (p.papel !== 'admin' && p.papel !== 'gerente') throw new Falha(403, 'Somente o gerente e o CEO usam o cupom fiscal da K11.');
 
+    if (acao === 'diagnostico') {
+      if (p.papel !== 'admin') throw new Falha(403, 'Somente o CEO.');
+      return responder(req, 200, { ambiente: AMBIENTE, tokens: [formaDoToken('FOCUS_NFE_TOKEN_HOMOLOGACAO'), formaDoToken('FOCUS_NFE_TOKEN')] });
+    }
     if (acao === 'inicio') {
       const { lista, semCodigo } = await produtosK11();
       return responder(req, 200, {
