@@ -13,7 +13,7 @@
 //   FOCUS_NFE_AMBIENTE            "producao" para emitir de verdade; qualquer outro valor = homologação (teste)
 //   K11_CNPJ                      CNPJ da K11 (só números ou com pontos) · é o emitente de todas as notas
 //   NFCE_SENHA_CEO                senha do CEO para autorizar emitir e cancelar nota (mínimo 6 caracteres)
-//   NFCE_TRIBUTACAO               opcional: "simples" (padrão) ou "produto" (usa CSOSN/CFOP/PIS de cada produto)
+//   NFCE_TRIBUTACAO               opcional: "produto" (padrão: tabela fiscal, CSOSN 500/CFOP 5405/PIS 08 + CEST) ou "simples" (CSOSN 102/CFOP 5102)
 //   NFCE_ORIGENS                  opcional: sites que podem chamar a função (padrão: k10delivery.com.br)
 //   K10_SERVICE_KEY               opcional: chave secreta (sb_secret_...) se a SUPABASE_SERVICE_ROLE_KEY não funcionar
 //
@@ -59,8 +59,11 @@ function pistaToken(): string {
 const FOCUS_URL = AMBIENTE === 'producao' ? 'https://api.focusnfe.com.br' : 'https://homologacao.focusnfe.com.br';
 const K11_CNPJ = (Deno.env.get('K11_CNPJ') || '').replace(/\D/g, '');
 const SENHA_CEO = (Deno.env.get('NFCE_SENHA_CEO') || '').replace(/[\r\n]+$/, '');
+// Padrão: tabela fiscal do app (padrão do contador: CSOSN 500 · CFOP 5405 · PIS/COFINS 08, com CEST).
+// NFCE_TRIBUTACAO=simples volta para CSOSN 102 · CFOP 5102 em todas as notas.
 const TRIBUTACAO: 'simples' | 'produto' =
-  (Deno.env.get('NFCE_TRIBUTACAO') || '').trim().toLowerCase() === 'produto' ? 'produto' : 'simples';
+  (Deno.env.get('NFCE_TRIBUTACAO') || '').trim().toLowerCase() === 'simples' ? 'simples' : 'produto';
+const PADRAO_CONTADOR = { csosn: '500', cfop: '5405', pis: '08' };
 const ORIGENS = (Deno.env.get('NFCE_ORIGENS') || 'https://k10delivery.com.br,https://www.k10delivery.com.br')
   .split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean);
 
@@ -261,7 +264,8 @@ function proibidoNaK11(id: string, nome: string, categoria: string, ncm: string)
   return false;
 }
 
-async function produtosK11(): Promise<{ lista: Produto[]; porId: Map<string, Produto>; semCodigo: number }> {
+type SemCodigo = { id: string; nome: string; categoria: string };
+async function produtosK11(): Promise<{ lista: Produto[]; porId: Map<string, Produto>; semCodigo: number; semCodigoLista: SemCodigo[] }> {
   const [cat, est] = await Promise.all([
     banco('k10_catalogo?select=id,publico,privado&tipo=eq.p&order=ordem.asc'),
     banco('k10_estado?select=dados&chave=eq.fiscal'),
@@ -270,6 +274,7 @@ async function produtosK11(): Promise<{ lista: Produto[]; porId: Map<string, Pro
   const fp = (fiscal && typeof fiscal.produtos === 'object' && fiscal.produtos) || {};
   const lista: Produto[] = [];
   let semCodigo = 0;
+  const semCodigoLista: SemCodigo[] = [];
   for (const r of Array.isArray(cat) ? cat : []) {
     const pu = r.publico || {}, pr = r.privado || {}, f = fp[r.id] || {};
     const id = String(r.id);
@@ -281,24 +286,26 @@ async function produtosK11(): Promise<{ lista: Produto[]; porId: Map<string, Pro
     const preco = Math.round(Number(pr.price11 ?? pu.price11));
     const ean = soNumeros(f.ean);
     const falta: string[] = [];
-    if (!gtinValido(ean)) { semCodigo++; continue; }                       // só produto com código de barras
+    if (!gtinValido(ean)) { semCodigo++; semCodigoLista.push({ id, nome, categoria }); continue; }   // só produto com código de barras
     if (!/^\d{8}$/.test(ncm)) falta.push('NCM');
     if (!(preco > 0)) falta.push('preço K11');
     const cest = soNumeros(f.cest);
-    const csosn = soNumeros(f.csosn);
-    const cfop = soNumeros(f.cfop);
-    const pis = soNumeros(f.pis);
+    const csosn = soNumeros(f.csosn) || PADRAO_CONTADOR.csosn;
+    const cfop = soNumeros(f.cfop) || PADRAO_CONTADOR.cfop;
+    const pis = soNumeros(f.pis) || PADRAO_CONTADOR.pis;
     if (TRIBUTACAO === 'produto') {
+      if (!/^\d{7}$/.test(cest)) falta.push('CEST');                        // CEST obrigatório (padrão do contador)
       if (!/^\d{3}$/.test(csosn)) falta.push('CSOSN');
       if (!/^5\d{3}$/.test(cfop)) falta.push('CFOP');
-      if (csosn === '500' && !/^\d{7}$/.test(cest)) falta.push('CEST');
+      if (!/^\d{2}$/.test(pis)) falta.push('PIS/COFINS');
     }
     const origem = /^[0-8]$/.test(String(f.origem ?? '')) ? String(f.origem) : (ncm.startsWith('220830') ? '2' : '0');
     const estoque = pr.stock11 === null || pr.stock11 === undefined ? null : Math.round(Number(pr.stock11));
     lista.push({ id, nome, categoria, preco, estoque, ean, ncm, cest, csosn, cfop, pis, origem, pronto: !falta.length, falta });
   }
   lista.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-  return { lista, porId: new Map(lista.map((p) => [p.id, p])), semCodigo };
+  semCodigoLista.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  return { lista, porId: new Map(lista.map((p) => [p.id, p])), semCodigo, semCodigoLista };
 }
 
 function configuracao() {
@@ -313,8 +320,8 @@ function configuracao() {
     cnpj: mascararCnpj(K11_CNPJ),
     tributacao: TRIBUTACAO,
     tributacao_texto: TRIBUTACAO === 'simples'
-      ? 'Simples Nacional · CSOSN 102 · CFOP 5102 (padrão simples, até o contador confirmar)'
-      : 'Simples Nacional · CSOSN, CFOP e PIS/COFINS de cada produto',
+      ? 'Simples Nacional · CSOSN 102 · CFOP 5102 em todas as notas'
+      : 'Simples Nacional · tabela fiscal do app (padrão do contador: CSOSN 500 · CFOP 5405 · PIS/COFINS 08, com CEST)',
     prazo_cancelar_min: PRAZO_CANCELAR_MIN,
   };
 }
@@ -714,6 +721,34 @@ function formaDoToken(nome: string) {
   return { secret: nome, cadastrado: !!t, tamanho_salvo: bruto.length, tamanho_usado: t.length, removidos, so_letras_e_numeros: /^[A-Za-z0-9]+$/.test(t), outros_caracteres: [...new Set(outros)] };
 }
 
+/** XML oficial (e o do cancelamento) de cada nota, para o pacote do contador */
+async function xmlsDasNotas(b: any) {
+  const ids = (Array.isArray(b.ids) ? b.ids : []).map(String).filter((x: string) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, 400);
+  if (!ids.length) return { xmls: [] };
+  const linhas = await banco('k10_nfce?select=id,numero,serie,chave,status,ambiente,caminho_xml,caminho_xml_cancelamento&id=in.(' + ids.map(q).join(',') + ')');
+  const notas = (Array.isArray(linhas) ? linhas : []).filter((n: any) => n.caminho_xml);
+  const baixar = async (url: string | null) => {
+    if (!url || !/^https:\/\/(api|homologacao)\.focusnfe\.com\.br\//.test(url)) return null;
+    try {
+      const r = await fetch(url, { headers: FOCUS_TOKEN ? { Authorization: 'Basic ' + btoa(FOCUS_TOKEN + ':') } : {}, signal: AbortSignal.timeout(20000) });
+      if (!r.ok) return null;
+      const t = await r.text();
+      return t.trim().startsWith('<') ? t : null;
+    } catch (_) { return null; }
+  };
+  const saida: any[] = [];
+  for (let i = 0; i < notas.length; i += 6) {
+    const lote = notas.slice(i, i + 6);
+    const feitos = await Promise.all(lote.map(async (n: any) => ({
+      id: n.id, numero: n.numero, serie: n.serie, chave: n.chave, status: n.status,
+      xml: await baixar(n.caminho_xml),
+      xml_cancelamento: n.status === 'cancelada' ? await baixar(n.caminho_xml_cancelamento) : null,
+    })));
+    saida.push(...feitos);
+  }
+  return { xmls: saida };
+}
+
 /* ---------------- entrada ---------------- */
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cabecalhos(req) });
@@ -734,10 +769,11 @@ Deno.serve(async (req: Request) => {
       return responder(req, 200, { ambiente: AMBIENTE, tokens: [formaDoToken('FOCUS_NFE_TOKEN_HOMOLOGACAO'), formaDoToken('FOCUS_NFE_TOKEN')] });
     }
     if (acao === 'inicio') {
-      const { lista, semCodigo } = await produtosK11();
+      const { lista, semCodigo, semCodigoLista } = await produtosK11();
       return responder(req, 200, {
         config: configuracao(),
         sem_codigo: semCodigo,
+        sem_codigo_lista: semCodigoLista,
         produtos: lista.map(({ csosn: _a, cfop: _b, pis: _c, origem: _d, ...resto }) => resto),
       });
     }
@@ -745,6 +781,10 @@ Deno.serve(async (req: Request) => {
     if (acao === 'consultar') return responder(req, 200, await consultar(b));
     if (acao === 'cancelar') return responder(req, 200, await cancelar(p, b));
     if (acao === 'historico') return responder(req, 200, await historico(b));
+    if (acao === 'xmls') {
+      if (p.papel !== 'admin') throw new Falha(403, 'Somente o CEO gera o pacote do contador.');
+      return responder(req, 200, await xmlsDasNotas(b));
+    }
     throw new Falha(400, 'Ação desconhecida.');
   } catch (e) {
     if (e instanceof Falha) return responder(req, e.status, { erro: e.message, ...e.extra });

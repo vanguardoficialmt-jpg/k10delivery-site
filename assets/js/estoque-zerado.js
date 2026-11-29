@@ -1,15 +1,19 @@
-/* K10 Delivery · Estoque zerado some do site dos clientes (28/11/2026)
+/* K10 Delivery · Produto sem estoque some do site dos clientes (28-29/11/2026)
    Carregado só no site dos clientes (index.html), depois do app.js.
-   - Produto com estoque K10 igual a 0 não aparece no catálogo, na busca, nas categorias,
-     na página inicial nem nos anúncios, e não entra no carrinho.
-   - Combo que leva algum produto com estoque 0 também some (não teria como entregar).
-   - Estoque "não informado" (vazio) continua aparecendo, como antes.
-   - O Portal da Equipe continua mostrando tudo. */
+   - Produto com estoque K10 igual a 0, ou com o estoque em branco (não lançado), não aparece no
+     catálogo, na busca, nas categorias, na página inicial nem nos anúncios, e não entra no carrinho.
+   - Combo que leva algum produto sem estoque também some (não teria como entregar).
+   - O Portal da Equipe continua mostrando tudo. Para o produto voltar ao site, lance o estoque K10. */
 (function () {
   'use strict';
   if ((window.K10_MODE || document.documentElement.getAttribute('data-k10-mode') || 'cliente') === 'equipe') return;
 
-  function zerado(p) { return !!p && p.stock10 !== null && p.stock10 !== undefined && p.stock10 !== '' && Number(p.stock10) <= 0; }
+  function zerado(p) {
+    if (!p) return false;
+    if (p.stock10 === null || p.stock10 === undefined || p.stock10 === '') return true;   // estoque não lançado
+    var n = Number(p.stock10);
+    return !isFinite(n) || n <= 0;
+  }
   function comboZerado(c) {
     return !!c && Array.isArray(c.items) && c.items.some(function (it) { return zerado(item(it[0])); });
   }

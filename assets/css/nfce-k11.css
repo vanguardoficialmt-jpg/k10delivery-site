@@ -76,3 +76,14 @@
   .nf-pags{grid-template-columns:repeat(2,1fr)}
   .nf-dia-h{top:0}
 }
+/* produtos sem código de barras (29/11) */
+.nf-semcod{border:1px dashed #3b4158;border-radius:12px;padding:10px 12px}
+.nf-semcod summary{cursor:pointer;list-style:none;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.nf-semcod summary::-webkit-details-marker{display:none}
+.nf-semcod-lista{display:grid;gap:4px;max-height:360px;overflow:auto;margin-top:8px}
+.nf-semcod-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 2px;border-bottom:1px solid #232a45}
+.nf-semcod-item span{display:grid;min-width:0;font-size:13px}
+.nf-semcod-item small{color:var(--muted);font-size:11px}
+.nf-semcod-ean{width:170px;min-height:38px;border-radius:10px;border:1px dashed #2ec0ff;background:#0f1428;color:#fff;padding:6px 10px;font-size:14px;letter-spacing:.5px}
+.nf-mes{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap}
+.nf-mes .field{max-width:220px}
