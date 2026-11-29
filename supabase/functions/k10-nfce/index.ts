@@ -34,6 +34,8 @@ function chaveServico(): string {
   try {
     const novas = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}');
     if (novas && typeof novas.default === 'string' && novas.default) return novas.default;
+    const primeira = novas && typeof novas === 'object' ? Object.values(novas).find((x) => typeof x === 'string' && x) : null;
+    if (typeof primeira === 'string') return primeira;
   } catch (_) { /* sem chaves novas */ }
   return (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '').trim();
 }
