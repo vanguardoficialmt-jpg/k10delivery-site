@@ -27,7 +27,9 @@
     { id: 'gelo', nome: 'Gelo', sub: 'Saquinho de gelo', cor: '#6fd8ff', grande: 1, m: function (p) { return /\bgelo\b/i.test(p.nome); } },
     { id: 'garrafa', nome: 'Garrafas', sub: '600 ml e litrão', cor: '#ffd36a', m: function (p) { return p.categoria === 'Garrafa'; } },
     { id: 'drinks', nome: 'Drinks e destilados', sub: 'Vodka, whisky, ice', cor: '#ff5cc8', m: function (p) { return p.categoria === 'Drinks e destilados'; } },
-    { id: 'conv', nome: 'Conveniência', sub: 'Balas, carvão e mais', cor: '#b49bff', m: function (p) { return p.categoria === 'Conveniência' && !/\bgelo\b/i.test(p.nome); } }
+    { id: 'conv', nome: 'Conveniência', sub: 'Balas, carvão e mais', cor: '#b49bff', m: function (p) { return p.categoria === 'Conveniência' && !/\bgelo\b/i.test(p.nome); } },
+    // tabacaria: aparece na loja, mas nunca nos anúncios nem na vitrine (sem propaganda de fumígenos)
+    { id: 'tab', nome: 'Tabacaria', sub: 'Venda só para maiores de 18', cor: '#8c96ab', semFoto: 1, m: function (p) { return p.categoria === 'Tabacaria'; } }
   ];
   var OUTROS = { id: 'outros', nome: 'Outros produtos', sub: '', cor: '#8fb4ff' };
   var FORMAS = {
@@ -41,15 +43,39 @@
     tela: 'boot', dados: null, prods: [], porId: {}, vendidos: [], cat: null, cart: {}, cartAberto: false,
     forma: null, chave: null, cob: null, enviando: false, erroPagar: '', avisoCancelar: '', cancelando: false,
     toque: Date.now(), avisoAte: 0, slides: [], slideI: 0, slideTimer: null, carregadoEm: 0, ultimoErro: '', loginErro: '',
-    fimTela: 0
+    fimTela: 0, usuario: { nome: '', papel: '' }, cx: null, confirmaTrocar: false
   };
 
   /* ---------------- utilidades ---------------- */
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function money(c) { return (Number(c || 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); }
   function semAc(v) { return String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
-  function foto(id) { return 'assets/img/produtos/' + encodeURIComponent(id) + '.webp'; }
-  function imgProd(p, cls) { return '<img class="' + (cls || '') + '" src="' + foto(p.id) + '" alt="" draggable="false" loading="lazy" decoding="async" onerror="this.onerror=null;this.src=\'' + LOGO + '\';this.classList.add(\'sem-foto\')">'; }
+  // fotos que o site guarda com outro nome (mesmo mapa do site)
+  var FOTOS = { 'coca-zero-2l': 'assets/img/produtos/coca-zero-15.webp' };
+  function foto(id) { return FOTOS[id] || ('assets/img/produtos/' + encodeURIComponent(id) + '.webp'); }
+  function imgProd(p, cls) {
+    var c = catDe(p), il = ilustracaoUrl(c.id, c.cor);
+    return '<img class="' + (cls || '') + '" src="' + foto(p.id) + '" alt="" draggable="false" loading="lazy" decoding="async" onerror="this.onerror=null;this.src=\'' + il + '\';this.classList.add(\'sem-foto\')">';
+  }
+  /* ilustrações simples por categoria: para produto sem foto e para a tabacaria (sem foto de produto) */
+  function ilustracao(id, cor) {
+    cor = cor || '#3d9bff';
+    var corpo = {
+      latas: '<rect x="34" y="26" width="52" height="108" rx="12" fill="' + cor + '"/><ellipse cx="60" cy="28" rx="26" ry="7" fill="#d9dee8"/><rect x="34" y="62" width="52" height="30" fill="#fff" opacity=".85"/><ellipse cx="60" cy="132" rx="26" ry="6" fill="#0b153022"/>',
+      cx: '<rect x="14" y="58" width="92" height="70" rx="8" fill="' + cor + '"/><rect x="14" y="58" width="92" height="20" fill="#fff" opacity=".6"/>' + [24, 44, 64, 84].map(function (x) { return '<ellipse cx="' + (x + 6) + '" cy="52" rx="9" ry="4" fill="#d9dee8"/><rect x="' + (x - 3) + '" y="40" width="18" height="12" fill="#c5ccd8"/>'; }).join(''),
+      ln: '<path d="M52 18h16v26c0 6 12 12 12 26v58c0 6-4 10-10 10H50c-6 0-10-4-10-10V70c0-14 12-20 12-26z" fill="' + cor + '"/><rect x="40" y="84" width="40" height="26" fill="#fff" opacity=".85"/><rect x="51" y="12" width="18" height="8" rx="2" fill="#c5ccd8"/>',
+      refri: '<path d="M50 14h20v16c10 6 16 16 16 30v66c0 8-6 14-14 14H48c-8 0-14-6-14-14V60c0-14 6-24 16-30z" fill="' + cor + '" opacity=".9"/><rect x="34" y="72" width="52" height="30" fill="#fff" opacity=".85"/><rect x="49" y="8" width="22" height="9" rx="2" fill="#c5ccd8"/>',
+      ene: '<rect x="38" y="16" width="44" height="124" rx="10" fill="#1b2438"/><path d="M64 40 46 82h14l-6 36 22-48H62z" fill="' + cor + '"/><ellipse cx="60" cy="18" rx="22" ry="6" fill="#c5ccd8"/>',
+      gelo: '<path d="M26 40h68l-6 96c0 4-4 8-8 8H40c-4 0-8-4-8-8z" fill="#e3f4ff" stroke="' + cor + '" stroke-width="4"/><rect x="44" y="70" width="18" height="18" rx="3" fill="' + cor + '" opacity=".55" transform="rotate(-12 53 79)"/><rect x="62" y="92" width="18" height="18" rx="3" fill="' + cor + '" opacity=".55" transform="rotate(10 71 101)"/><rect x="44" y="104" width="16" height="16" rx="3" fill="' + cor + '" opacity=".45"/><rect x="26" y="34" width="68" height="10" rx="3" fill="' + cor + '"/>',
+      garrafa: '<path d="M52 12h16v30c0 6 16 12 16 30v62c0 6-4 10-10 10H46c-6 0-10-4-10-10V72c0-18 16-24 16-30z" fill="' + cor + '"/><rect x="36" y="88" width="48" height="28" fill="#fff" opacity=".85"/>',
+      drinks: '<path d="M28 34h64L64 78v42h18v8H38v-8h18V78z" fill="' + cor + '" opacity=".9"/><circle cx="80" cy="30" r="9" fill="#ffd36a"/><path d="M36 40h48L60 64z" fill="#fff" opacity=".5"/>',
+      conv: '<path d="M22 58h76l-8 74H30z" fill="' + cor + '"/><path d="M40 58c0-26 40-26 40 0" fill="none" stroke="' + cor + '" stroke-width="6"/><rect x="34" y="78" width="52" height="8" rx="4" fill="#fff" opacity=".6"/>',
+      tab: '<rect x="30" y="40" width="60" height="90" rx="8" fill="#e6e9f0" stroke="#8c96ab" stroke-width="4"/><text x="60" y="96" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-weight="900" font-size="26" fill="#5a6478">18+</text>',
+      outros: '<rect x="24" y="50" width="72" height="80" rx="8" fill="' + cor + '"/><path d="M24 70h72" stroke="#fff" stroke-width="6" opacity=".6"/><rect x="50" y="50" width="20" height="30" fill="#fff" opacity=".5"/>'
+    };
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 160">' + (corpo[id] || corpo.outros) + '</svg>';
+  }
+  function ilustracaoUrl(id, cor) { return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(ilustracao(id, cor)); }
   function uuid() {
     if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
     var b = new Uint8Array(16); crypto.getRandomValues(b); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
@@ -270,7 +296,7 @@
   /* atrair: anúncios + fotos dos produtos */
   function montarSlides() {
     var ads = ANUNCIOS.filter(adDisponivel);
-    var comFoto = S.prods.filter(function (p) { return !/^(carvao|papel|fosforo|ficha|halls|trident|prudence)/.test(p.id); });
+    var comFoto = S.prods.filter(function (p) { return catDe(p).id !== 'tab' && !/^(carvao|papel|fosforo|ficha|halls|trident|prudence|bic-)/.test(p.id); });
     var top = S.vendidos.map(function (id) { return S.porId[id]; }).filter(Boolean).filter(function (p) { return comFoto.indexOf(p) >= 0; }).slice(0, 8);
     var resto = comFoto.filter(function (p) { return top.indexOf(p) < 0; });
     for (var i = resto.length - 1; i > 0; i--) { var k = Math.floor(Math.random() * (i + 1)), x = resto[i]; resto[i] = resto[k]; resto[k] = x; }
@@ -304,6 +330,7 @@
     return '<div class="tt-atrair" data-a="entrar">' + bolhas() +
       '<div class="tt-slides" id="ttSlides">' + slideHtml(S.slides[S.slideI]) + '</div>' +
       '<div class="tt-atrair-top">' + logoBtn('tt-logo-atrair') + '<div class="tt-atrair-marca"><b>K10</b><span>Mercearia e Distribuidora</span></div></div>' +
+      '<button type="button" class="tt-eq" data-a="menu" aria-label="Menu da equipe e caixa">🔒</button>' +
       (fechado ? '<div class="tt-fechado"><b>Estamos fechados agora</b><span>Voltamos já! Os pedidos voltam quando a loja abrir.</span></div>' :
         semCaixa ? '<div class="tt-fechado"><b>Totem fechado</b><span>Peça no balcão, por favor. O totem volta quando o caixa for aberto.</span></div>' :
         '<div class="tt-cta"><span class="tt-cta-mao" aria-hidden="true">👆</span><div><b>Toque na tela para comprar</b><span>Escolha, pague na maquininha e retire no balcão</span></div>' +
@@ -356,8 +383,9 @@
     var cats = catsComProduto();
     if (!cats.length) return '<div class="tt-vazio"><img src="' + LOGO + '" alt=""><h2>Estamos repondo o estoque</h2><p>Peça no balcão, por favor.</p></div>';
     var grandes = cats.filter(function (c) { return c.grande; }), outras = cats.filter(function (c) { return !c.grande; });
-    var top = S.vendidos.map(function (id) { return S.porId[id]; }).filter(Boolean).slice(0, 10);
-    if (top.length < 4) top = top.concat(S.prods.filter(function (p) { return top.indexOf(p) < 0; }).slice(0, 8 - top.length));
+    var vitrinePode = function (p) { return catDe(p).id !== 'tab' && !/^(carvao|papel|fosforo|ficha|prudence|bic-)/.test(p.id); };
+    var top = S.vendidos.map(function (id) { return S.porId[id]; }).filter(Boolean).filter(vitrinePode).slice(0, 10);
+    if (top.length < 6) top = top.concat(S.prods.filter(function (p) { return top.indexOf(p) < 0 && vitrinePode(p); }).slice(0, 10 - top.length));
     return '<section class="tt-boas"><h1>O que vai ser hoje?</h1><p>Toque numa categoria. Tudo bem gelado, é só retirar no balcão.</p></section>' + vitrine3d(top) +
       '<section class="tt-cats-g">' + grandes.map(tileCat).join('') + '</section>' +
       (outras.length ? '<section class="tt-cats-p">' + outras.map(tileCat).join('') + '</section>' : '') +
@@ -400,8 +428,13 @@
     quadro();
   }
   function tileCat(c) {
-    var l = prodsDa(c).slice(0, 3);
+    var l = c.semFoto ? [] : prodsDa(c).slice(0, 3);
     var fotos = l.length === 3 ? [l[1], l[0], l[2]] : l;
+    if (!fotos.length) {
+      return '<button type="button" class="tt-cat' + (c.grande ? '' : ' tt-cat-p') + '" data-a="cat" data-id="' + c.id + '" style="--c:' + c.cor + '">' +
+        '<span class="tt-cat-prat" aria-hidden="true"></span><span class="tt-cat-fotos n1"><img src="' + ilustracaoUrl(c.id, c.cor) + '" alt="" class="tt-ilus"></span>' +
+        '<span class="tt-cat-txt"><b>' + esc(c.nome) + '</b>' + (c.sub ? '<small>' + esc(c.sub) + '</small>' : '') + '</span></button>';
+    }
     return '<button type="button" class="tt-cat' + (c.grande ? '' : ' tt-cat-p') + '" data-a="cat" data-id="' + c.id + '" style="--c:' + c.cor + '">' +
       '<span class="tt-cat-prat" aria-hidden="true"></span><span class="tt-cat-fotos n' + fotos.length + '">' + fotos.map(function (p) { return imgProd(p); }).join('') + '</span>' +
       '<span class="tt-cat-txt"><b>' + esc(c.nome) + '</b>' + (c.sub ? '<small>' + esc(c.sub) + '</small>' : '') + '</span></button>';
@@ -431,7 +464,7 @@
   function telaLoja() {
     return '<div class="tt-loja' + (S.cartAberto ? ' cart-aberto' : '') + '">' +
       '<header class="tt-cab">' + logoBtn() + '<div class="tt-cab-t"><b>Autoatendimento K10</b><small>Escolha · pague na maquininha · retire no balcão</small></div>' +
-      '<button type="button" class="tt-cab-ini" data-a="inicio">🏠 Início</button></header>' +
+      '<button type="button" class="tt-cab-ini" data-a="inicio">🏠 Início</button><button type="button" class="tt-cab-eq" data-a="menu" aria-label="Menu da equipe e caixa">🔒</button></header>' +
       '<main class="tt-main" id="ttMain">' + (S.cat ? telaCategoria() : telaInicio()) + '</main>' +
       '<aside class="tt-cart" id="ttCart">' + carrinhoHtml() + '</aside>' +
       '<div class="tt-toast" id="ttToast" hidden></div></div>';
@@ -508,11 +541,105 @@
   }
   function menuEquipe() {
     return '<div class="tt-ov tt-menu" id="ttMenu"><div class="tt-ov-box"><h1>Menu da equipe</h1>' +
-      '<p class="tt-ov-sub">Atualizado ' + (S.carregadoEm ? new Date(S.carregadoEm).toLocaleTimeString('pt-BR', { timeZone: 'America/Cuiaba', hour: '2-digit', minute: '2-digit' }) : '—') + ' · ' + S.prods.length + ' produtos à venda' + (S.dados && !S.dados.pronto ? ' · <b>sem maquininha configurada</b>' : '') + '</p>' +
-      '<div class="tt-ov-acoes tt-col"><button type="button" class="tt-btn" data-a="m-recarregar">🔄 Recarregar o totem</button>' +
-      '<button type="button" class="tt-btn" data-a="m-cheia">⛶ Tela cheia</button>' +
-      '<button type="button" class="tt-btn tt-btn-perigo" data-a="m-sair">' + (S.confirmaSair ? 'Toque de novo para desconectar' : '🔒 Desconectar este tablet') + '</button>' +
+      '<p class="tt-ov-sub">Conectado como <b>' + esc(S.usuario.nome || '—') + '</b>' + (S.dados ? ' · caixa ' + (S.dados.caixa_aberto ? '<b class="tt-ok-t">aberto</b>' : '<b class="tt-mal-t">fechado</b>') : '') + '</p>' +
+      '<p class="tt-ov-sub tt-mini">Atualizado ' + (S.carregadoEm ? new Date(S.carregadoEm).toLocaleTimeString('pt-BR', { timeZone: 'America/Cuiaba', hour: '2-digit', minute: '2-digit' }) : '—') + ' · ' + S.prods.length + ' produtos no totem' + (S.dados && !S.dados.pronto ? ' · <b>sem maquininha</b>' : '') + '</p>' +
+      '<div class="tt-ov-acoes tt-col"><button type="button" class="tt-btn tt-btn-go" data-a="m-caixa">💰 Caixa · abrir, conferir e fechar</button>' +
+      '<button type="button" class="tt-btn" data-a="m-trocar">' + (S.confirmaTrocar ? 'Toque de novo para trocar de usuário' : '👤 Trocar de usuário') + '</button>' +
+      '<div class="tt-menu-lin"><button type="button" class="tt-btn tt-btn-sec" data-a="m-recarregar">🔄 Recarregar</button>' +
+      '<button type="button" class="tt-btn tt-btn-sec" data-a="m-cheia">⛶ Tela cheia</button></div>' +
       '<button type="button" class="tt-btn tt-btn-sec" data-a="m-fechar">Fechar</button></div></div></div>';
+  }
+
+  /* ---------------- caixa no próprio totem (pede usuário e senha) ---------------- */
+  function cxResumo(r) {
+    var f = (r && r.formas) || {};
+    return '<ul class="tt-cx-res">' + ['pix', 'debito', 'credito', 'dinheiro'].map(function (k) {
+      var x = f[k] || { qtd: 0, total: 0 };
+      return '<li><span>' + FORMAS[k].ico + ' ' + FORMAS[k].nome + ' <small>(' + x.qtd + ')</small></span><b>' + money(x.total) + '</b></li>';
+    }).join('') + '<li class="tt-cx-tot"><span>Total vendido</span><b>' + money(r ? r.total : 0) + '</b></li>' +
+      '<li><span>Troco inicial</span><b>' + money(r ? r.troco_inicial : 0) + '</b></li>' +
+      '<li class="tt-cx-tot"><span>Deve ter na gaveta (dinheiro)</span><b>' + money(r ? r.esperado_dinheiro : 0) + '</b></li></ul>';
+  }
+  function cxConferencia(dif) {
+    if (dif === null) return '<p class="tt-cx-conf">Digite quanto tem na gaveta para conferir.</p>';
+    if (dif === 0) return '<p class="tt-cx-conf ok">✅ O caixa bateu!</p>';
+    return '<p class="tt-cx-conf ' + (dif < 0 ? 'falta' : 'sobra') + '">' + (dif < 0 ? '⚠️ Está faltando ' + money(-dif) : '💰 Está sobrando ' + money(dif)) + '</p>';
+  }
+  function centavosDe(txt) {
+    var t = String(txt || '').trim().replace(/[R$\s]/g, '');
+    if (!t) return null;
+    if (t.indexOf(',') >= 0) t = t.replace(/\./g, '').replace(',', '.');
+    var n = Number(t);
+    return isFinite(n) && n >= 0 ? Math.round(n * 100) : NaN;
+  }
+  function telaCaixa() {
+    var X = S.cx, h = '<div class="tt-ov tt-caixa" id="ttCaixa"><div class="tt-ov-box">';
+    if (X.etapa === 'login') {
+      h += '<h1>💰 Caixa do totem</h1><p class="tt-ov-sub">Entre com o seu usuário e senha (CEO ou equipe K10).</p>' +
+        '<form id="ttCxLogin" class="tt-cx-form" autocomplete="off"><label>Usuário<input name="login" value="' + esc(X.login || X.loginSugerido || '') + '" autocapitalize="none" spellcheck="false" required></label>' +
+        '<label>Senha<span class="tt-pw"><input name="senha" type="password" autocomplete="off" required><button type="button" class="tt-olho" data-a="olho" aria-label="Mostrar senha">👁</button></span></label>' +
+        (X.erro ? '<p class="tt-erro">' + esc(X.erro) + '</p>' : '') +
+        '<div class="tt-ov-acoes"><button class="tt-btn tt-btn-go" type="submit"' + (X.ocupado ? ' disabled' : '') + '>' + (X.ocupado ? 'Conferindo…' : 'Entrar no caixa') + '</button>' +
+        '<button type="button" class="tt-btn tt-btn-sec" data-a="cx-sair">Voltar</button></div></form></div></div>';
+      return h;
+    }
+    var d = X.dados || {}, cx = d.caixa;
+    h += '<div class="tt-cx-cab"><h1>💰 Caixa do totem</h1><span>👤 ' + esc((d.operador || {}).nome || '') + '</span></div>';
+    if (X.fechado) {
+      var r = X.fechado.resumo || {}, dif = r.diferenca || 0;
+      h += '<div class="tt-cx-final ' + (dif === 0 ? 'ok' : dif < 0 ? 'falta' : 'sobra') + '"><b>' + (dif === 0 ? '✅ O caixa bateu!' : dif < 0 ? '⚠️ Faltou ' + money(-dif) : '💰 Sobrou ' + money(dif)) + '</b>' +
+        '<span>Devia ter ' + money(r.esperado_dinheiro) + ' em dinheiro · contado ' + money(r.contado) + '</span></div>' + cxResumo(r) +
+        '<p class="tt-ov-sub">Caixa fechado. O relatório fica no portal do CEO (aba Totem K10).</p>' +
+        '<div class="tt-ov-acoes"><button type="button" class="tt-btn tt-btn-go" data-a="cx-sair">Concluir</button></div></div></div>';
+      return h;
+    }
+    if (X.erro) h += '<p class="tt-erro">' + esc(X.erro) + '</p>';
+    if (!cx) {
+      h += '<div class="tt-cx-bloco"><b>🔒 Caixa fechado</b><p>O totem só vende com o caixa aberto.</p>' +
+        '<form id="ttCxAbrir" class="tt-cx-form"><label>Troco inicial na gaveta<input name="troco" inputmode="decimal" placeholder="R$ 0,00" autocomplete="off"></label>' +
+        '<button class="tt-btn tt-btn-go" type="submit"' + (X.ocupado ? ' disabled' : '') + '>🔓 Abrir caixa</button></form></div>';
+    } else {
+      var r2 = cx.resumo || {}, contado = centavosDe(X.contado), difer = contado === null || isNaN(contado) ? null : contado - (r2.esperado_dinheiro || 0);
+      h += '<p class="tt-ov-sub">Aberto em ' + new Date(cx.aberto_em).toLocaleString('pt-BR', { timeZone: 'America/Cuiaba', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + ' por ' + esc(cx.aberto_por || '') + '</p>' +
+        cxResumo(r2) +
+        ((d.a_receber || []).length ? '<h3 class="tt-cx-h">💵 Receber em dinheiro</h3>' + d.a_receber.map(function (c) {
+          return '<div class="tt-cx-ped din"><div><b>' + esc(c.codigo) + '</b> · ' + money(c.total) + '<small>' + esc((c.itens || []).map(function (i) { return i.q + '× ' + i.nome; }).join(', ')) + '</small></div>' +
+            '<div class="tt-cx-bts"><button type="button" class="tt-btn tt-btn-go" data-a="cx-receber" data-id="' + esc(c.id) + '">Recebi</button><button type="button" class="tt-btn tt-btn-sec" data-a="cx-cancelar" data-id="' + esc(c.id) + '">Cancelar</button></div></div>';
+        }).join('') : '') +
+        ((d.pendentes || []).length ? '<h3 class="tt-cx-h">✅ Pagos para entregar</h3>' + d.pendentes.map(function (c) {
+          return '<div class="tt-cx-ped"><div><b>' + esc(c.codigo) + '</b> · ' + money(c.total) + ' · ' + esc((FORMAS[c.forma] || {}).nome || c.forma) + '<small>' + esc((c.itens || []).map(function (i) { return i.q + '× ' + i.nome; }).join(', ')) + '</small></div>' +
+            '<div class="tt-cx-bts"><button type="button" class="tt-btn" data-a="cx-entregue" data-id="' + esc(c.id) + '">Entregue</button></div></div>';
+        }).join('') : '') +
+        '<form id="ttCxFechar" class="tt-cx-form tt-cx-fechar"><h3 class="tt-cx-h">🧮 Conferir e fechar</h3>' +
+        '<label>Dinheiro contado na gaveta<input name="contado" id="ttCxContado" inputmode="decimal" placeholder="R$ 0,00" autocomplete="off" value="' + esc(X.contado || '') + '"></label>' +
+        '<div id="ttCxConf">' + cxConferencia(difer) + '</div>' +
+        '<label>Observação (opcional)<input name="obs" maxlength="300" autocomplete="off" value="' + esc(X.obs || '') + '"></label>' +
+        '<button class="tt-btn tt-btn-perigo" type="submit"' + (X.ocupado ? ' disabled' : '') + '>' + (X.confirma ? 'Toque de novo para FECHAR o caixa' : '🔒 Fechar o caixa') + '</button></form>';
+    }
+    h += '<div class="tt-ov-acoes"><button type="button" class="tt-btn tt-btn-sec" data-a="cx-atualizar">🔄 Atualizar</button><button type="button" class="tt-btn tt-btn-sec" data-a="cx-sair">Sair do caixa</button></div></div></div>';
+    return h;
+  }
+  async function cxApi(acao, extra) {
+    var X = S.cx;
+    return api(acao, Object.assign({ login: X.login, senha: X.senha }, extra || {}));
+  }
+  async function cxCarregar() {
+    var X = S.cx; X.ocupado = true;
+    try { X.dados = await cxApi('caixa_ver'); X.erro = ''; }
+    catch (e) { X.erro = e.message; if (e.dados && e.dados.senha === false) { X.etapa = 'login'; X.senha = ''; } }
+    X.ocupado = false; X.ate = Date.now() + 180000;
+  }
+  function cxRender() {
+    var a = document.activeElement, id = a && a.id, pos = null;
+    try { pos = a && typeof a.selectionStart === 'number' ? a.selectionStart : null; } catch (e) { pos = null; }
+    var velho = document.getElementById('ttCaixa'), tmp = document.createElement('div'); tmp.innerHTML = telaCaixa();
+    if (velho) velho.replaceWith(tmp.firstElementChild); else root.appendChild(tmp.firstElementChild);
+    if (id) { var n = document.getElementById(id); if (n) { n.focus(); try { if (pos !== null) n.setSelectionRange(pos, pos); } catch (e) { /* campo */ } } }
+  }
+  function cxSair() {
+    S.cx = null; S.menu = false;
+    if (S.tela === 'atrair' || S.tela === 'loja') recarregarSilencioso().then(function () { render(); });
+    render();
   }
 
   /* ---------------- desenhar ---------------- */
@@ -531,7 +658,8 @@
       else if (S.tela === 'falha') h += telaFalha();
     }
     if (S.avisoAte) h += telaAinda();
-    if (S.menu) h += menuEquipe();
+    if (S.cx) h += telaCaixa();
+    else if (S.menu) h += menuEquipe();
     root.innerHTML = h;
     root.className = 'tt tela-' + S.tela;
     if (S.tela === 'atrair') { var at = S.slides[S.slideI]; S.slideTimer = setTimeout(proximoSlide, at && at.t === 'ad' ? 7000 : 5500); }
@@ -560,7 +688,7 @@
   /* ---------------- ações ---------------- */
   function zerar() {
     S.cart = {}; S.cat = null; S.cartAberto = false; S.forma = null; S.chave = null; S.cob = null; S.erroPagar = ''; S.avisoCancelar = '';
-    S.avisoAte = 0; S.enviando = false; S.cancelando = false; S.menu = false; S.confirmaSair = false;
+    S.avisoAte = 0; S.enviando = false; S.cancelando = false; S.menu = false; S.confirmaSair = false; S.cx = null; S.confirmaTrocar = false;
     LS.set(CKEY, null);
     try { window.scrollTo(0, 0); } catch (e) { /* rolagem */ }
     irPara('atrair');
@@ -671,7 +799,7 @@
     render(); seguirCobranca();
   }
   async function recarregarSilencioso() {
-    try { var mudou = await carregar(); if (S.tela === 'atrair') render(); else if (mudou && S.tela === 'loja') render(); }
+    try { var mudou = await carregar(); if (S.cx || S.menu) return; if (S.tela === 'atrair') render(); else if (mudou && S.tela === 'loja') render(); }
     catch (e) { if (e.status === 401) sairParaLogin('Sessão do totem expirada. Entre de novo.'); }
   }
   function sairParaLogin(msg) { setSess(null); S.loginErro = msg || ''; S.dados = null; irPara('login'); }
@@ -682,7 +810,8 @@
     irPara('boot');
     try {
       var pp = await api('papel');
-      if (pp.papel !== 'totem' && pp.papel !== 'admin') { sairParaLogin('Este usuário não é do totem.'); return; }
+      if (['totem', 'admin', 'driver'].indexOf(pp.papel) < 0) { sairParaLogin('Este usuário não pode abrir o totem.'); return; }
+      S.usuario = { nome: pp.nome || '', papel: pp.papel, login: (S.ultimoLogin || '') };
       await carregar();
     } catch (e) {
       if (e.status === 401 || e.status === 403) { sairParaLogin(e.status === 403 ? e.message : 'Entre com o usuário do totem.'); return; }
@@ -702,6 +831,7 @@
   var segurar = null;
   root.addEventListener('pointerdown', function (e) {
     S.toque = Date.now(); audio();
+    if (S.cx) S.cx.ate = Date.now() + 180000;
     var card = e.target.closest && e.target.closest('.tt-prod');
     if (card) {
       var r = card.getBoundingClientRect(), px = (e.clientX - r.left) / r.width - .5, py = (e.clientY - r.top) / r.height - .5;
@@ -732,6 +862,22 @@
     var b = e.target.closest && e.target.closest('[data-a]');
     if (!b || b.disabled) return;
     var a = b.dataset.a, id = b.dataset.id;
+    if (S.cx) {
+      if (a === 'olho') { var cmp = b.parentNode.querySelector('input'); if (cmp) { cmp.type = cmp.type === 'password' ? 'text' : 'password'; cmp.focus(); } return; }
+      if (a.indexOf('cx-') !== 0) return;
+      var X = S.cx;
+      if (a === 'cx-sair') { cxSair(); return; }
+      if (a === 'cx-atualizar') { await cxCarregar(); cxRender(); return; }
+      if (a === 'cx-receber' || a === 'cx-entregue' || a === 'cx-cancelar') {
+        if (a === 'cx-cancelar' && b.dataset.conf !== '1') { b.dataset.conf = '1'; b.textContent = 'Confirmar'; return; }
+        b.disabled = true;
+        try { await cxApi(a === 'cx-receber' ? 'receber' : a === 'cx-entregue' ? 'entregue' : 'cancelar_dinheiro', { id: id }); toast(a === 'cx-receber' ? '💵 Recebido' : a === 'cx-entregue' ? '✅ Entregue' : 'Cancelado'); }
+        catch (err) { X.erro = err.message; }
+        await cxCarregar(); cxRender(); return;
+      }
+      return;
+    }
+    if (a === 'menu') { S.menu = true; S.confirmaSair = false; S.confirmaTrocar = false; render(); return; }
     if (S.menu && a.indexOf('m-') !== 0) return;
     if (a === 'entrar' || (S.tela === 'atrair' && a === 'logo')) {
       telaCheia(); manterAcesa();
@@ -766,6 +912,15 @@
     if (a === 'recarregar') { location.reload(); return; }
     if (a === 'olho') { var c = b.parentNode.querySelector('input'); if (c) { c.type = c.type === 'password' ? 'text' : 'password'; c.focus(); } return; }
     if (a === 'm-fechar') { S.menu = false; render(); return; }
+    if (a === 'm-caixa') {
+      S.cx = { etapa: 'login', loginSugerido: S.usuario.papel !== 'totem' ? (LS.get('k10-totem-ultimo', '') || '') : '', login: '', senha: '', dados: null, erro: '', contado: '', obs: '' };
+      render(); setTimeout(function () { var f = document.querySelector('#ttCxLogin [name=' + (S.cx && S.cx.loginSugerido ? 'senha' : 'login') + ']'); if (f) f.focus(); }, 60); return;
+    }
+    if (a === 'm-trocar') {
+      if (!S.confirmaTrocar) { S.confirmaTrocar = true; render(); return; }
+      try { await authReq('logout', {}); } catch (_) { /* segue */ }
+      S.menu = false; S.confirmaTrocar = false; S.cart = {}; LS.set(CKEY, null); sairParaLogin('Entre com o novo usuário.'); return;
+    }
     if (a === 'm-recarregar') { location.reload(); return; }
     if (a === 'm-cheia') { S.menu = false; telaCheia(); render(); return; }
     if (a === 'm-sair') {
@@ -775,7 +930,50 @@
     }
   });
 
+  root.addEventListener('input', function (e) {
+    if (!S.cx || !e.target) return;
+    if (e.target.id === 'ttCxContado') {
+      S.cx.contado = e.target.value; S.cx.confirma = false;
+      var r2 = S.cx.dados && S.cx.dados.caixa && S.cx.dados.caixa.resumo, v = centavosDe(e.target.value);
+      var el = document.getElementById('ttCxConf'); if (el) el.innerHTML = cxConferencia(v === null || isNaN(v) || !r2 ? null : v - (r2.esperado_dinheiro || 0));
+    }
+    if (e.target.name === 'obs') S.cx.obs = e.target.value;
+    S.cx.ate = Date.now() + 180000;
+  }, true);
   root.addEventListener('submit', async function (e) {
+    var f0 = e.target;
+    if (f0 && S.cx && /^ttCx/.test(f0.id)) {
+      e.preventDefault();
+      var X = S.cx;
+      if (f0.id === 'ttCxLogin') {
+        X.login = String(f0.login.value || '').trim().toLowerCase(); X.senha = String(f0.senha.value || '');
+        if (!X.login || !X.senha) return;
+        X.ocupado = true; X.erro = ''; cxRender();
+        await cxCarregar();
+        if (X.dados && !X.erro) X.etapa = 'painel';
+        cxRender();
+        if (X.etapa === 'login') { var cs = document.querySelector('#ttCxLogin [name=senha]'); if (cs) cs.focus(); }
+        return;
+      }
+      if (f0.id === 'ttCxAbrir') {
+        var troco = centavosDe(f0.troco.value);
+        if (troco === null) troco = 0;
+        if (isNaN(troco)) { X.erro = 'Troco inválido. Ex.: 50,00'; cxRender(); return; }
+        X.ocupado = true; cxRender();
+        try { await cxApi('caixa_abrir', { troco: troco }); toast('🔓 Caixa aberto'); X.erro = ''; } catch (err) { X.erro = err.message; }
+        await cxCarregar(); cxRender(); recarregarSilencioso(); return;
+      }
+      if (f0.id === 'ttCxFechar') {
+        var contado = centavosDe(f0.contado.value);
+        if (contado === null || isNaN(contado)) { X.erro = 'Digite o dinheiro contado na gaveta. Ex.: 120,50'; cxRender(); return; }
+        if (!X.confirma) { X.confirma = true; X.erro = ''; cxRender(); return; }
+        X.ocupado = true; cxRender();
+        try { var r = await cxApi('caixa_fechar', { contado: contado, obs: f0.obs.value }); X.fechado = r.caixa; X.erro = ''; }
+        catch (err) { X.erro = err.message; X.confirma = false; }
+        X.ocupado = false; cxRender(); recarregarSilencioso(); return;
+      }
+      return;
+    }
     var f = e.target; if (!f || f.id !== 'ttLogin') return;
     e.preventDefault();
     var lg = String(f.login.value || '').trim().toLowerCase(), pw = String(f.senha.value || '');
@@ -784,6 +982,7 @@
     try {
       var email = lg.indexOf('@') >= 0 ? lg : lg + '@' + DOMAIN;
       setSess(sessOf(await authReq('token?grant_type=password', { email: email, password: pw })));
+      S.ultimoLogin = lg; LS.set('k10-totem-ultimo', lg);
       S.loginErro = ''; telaCheia(); manterAcesa(); await iniciar();
     } catch (err) {
       S.loginErro = err.status === 400 ? 'Usuário ou senha incorretos.' : (err.message || 'Não foi possível entrar.');
@@ -804,6 +1003,8 @@
       if (el) el.textContent = s;
       if (s <= 0) { S.fimTela = 0; zerar(); return; }
     }
+    if (S.cx && S.cx.ate && agora > S.cx.ate && S.cx.etapa !== 'login' && !S.cx.fechado) { cxSair(); toast('Caixa fechado por segurança (3 min parado).'); return; }
+    if (S.cx || S.menu) return;
     if ((S.tela === 'loja' || S.tela === 'pagar') && !S.enviando) {
       var limiteMs = ((S.dados && S.dados.inatividade_s) || 60) * 1000;
       if (!S.avisoAte && agora - S.toque > limiteMs) { S.avisoAte = agora + AVISO_S * 1000; render(); }

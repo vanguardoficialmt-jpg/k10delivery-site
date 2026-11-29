@@ -27,6 +27,9 @@
 //   situacao    → { id }  acompanha a cobrança na maquininha                   (totem, admin)
 //   desistir    → { id }  cancela a cobrança que ainda não foi paga            (totem, admin)
 //   avisos      → caixa, pedidos pagos esperando entrega, dinheiro a receber   (admin, driver)
+//   caixa_ver   → { login, senha } caixa, resumo e pedidos no balcão           (equipe com senha; também no tablet)
+//   No tablet (usuário totem), entregue/receber/cancelar_dinheiro/caixa_abrir/caixa_fechar pedem { login, senha }
+//   de alguém da equipe (CEO ou motorista). Fechar o caixa pede a senha sempre, também no portal.
 //   entregue    → { id }  atendente entregou os produtos                       (admin, driver)
 //   receber     → { id }  recebeu o dinheiro no balcão (vira venda e entrega)  (admin, driver)
 //   cancelar_dinheiro → { id } cliente desistiu de pagar em dinheiro           (admin, driver)
@@ -77,7 +80,11 @@ const FORMAS: Record<string, { tipo: string; nome: string }> = {
   dinheiro: { tipo: '', nome: 'Dinheiro' },          // pago no balcão, sem maquininha
 };
 const DINHEIRO_EXPIRA_H = 4;       // pedido em dinheiro não pago no balcão some depois de 4 horas
-const OPCOES_PADRAO = { mostrar_sem_estoque: false, inatividade_s: 60, imprimir_itens: false, ocultar: [] as string[] };
+// mostrar_todos: todas as mercadorias ativas aparecem no totem (inclusive tabacaria), sem conferir estoque.
+// É o padrão porque quem passa as vendas no totem é a própria equipe da K10.
+const OPCOES_PADRAO = { mostrar_todos: true, mostrar_sem_estoque: false, inatividade_s: 60, imprimir_itens: false, ocultar: [] as string[] };
+const MAX_FALHAS_SENHA = 5;
+const BLOQUEIO_MIN = 15;
 
 class Falha extends Error {
   status: number;
@@ -156,6 +163,59 @@ async function quemChama(req: Request): Promise<Pessoa> {
   return { email, login: String(e.login || email.split('@')[0]), nome: String(e.nome || e.login || email.split('@')[0]), papel: String(e.papel || '') };
 }
 
+/* ---------------- usuário e senha de quem mexe no caixa ---------------- */
+function chavesPublicas(): string[] {
+  const l: string[] = [];
+  try { const pub = JSON.parse(Deno.env.get('SUPABASE_PUBLISHABLE_KEYS') || '{}'); for (const v of Object.values(pub)) if (typeof v === 'string' && v) l.push(v); } catch (_) { /* sem chaves novas */ }
+  const anon = (Deno.env.get('SUPABASE_ANON_KEY') || '').trim();
+  if (anon) l.push(anon);
+  if (SB_KEY) l.push(SB_KEY);
+  return [...new Set(l)];
+}
+/** confere usuário e senha (com trava de 5 erros por 15 min) e devolve a pessoa, que precisa ser CEO ou equipe K10 */
+async function conferirOperador(chamador: Pessoa, b: any): Promise<Pessoa> {
+  const login = String(b.login || '').trim().toLowerCase() || (chamador.papel !== 'totem' ? chamador.email : '');
+  const senha = typeof b.senha === 'string' ? b.senha : '';
+  if (!login || !senha) throw new Falha(400, 'Informe o usuário e a senha de quem está no caixa.', { senha: false });
+  if (login.length > 120 || senha.length > 200) throw new Falha(400, 'Usuário ou senha inválidos.', { senha: false });
+  const email = login.includes('@') ? login : login + '@' + (chamador.email.split('@')[1] || 'k10delivery.app');
+  const chave = 'caixa:' + email;
+  const tr = await banco('k10_nfce_trava?select=falhas,bloqueado_ate&usuario=eq.' + q(chave)).catch(() => null);
+  const t = Array.isArray(tr) ? tr[0] : null;
+  if (t && t.bloqueado_ate && new Date(t.bloqueado_ate).getTime() > Date.now()) {
+    const min = Math.max(1, Math.ceil((new Date(t.bloqueado_ate).getTime() - Date.now()) / 60000));
+    throw new Falha(429, `Senha errada muitas vezes para este usuário. Aguarde ${min} min.`, { senha: false });
+  }
+  const gravar = (falhas: number, ate: string | null) => banco('k10_nfce_trava?on_conflict=usuario', {
+    method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', body: [{ usuario: chave, falhas, bloqueado_ate: ate, atualizado_em: agoraIso() }],
+  }).catch(() => null);
+  let sessao: any = null, recusou = false;
+  for (const chaveApi of chavesPublicas()) {
+    const r = await fetch(SB_URL + '/auth/v1/token?grant_type=password', {
+      method: 'POST', headers: { apikey: chaveApi, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: senha }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.access_token) { sessao = j; break; }
+    const msg = String(j.msg || j.message || j.error_description || j.error || '');
+    if (r.status === 401 && /api ?key/i.test(msg)) continue;          // chave não aceita: tenta a próxima
+    recusou = true; break;
+  }
+  if (!sessao) {
+    if (!recusou) throw new Falha(503, 'Não consegui conferir a senha agora. Tente de novo.');
+    const falhas = ((t && Number(t.falhas)) || 0) + 1;
+    if (falhas >= MAX_FALHAS_SENHA) { await gravar(0, new Date(Date.now() + BLOQUEIO_MIN * 60000).toISOString()); throw new Falha(429, `Senha errada ${MAX_FALHAS_SENHA} vezes. O caixa fica bloqueado para este usuário por ${BLOQUEIO_MIN} minutos.`, { senha: false }); }
+    await gravar(falhas, null);
+    throw new Falha(403, 'Usuário ou senha incorretos.', { senha: false });
+  }
+  // a conferência não deixa sessão aberta
+  try { await fetch(SB_URL + '/auth/v1/logout', { method: 'POST', headers: { apikey: chavesPublicas()[0], Authorization: 'Bearer ' + sessao.access_token } }); } catch (_) { /* segue */ }
+  if (t && (Number(t.falhas) || t.bloqueado_ate)) await gravar(0, null);
+  const linhas = await banco('k10_equipe?select=email,login,nome,papel,ativo&email=eq.' + q(email));
+  const e = Array.isArray(linhas) ? linhas[0] : null;
+  if (!e || e.ativo === false || !['admin', 'driver'].includes(String(e.papel))) throw new Falha(403, 'Este usuário não pode mexer no caixa. Use o usuário do CEO ou da equipe K10.', { senha: false });
+  return { email, login: String(e.login || login), nome: String(e.nome || e.login || login), papel: String(e.papel) };
+}
+
 /* ---------------- configuração ---------------- */
 type Config = { terminal_id: string | null; terminal_nome: string | null; opcoes: typeof OPCOES_PADRAO };
 async function lerConfig(): Promise<Config> {
@@ -187,14 +247,16 @@ async function produtos(cfg: Config): Promise<Produto[]> {
     const p = l.publico || {};
     if (p.active === false) continue;
     const categoria = String(p.category || '');
-    if (CATEGORIAS_FORA.includes(semAcento(categoria)) || fora.has(String(l.id))) continue;
+    const todos = !!cfg.opcoes.mostrar_todos;
+    if ((!todos && CATEGORIAS_FORA.includes(semAcento(categoria))) || fora.has(String(l.id))) continue;
     const nome = String(p.name || '').trim();
-    if (!nome || /cigarr|tabaco|narguil|essencia/.test(semAcento(nome))) continue;
+    if (!nome || (!todos && /cigarr|tabaco|narguil|essencia/.test(semAcento(nome)))) continue;
     const preco = Math.round(numero(p.price10) ?? numero(p.price) ?? 0);
     if (!(preco > 0)) continue;
     const est = numero(p.stock10);
-    const estoque = est === null ? null : Math.floor(est);
-    if (estoque === null ? !cfg.opcoes.mostrar_sem_estoque : estoque <= 0) continue;
+    // com "todas as mercadorias" o totem não limita pelo estoque (a baixa continua acontecendo na venda)
+    const estoque = todos || est === null ? null : Math.floor(est);
+    if (!todos && (est === null ? !cfg.opcoes.mostrar_sem_estoque : est <= 0)) continue;
     lista.push({ id: String(l.id), nome, descricao: String(p.description || ''), categoria, marca: String(p.brand || ''), preco, estoque });
   }
   return lista;
@@ -594,13 +656,27 @@ async function fecharCaixa(p: Pessoa, b: any) {
   const resumo = await resumoCaixa(cx);
   if (resumo.na_maquininha) throw new Falha(409, 'Tem cliente pagando na maquininha agora. Espere terminar e feche de novo.');
   if (resumo.a_receber) throw new Falha(409, 'Ainda tem ' + resumo.a_receber + ' pedido(s) em dinheiro sem receber. Receba ou cancele antes de fechar.');
-  const final = { ...resumo, contado, diferenca: contado - resumo.esperado_dinheiro };
+  const dif = contado - resumo.esperado_dinheiro;
+  const final = { ...resumo, contado, diferenca: dif, conferencia: dif === 0 ? 'bateu' : dif < 0 ? 'faltou' : 'sobrou' };
   const obs = String(b.obs || '').replace(/\s+/g, ' ').trim().slice(0, 300) || null;
   const r = await banco('k10_totem_caixas?id=eq.' + q(cx.id) + '&fechado_em=is.null', {
     method: 'PATCH', prefer: 'return=representation', body: { fechado_em: agoraIso(), fechado_por: p.nome, contado, resumo: final, observacao: obs },
   });
   const fechado = Array.isArray(r) && r[0] ? r[0] : cx;
   return { caixa: paraCaixa(fechado, final) };
+}
+async function verCaixa(op: Pessoa) {
+  const caixa = await caixaAberto();
+  let aReceber = await banco('k10_totem_cobrancas?select=*&forma=eq.dinheiro&status=eq.aguardando&order=criado_em.asc&limit=30');
+  aReceber = await Promise.all((aReceber || []).map((c: any) => conferir(c)));
+  const desde = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+  const pendentes = await banco('k10_totem_cobrancas?select=*&status=eq.pago&entregue_em=is.null&pago_em=gte.' + q(desde) + '&order=pago_em.asc&limit=30');
+  return {
+    operador: { nome: op.nome, papel: op.papel },
+    caixa: caixa ? paraCaixa(caixa, await resumoCaixa(caixa)) : null,
+    a_receber: aReceber.filter((c: any) => c.status === 'aguardando').map(paraTela),
+    pendentes: (pendentes || []).map(paraTela),
+  };
 }
 async function relatorioCaixas(b: any) {
   const mes = /^\d{4}-\d{2}$/.test(String(b.mes || '')) ? String(b.mes) : new Date(Date.now() - 4 * 3600000).toISOString().slice(0, 7);
@@ -659,6 +735,7 @@ async function configurar(p: Pessoa, b: any) {
   }
   if (b.opcoes && typeof b.opcoes === 'object') {
     const o: any = Object.assign({}, atual.opcoes);
+    if ('mostrar_todos' in b.opcoes) o.mostrar_todos = !!b.opcoes.mostrar_todos;
     if ('mostrar_sem_estoque' in b.opcoes) o.mostrar_sem_estoque = !!b.opcoes.mostrar_sem_estoque;
     if ('imprimir_itens' in b.opcoes) o.imprimir_itens = !!b.opcoes.imprimir_itens;
     if ('inatividade_s' in b.opcoes) o.inatividade_s = Math.min(Math.max(Math.round(Number(b.opcoes.inatividade_s) || 60), 20), 600);
@@ -709,8 +786,8 @@ Deno.serve(async (req: Request) => {
     const b = await req.json().catch(() => ({}));
     const acao = String(b?.acao || '');
     const p = await quemChama(req);
-    const totem = p.papel === 'totem' || p.papel === 'admin';
     const equipe = p.papel === 'admin' || p.papel === 'driver';
+    const totem = p.papel === 'totem' || equipe;          // o totem abre com o usuário do totem ou da equipe
 
     if (acao === 'papel') return responder(req, 200, { papel: p.papel, nome: p.nome });
     if (['inicio', 'cobrar', 'situacao', 'desistir'].includes(acao)) {
@@ -732,14 +809,21 @@ Deno.serve(async (req: Request) => {
       if (acao === 'situacao') return responder(req, 200, await situacao(b));
       return responder(req, 200, await desistir(b));
     }
-    if (['avisos', 'entregue', 'receber', 'cancelar_dinheiro', 'caixa_abrir', 'caixa_fechar'].includes(acao)) {
+    if (acao === 'avisos') {
       if (!equipe) throw new Falha(403, 'Somente a equipe da K10.');
-      if (acao === 'avisos') return responder(req, 200, await avisos());
-      if (acao === 'entregue') return responder(req, 200, await entregue(p, b));
-      if (acao === 'receber') return responder(req, 200, await receber(p, b));
-      if (acao === 'cancelar_dinheiro') return responder(req, 200, await cancelarDinheiro(p, b));
-      if (acao === 'caixa_abrir') return responder(req, 200, await abrirCaixa(p, b));
-      return responder(req, 200, await fecharCaixa(p, b));
+      return responder(req, 200, await avisos());
+    }
+    if (['caixa_ver', 'entregue', 'receber', 'cancelar_dinheiro', 'caixa_abrir', 'caixa_fechar'].includes(acao)) {
+      // no tablet (usuário totem) tudo do caixa pede usuário e senha; fechar o caixa pede senha sempre
+      let op = p;
+      if (p.papel === 'totem' || acao === 'caixa_fechar' || acao === 'caixa_ver' || (typeof b.senha === 'string' && b.senha)) op = await conferirOperador(p, b);
+      else if (!equipe) throw new Falha(403, 'Somente a equipe da K10.');
+      if (acao === 'caixa_ver') return responder(req, 200, await verCaixa(op));
+      if (acao === 'entregue') return responder(req, 200, await entregue(op, b));
+      if (acao === 'receber') return responder(req, 200, await receber(op, b));
+      if (acao === 'cancelar_dinheiro') return responder(req, 200, await cancelarDinheiro(op, b));
+      if (acao === 'caixa_abrir') return responder(req, 200, await abrirCaixa(op, b));
+      return responder(req, 200, await fecharCaixa(op, b));
     }
     if (p.papel !== 'admin') throw new Falha(403, 'Somente o CEO.');
     if (acao === 'caixa_relatorio') return responder(req, 200, await relatorioCaixas(b));

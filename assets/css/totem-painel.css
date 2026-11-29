@@ -61,3 +61,5 @@ html.k10-light .tp-term{background:#f5f8fc;border-color:#d9e1ec}html.k10-light .
 .tp-obs td{color:#b3b3be;font-size:13px}
 .tp-vendas>td{background:#0c1124}
 @media (max-width:900px){.tp-duas{grid-template-columns:1fr}}
+.tp-conf{margin:0;padding:8px 10px;border-radius:10px;font-weight:800;font-size:14px;background:#0a1430;color:#b9c8ea}
+.tp-conf.ok{background:#0d3a24;color:#6ff0a6}.tp-conf.falta{background:#3a0f18;color:#ff9aa8}.tp-conf.sobra{background:#0d2350;color:#8fc0ff}

@@ -102,7 +102,7 @@
     var cx = T.caixa;
     if (T.fechado) {
       var r = T.fechado.resumo || {}, dif = r.diferenca || 0;
-      return '<div class="tp-caixa tp-caixa-ok"><b>✅ Caixa fechado</b><ul class="tp-resumo">' + resumoLinhas(r) +
+      return '<div class="tp-caixa tp-caixa-ok"><b>' + (dif === 0 ? '✅ Caixa fechado · bateu!' : dif < 0 ? '⚠️ Caixa fechado · faltou ' + brl(-dif) : '💰 Caixa fechado · sobrou ' + brl(dif)) + '</b><ul class="tp-resumo">' + resumoLinhas(r) +
         '<li><span>Troco inicial</span><b>' + brl(r.troco_inicial) + '</b></li><li><span>Devia ter em dinheiro</span><b>' + brl(r.esperado_dinheiro) + '</b></li>' +
         '<li><span>Contado</span><b>' + brl(r.contado) + '</b></li><li class="tp-dif ' + (dif === 0 ? 'zero' : dif > 0 ? 'mais' : 'menos') + '"><span>Diferença</span><b>' + (dif > 0 ? '+' : '') + brl(dif) + '</b></li></ul>' +
         '<button type="button" class="button small" data-tp="fechado-ok">OK</button></div>';
@@ -117,8 +117,10 @@
       return '<form class="tp-caixa" id="' + (compacto ? 'tpFecharF' : 'tpFecharA') + '" data-tpform="fechar"><b>Fechar o caixa do totem</b><ul class="tp-resumo">' + resumoLinhas(r2) +
         '<li><span>Troco inicial</span><b>' + brl(r2.troco_inicial) + '</b></li><li class="tp-tot"><span>Deve ter em dinheiro</span><b>' + brl(r2.esperado_dinheiro) + '</b></li></ul>' +
         (r2.a_receber ? '<p class="tp-alerta">⚠️ ' + r2.a_receber + ' pedido(s) em dinheiro sem receber. Receba ou cancele antes de fechar.</p>' : '') +
-        '<label class="tp-campo">Dinheiro contado na gaveta<input name="contado" inputmode="decimal" placeholder="R$ 0,00" autocomplete="off" required></label>' +
+        '<label class="tp-campo">Dinheiro contado na gaveta<input name="contado" data-tpconf="' + (r2.esperado_dinheiro || 0) + '" inputmode="decimal" placeholder="R$ 0,00" autocomplete="off" required></label>' +
+        '<p class="tp-conf">Digite o valor contado para conferir.</p>' +
         '<label class="tp-campo">Observação (opcional)<input name="obs" maxlength="300" autocomplete="off"></label>' +
+        '<label class="tp-campo">Sua senha (para fechar)<input name="senha" type="password" autocomplete="current-password" required></label>' +
         '<div class="tp-acoes"><button class="tp-entregue" type="submit">Confirmar fechamento</button><button type="button" class="tp-cancelar" data-tp="fechar-nao">Voltar</button></div></form>';
     }
     return '<div class="tp-caixa"><div class="tp-caixa-lin"><span><b>🔓 Caixa aberto</b><small>desde ' + dataHora(cx.aberto_em) + ' · ' + esc(cx.aberto_por || '') + '</small></span>' +
@@ -201,7 +203,7 @@
     var l = (T.rel && T.rel.caixas) || [];
     var soma = { pix: 0, debito: 0, credito: 0, dinheiro: 0, total: 0, dif: 0 };
     l.forEach(function (cx) { var r = cx.resumo || {}, f = r.formas || {}; ['pix', 'debito', 'credito', 'dinheiro'].forEach(function (k) { soma[k] += (f[k] || {}).total || 0; }); soma.total += r.total || 0; if (cx.fechado_em) soma.dif += r.diferenca || 0; });
-    var dif = function (v, aberto) { return aberto ? '<span class="muted">aberto</span>' : '<b class="tp-dif-v ' + (v === 0 ? 'zero' : v > 0 ? 'mais' : 'menos') + '">' + (v > 0 ? '+' : '') + brl(v) + '</b>'; };
+    var dif = function (v, aberto) { return aberto ? '<span class="muted">aberto</span>' : '<b class="tp-dif-v ' + (v === 0 ? 'zero' : v > 0 ? 'mais' : 'menos') + '">' + (v === 0 ? '✅ bateu' : (v > 0 ? 'sobrou +' : 'faltou ') + brl(v)) + '</b>'; };
     return '<section class="panel stack"><div class="tp-rel-cab"><h3>📊 Relatório dos caixas do totem</h3><label class="field tp-mes">Mês<input type="month" id="tpMes" value="' + esc(T.mes) + '"></label>' +
       '<button type="button" class="button small dark" data-tp="rel-excel"' + (l.length ? '' : ' disabled') + '>⬇️ Excel</button></div>' +
       (T.relErro ? '<div class="notice">⚠️ ' + esc(T.relErro) + '</div>' : '') +
@@ -266,7 +268,8 @@
     var ina = [30, 45, 60, 90, 120, 180];
     return '<section class="panel stack"><h3>⚙️ Opções do totem</h3><form id="tpOpcoes" class="stack">' +
       '<label class="field">Voltar para os anúncios depois de parado por<select name="inatividade">' + ina.map(function (s) { return '<option value="' + s + '"' + (Number(o.inatividade_s || 60) === s ? ' selected' : '') + '>' + s + ' segundos</option>'; }).join('') + '</select></label>' +
-      '<label class="check-row"><input type="checkbox" name="sem_estoque"' + (o.mostrar_sem_estoque ? ' checked' : '') + '> Mostrar no totem produtos <b>sem estoque lançado</b> (estoque em branco). Desligado = só aparece o que tem estoque.</label>' +
+      '<label class="check-row"><input type="checkbox" name="todos"' + (o.mostrar_todos !== false ? ' checked' : '') + '> <span><b>Todas as mercadorias</b> no totem (inclusive tabacaria), sem conferir o estoque. Use quando a equipe passa as vendas.</span></label>' +
+      '<label class="check-row"><input type="checkbox" name="sem_estoque"' + (o.mostrar_sem_estoque ? ' checked' : '') + '> Se a opção acima estiver desligada: mostrar também produtos <b>sem estoque lançado</b> (estoque em branco).</label>' +
       '<label class="check-row"><input type="checkbox" name="imprimir"' + (o.imprimir_itens ? ' checked' : '') + '> Imprimir também a lista de itens na maquininha (teste: a Point Pro 3 pode não aceitar).</label>' +
       '<div class="form-actions"><button class="button small" type="submit">Salvar opções</button><button type="button" class="button small dark" data-tp="som-teste">🔊 Testar o plim</button></div></form></section>';
   }
@@ -386,6 +389,16 @@
     } catch (err) { aviso(err.message || 'Algo deu errado.', true); b.disabled = false; buscarAvisos().catch(function () { }); }
   }, true);
 
+  // conferência ao vivo: bateu / faltando / sobrando
+  document.addEventListener('input', function (e) {
+    var t = e.target; if (!t || !t.dataset || t.dataset.tpconf === undefined) return;
+    var esp = Number(t.dataset.tpconf) || 0, v = reaisParaCentavos(t.value), el = t.closest('form') && t.closest('form').querySelector('.tp-conf');
+    if (!el) return;
+    if (!t.value.trim() || !Number.isFinite(v)) { el.className = 'tp-conf'; el.textContent = 'Digite o valor contado para conferir.'; return; }
+    var d = v - esp;
+    el.className = 'tp-conf ' + (d === 0 ? 'ok' : d < 0 ? 'falta' : 'sobra');
+    el.textContent = d === 0 ? '✅ O caixa bateu!' : d < 0 ? '⚠️ Está faltando ' + brl(-d) : '💰 Está sobrando ' + brl(d);
+  }, true);
   document.addEventListener('change', function (e) {
     if (e.target && e.target.id === 'tpMes' && /^\d{4}-\d{2}$/.test(e.target.value)) { T.mes = e.target.value; T.rel = null; T.relMes = ''; T.abertos = {}; redesenhar(); }
   }, true);
@@ -405,13 +418,14 @@
       if (f.dataset.tpform === 'fechar') {
         var contado = reaisParaCentavos(f.contado.value);
         if (!f.contado.value.trim() || !Number.isFinite(contado)) throw new Error('Informe o dinheiro contado na gaveta. Ex.: 120,50');
+        if (!f.senha.value) throw new Error('Digite a sua senha para fechar o caixa.');
         var r0;
-        await acaoCaixa(async function () { r0 = await api('caixa_fechar', { contado: contado, obs: f.obs.value }); });
+        await acaoCaixa(async function () { r0 = await api('caixa_fechar', { contado: contado, obs: f.obs.value, senha: f.senha.value }); });
         T.fechando = false; T.fechado = r0.caixa; T.aberto = true; redesenhar();
         aviso('✅ Caixa do totem fechado.'); return;
       }
       if (f.id === 'tpOpcoes') {
-        var r = await api('configurar', { opcoes: { inatividade_s: Number(f.inatividade.value), mostrar_sem_estoque: f.sem_estoque.checked, imprimir_itens: f.imprimir.checked } });
+        var r = await api('configurar', { opcoes: { inatividade_s: Number(f.inatividade.value), mostrar_todos: f.todos.checked, mostrar_sem_estoque: f.sem_estoque.checked, imprimir_itens: f.imprimir.checked } });
         T.cfg = r.config; T.msgCfg = '✅ Opções do totem salvas. O tablet pega as mudanças em até 3 minutos.'; aviso('✅ Opções salvas.');
       } else {
         var s = f.senha.value;
