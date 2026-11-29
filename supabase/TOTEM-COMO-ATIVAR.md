@@ -1,5 +1,7 @@
 # K10 · Totem de autoatendimento: como subir e ativar (29/11/2026)
 
+> **Situação em 29/11/2026 03:30:** as partes A e B já foram feitas (banco, funções `k10-totem` e `k10-nfce` publicadas e arquivos enviados à Hostinger, com backup `*.20261129.bak`). Faltam as partes C, D e E, que dependem de você.
+
 Este pacote traz as três mudanças da lista "Próximas mudanças no site":
 
 1. **Cupom fiscal da K11 pela tabela fiscal.** Os impostos agora vêm da tabela fiscal de cada produto. O padrão do contador é CSOSN 500, CFOP 5405 e PIS/COFINS 08, com CEST obrigatório. Produto sem NCM ou sem CEST não sai na nota. A tela também mostra a lista dos produtos ainda sem código de barras, e cada nota vira uma venda do Balcão K11 com número, chave e XML para o pacote do contador.
@@ -41,7 +43,7 @@ O que ele cria:
 1. Abra **Edge Functions › Deploy a new function › Via Editor**.
 2. Dê o nome exatamente `k10-totem`.
 3. Cole o conteúdo de `2-supabase/functions/k10-totem/index.ts`.
-4. Clique em **Deploy**. Deixe o "Verify JWT" ligado, como já vem.
+4. **Desligue o "Verify JWT"** (igual à k10-nfce: a própria função confere o login) e clique em **Deploy**.
 
 ### A4. Secrets: nenhum novo é obrigatório
 
