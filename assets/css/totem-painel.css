@@ -1,0 +1,63 @@
+/* K10 · Totem no Portal da Equipe (aviso com plim + aba do CEO) · 29/11/2026 */
+.tp-flut{position:fixed;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:9000;width:min(380px,calc(100vw - 32px));max-height:calc(100vh - 140px);display:flex;flex-direction:column;border-radius:20px;overflow:hidden;
+  background:#0b1636;color:#fff;box-shadow:0 0 0 2px #27e07f,0 20px 60px #000c,0 0 40px #27e07f55;animation:tpChega .35s ease both;font-family:Inter,system-ui,sans-serif}
+.tp-flut[hidden]{display:none}
+.tp-flut-cab{display:flex;align-items:center;gap:10px;padding:12px 16px;background:linear-gradient(90deg,#10b45c,#0b8f4a);cursor:pointer;color:#032012}
+.tp-flut-cab b{flex:1;font-size:16px;font-weight:900}
+.tp-sino{font-size:22px;animation:tpSino 1.2s ease-in-out infinite}
+.tp-som{border:0;background:#ff9f1a;color:#2b1300;font-weight:800;font-size:14px;padding:10px;cursor:pointer}
+.tp-flut-lista{overflow-y:auto;padding:10px;display:grid;gap:10px}
+.tp-card{background:#12224f;border-radius:16px;padding:12px;display:grid;gap:8px;box-shadow:inset 0 0 0 1px #3d9bff55}
+.tp-card-top{display:flex;align-items:center;gap:12px}
+.tp-cod{font:900 30px/1 'Saira Condensed',Inter,sans-serif;letter-spacing:.04em;padding:6px 12px;border-radius:12px;background:#fff;color:#0a2a8a}
+.tp-card-info{display:grid;gap:2px}.tp-card-info b{font-size:18px;font-weight:900}.tp-card-info small{color:#b9c8ea;font-size:13px;font-weight:600}
+.tp-itens{list-style:none;margin:0;padding:0;display:grid;gap:3px;font-size:15px}
+.tp-itens b{color:#6fd8ff}
+.tp-entregue{border:0;border-radius:12px;min-height:46px;font-weight:900;font-size:16px;background:linear-gradient(180deg,#27e07f,#10b45c);color:#032012;cursor:pointer}
+.tp-entregue:disabled{opacity:.6}
+.tp-aba .tp-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tp-pend{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin:6px 0 14px}
+.tp-alerta{color:#ffb35c;font-weight:700}
+.tp-terms{display:grid;gap:10px}
+.tp-term{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px;border-radius:12px;background:#10162b;border:1px solid #313851}
+.tp-term.on{border-color:#27e07f;box-shadow:0 0 0 1px #27e07f}
+.tp-term b{display:block;word-break:break-all}.tp-term small{display:block;color:#b3b3be;margin-top:3px}
+.tp-aba .check-row{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.4;cursor:pointer}
+.tp-aba .check-row input{width:20px;height:20px;flex:none;margin-top:1px}
+.tp-aba .form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (max-width:640px){.tp-aba .tp-kpis,.tp-aba .form-grid{grid-template-columns:1fr}}
+html.k10-light .tp-term{background:#f5f8fc;border-color:#d9e1ec}html.k10-light .tp-term small{color:#5b6478}
+@keyframes tpChega{from{opacity:0;transform:translateY(20px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes tpSino{0%,100%{transform:rotate(0)}20%{transform:rotate(-16deg)}40%{transform:rotate(14deg)}60%{transform:rotate(-8deg)}80%{transform:rotate(4deg)}}
+/* caixa do totem e dinheiro no balcão */
+.tp-flut:not(.tp-alerta-on){box-shadow:0 0 0 2px #3d9bff,0 20px 60px #000c}
+.tp-flut:not(.tp-alerta-on) .tp-flut-cab{background:linear-gradient(90deg,#1e6bff,#0b45d6);color:#fff}
+.tp-flut:not(.tp-alerta-on) .tp-sino{animation:none}
+.tp-card-din{box-shadow:inset 0 0 0 2px #f08a00}
+.tp-card-din .tp-cod{background:#ffe2b8;color:#7a3f00}
+.tp-acoes{display:flex;gap:8px;flex-wrap:wrap}.tp-acoes>*{flex:1}
+.tp-receber{background:linear-gradient(180deg,#ffc247,#f08a00)!important;color:#2b1300!important}
+.tp-cancelar{border:0;border-radius:12px;min-height:46px;padding:0 12px;font-weight:800;font-size:14px;background:#2a1220;color:#ffc2cb;cursor:pointer;box-shadow:inset 0 0 0 1px #ff4d5e88}
+.tp-caixa{display:grid;gap:8px;padding:12px;border-radius:16px;background:#0e1c44;box-shadow:inset 0 0 0 1px #3d9bff44}
+.tp-caixa>b{font-size:16px}
+.tp-caixa-ok{box-shadow:inset 0 0 0 2px #27e07f}
+.tp-caixa-lin{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.tp-caixa-lin small,.tp-caixa-v small{display:block;color:#b9c8ea;font-size:12px;font-weight:600}
+.tp-caixa-v{text-align:right}.tp-caixa-v b{font-size:20px}
+.tp-campo{display:grid;gap:4px;font-size:13px;font-weight:700;color:#cfe0ff}
+.tp-campo input{height:46px;border-radius:12px;border:2px solid #2a4a9a;background:#050c22;color:#fff;font:700 18px Inter,sans-serif;padding:0 12px;outline:0}
+.tp-campo input:focus{border-color:#3d9bff}
+.tp-fechar{border:0;border-radius:12px;min-height:44px;font-weight:800;font-size:15px;background:#12275f;color:#fff;cursor:pointer;box-shadow:inset 0 0 0 1px #3d9bff88}
+.tp-resumo{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:14px}
+.tp-resumo li{display:flex;justify-content:space-between;gap:10px}
+.tp-resumo small{color:#b9c8ea}
+.tp-resumo .tp-tot{border-top:1px dashed #3d9bff55;padding-top:4px;font-weight:900}
+.tp-dif.zero b,.tp-dif-v.zero{color:#27e07f}.tp-dif.mais b,.tp-dif-v.mais{color:#3d9bff}.tp-dif.menos b,.tp-dif-v.menos{color:#ff5a6a}
+.tp-duas{display:grid;grid-template-columns:minmax(260px,380px) minmax(0,1fr);gap:16px;align-items:start}
+.tp-aba .tp-caixa{background:#10162b}
+.tp-rel-cab{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}.tp-rel-cab h3{flex:1;margin:0}
+.tp-mes{margin:0}.tp-mes input{min-width:160px}
+.tp-rel td,.tp-rel th{white-space:nowrap}
+.tp-obs td{color:#b3b3be;font-size:13px}
+.tp-vendas>td{background:#0c1124}
+@media (max-width:900px){.tp-duas{grid-template-columns:1fr}}

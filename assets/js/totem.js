@@ -1,0 +1,824 @@
+/* K10 Delivery · Totem de autoatendimento (tablet na K10) · 29/11/2026
+   - Login próprio do usuário "totem" (papel totem no Supabase). Sem login de cliente, sem pergunta de idade.
+   - Parado: passa os anúncios (assets/img/anuncios) e as fotos dos produtos, mostrando mais os avulsos que mais vendem.
+   - Um toque: tela inicial com categorias grandes (latinhas, caixinhas, long neck, refrigerantes, energéticos, gelo…).
+   - Parado na loja: volta para os anúncios e limpa o carrinho.
+   - Carrinho com "Finalizar compra" sempre à vista. Pagamento (Pix, débito, crédito) vai para a maquininha
+     Point Pro 3 pela função k10-totem no Supabase (o Access Token do Mercado Pago nunca vem para cá).
+   - Aprovado: comprovante na tela com o número do pedido; a equipe ouve o "plim" no portal. */
+(function () {
+  'use strict';
+
+  var SB = window.K10_SB || {};
+  var BASE = String(SB.url || '').replace(/\/+$/, ''), KEY = String(SB.key || ''), DOMAIN = SB.domain || 'k10delivery.app';
+  var FN = (window.K10_TOTEM && window.K10_TOTEM.url) || (BASE + '/functions/v1/k10-totem');
+  var ANUNCIOS = Array.isArray(window.K10_TOTEM_ANUNCIOS) ? window.K10_TOTEM_ANUNCIOS : [];
+  var LOGO = 'assets/img/ui/logo-neon.webp';
+  var SKEY = 'k10-totem-sess', CKEY = 'k10-totem-cobranca';
+  var MAX_QTD = 50, AVISO_S = 15, PAGO_S = 45, FALHA_S = 40, RECARREGA_MIN = 3;
+  var root = document.getElementById('totem');
+
+  var CATS = [
+    { id: 'latas', nome: 'Latinhas', sub: 'Cerveja em lata', cor: '#f5c542', grande: 1, m: function (p) { return p.categoria === 'Cerveja lata'; } },
+    { id: 'cx', nome: 'Caixinhas', sub: 'Packs de latas', cor: '#ffb020', grande: 1, m: function (p) { return p.categoria === 'Caixinhas'; } },
+    { id: 'ln', nome: 'Long neck', sub: 'Bem geladas', cor: '#2bd65a', grande: 1, m: function (p) { return p.categoria === 'Long neck'; } },
+    { id: 'refri', nome: 'Refrigerantes', sub: 'Refri, água e suco', cor: '#ff4058', grande: 1, m: function (p) { return p.categoria === 'Refrigerante e água'; } },
+    { id: 'ene', nome: 'Energéticos', sub: 'Para a noite toda', cor: '#9dff3a', grande: 1, m: function (p) { return p.categoria === 'Energéticos'; } },
+    { id: 'gelo', nome: 'Gelo', sub: 'Saquinho de gelo', cor: '#6fd8ff', grande: 1, m: function (p) { return /\bgelo\b/i.test(p.nome); } },
+    { id: 'garrafa', nome: 'Garrafas', sub: '600 ml e litrão', cor: '#ffd36a', m: function (p) { return p.categoria === 'Garrafa'; } },
+    { id: 'drinks', nome: 'Drinks e destilados', sub: 'Vodka, whisky, ice', cor: '#ff5cc8', m: function (p) { return p.categoria === 'Drinks e destilados'; } },
+    { id: 'conv', nome: 'Conveniência', sub: 'Balas, carvão e mais', cor: '#b49bff', m: function (p) { return p.categoria === 'Conveniência' && !/\bgelo\b/i.test(p.nome); } }
+  ];
+  var OUTROS = { id: 'outros', nome: 'Outros produtos', sub: '', cor: '#8fb4ff' };
+  var FORMAS = {
+    pix: { nome: 'Pix', ico: '⚡', dica: 'Abra o app do seu banco e leia o QR Code que aparece na tela da maquininha.' },
+    debito: { nome: 'Débito', ico: '💳', dica: 'Aproxime, insira ou passe o seu cartão na maquininha e digite a senha se ela pedir.' },
+    credito: { nome: 'Crédito', ico: '💳', dica: 'Aproxime, insira ou passe o seu cartão na maquininha e digite a senha se ela pedir.' },
+    dinheiro: { nome: 'Dinheiro', ico: '💵', dica: 'Pague no balcão.' }
+  };
+
+  var S = {
+    tela: 'boot', dados: null, prods: [], porId: {}, vendidos: [], cat: null, cart: {}, cartAberto: false,
+    forma: null, chave: null, cob: null, enviando: false, erroPagar: '', avisoCancelar: '', cancelando: false,
+    toque: Date.now(), avisoAte: 0, slides: [], slideI: 0, slideTimer: null, carregadoEm: 0, ultimoErro: '', loginErro: '',
+    fimTela: 0
+  };
+
+  /* ---------------- utilidades ---------------- */
+  function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function money(c) { return (Number(c || 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); }
+  function semAc(v) { return String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+  function foto(id) { return 'assets/img/produtos/' + encodeURIComponent(id) + '.webp'; }
+  function imgProd(p, cls) { return '<img class="' + (cls || '') + '" src="' + foto(p.id) + '" alt="" draggable="false" loading="lazy" decoding="async" onerror="this.onerror=null;this.src=\'' + LOGO + '\';this.classList.add(\'sem-foto\')">'; }
+  function uuid() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    var b = new Uint8Array(16); crypto.getRandomValues(b); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+    var h = Array.prototype.map.call(b, function (x) { return (x + 256).toString(16).slice(1); }).join('');
+    return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+  }
+  var LS = {
+    get: function (k, d) { try { var v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set: function (k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* sem armazenamento */ } }
+  };
+  function sizeLabel(p) {
+    var t = (p.descricao || '') + ' ' + (p.nome || ''), m = t.match(/(\d+(?:,\d+)?)\s?(ml|l|litros?|kg|g)\b/i);
+    if (m) { var u = m[2].toLowerCase(); return m[1] + (u === 'kg' ? ' kg' : u.charAt(0) === 'l' ? 'L' : ' ' + u); }
+    return '';
+  }
+  function detalhe(p) {
+    var d = String(p.descricao || '').trim();
+    return d || sizeLabel(p);
+  }
+  function horaAgora() { return new Date().toLocaleString('pt-BR', { timeZone: 'America/Cuiaba', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); }
+
+  /* ---------------- preço no visor LCD (igual aos anúncios do site) ---------------- */
+  var SEG7 = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg' };
+  var SEGP = (function () {
+    var w = 10, h = 18, t = 2.25, g = .32, L = t / 2, R = w - t / 2, T = t / 2, M = h / 2, B = h - t / 2, f = function (n) { return +n.toFixed(2); };
+    var H = function (xl, xr, y) { return 'M' + f(xl + g) + ' ' + f(y) + 'L' + f(xl + t / 2 + g) + ' ' + f(y - t / 2) + 'H' + f(xr - t / 2 - g) + 'L' + f(xr - g) + ' ' + f(y) + 'L' + f(xr - t / 2 - g) + ' ' + f(y + t / 2) + 'H' + f(xl + t / 2 + g) + 'Z'; };
+    var V = function (x, yt, yb) { return 'M' + f(x) + ' ' + f(yt + g) + 'L' + f(x + t / 2) + ' ' + f(yt + t / 2 + g) + 'V' + f(yb - t / 2 - g) + 'L' + f(x) + ' ' + f(yb - g) + 'L' + f(x - t / 2) + ' ' + f(yb - t / 2 - g) + 'V' + f(yt + t / 2 + g) + 'Z'; };
+    return { a: H(L, R, T), b: V(R, T, M), c: V(R, M, B), d: H(L, R, B), e: V(L, M, B), f: V(L, T, M), g: H(L, R, M) };
+  })();
+  var SEG_TODOS = Object.keys(SEGP).map(function (k) { return SEGP[k]; }).join('');
+  function segSvg(str, cls) {
+    var n = str.length, W = n * 12.6 - 2.6, off = '', on = '';
+    str.split('').forEach(function (ch, i) {
+      var x = (i * 12.6).toFixed(1);
+      off += '<path transform="translate(' + x + ')" d="' + SEG_TODOS + '"/>';
+      on += '<path transform="translate(' + x + ')" d="' + (SEG7[ch] || '').split('').map(function (k) { return SEGP[k]; }).join('') + '"/>';
+    });
+    return '<svg class="' + cls + '" viewBox="-.4 -.4 ' + (W + .8).toFixed(1) + ' 18.8" aria-hidden="true"><g class="off">' + off + '</g><g class="on">' + on + '</g></svg>';
+  }
+  function lcdBox(cents, label, out) {
+    if (out) return '<span class="lcd-box out"><b class="lcd-x">ESGOTADO</b></span>';
+    var v = Math.round(cents), i = String(Math.floor(v / 100)), c = String(v % 100).padStart(2, '0');
+    return '<span class="lcd-box" role="img" aria-label="' + esc(money(v)) + (label ? ' · ' + esc(label) : '') + '"><i class="lcd-rs">R$</i>' + segSvg(i, 'lcd-int') +
+      '<span class="lcd-r"><span class="lcd-cr"><i class="lcd-cm"></i>' + segSvg(c, 'lcd-ct') + '</span>' +
+      (label ? '<b class="lcd-lb">' + esc(String(label).replace(/(\d)\s?(ml|g)$/i, '$1 $2')) + '</b>' : '') + '</span></span>';
+  }
+  function lcdTag(t, s, stem) {
+    var p = t.pid ? S.porId[t.pid] : null;
+    var val = t.fixed != null ? t.fixed : p ? p.preco * (t.mult || 1) : 0;
+    var lb = t.label != null ? t.label : (p ? sizeLabel(p) : '');
+    return '<span class="lcd' + (stem ? ' stem' : '') + '" style="left:' + t.x + '%;top:' + t.y + '%;--s:' + (t.s || s) + '">' +
+      (t.cap ? '<span class="lcd-cap">' + esc(t.cap) + '</span>' : '') + lcdBox(val, lb, t.fixed == null && !p) + '</span>';
+  }
+
+  /* ---------------- anúncios ---------------- */
+  function adProd(a) {
+    if (!a) return null;
+    if (a.pid) return S.porId[a.pid] || null;
+    if (/R\$/.test(a.alt || '')) return null;
+    var q = semAc(a.q || ''); if (!q) return null;
+    var m = S.prods.filter(function (p) { return semAc(p.nome).indexOf(q) >= 0; });
+    return m.length === 1 ? m[0] : null;
+  }
+  function adTags(a) {
+    if (a.tags) return a.tags;
+    var p = adProd(a); if (!p) return null;
+    var ar = a.w / a.h, pos = /^ad-mm/.test(a.img) ? { x: 78, y: 93 } : { x: 83, y: 87 };
+    return { s: ar < .8 ? 17 : ar > 1.4 ? 7 : 11, t: [{ x: pos.x, y: pos.y, pid: p.id }] };
+  }
+  function adDisponivel(a) {
+    // anúncio com várias etiquetas: só entra se pelo menos metade dos produtos estiver à venda
+    if (a.tags) { var ok = a.tags.t.filter(function (t) { return t.fixed != null || !!S.porId[t.pid]; }).length; return ok > 0 && ok * 2 >= a.tags.t.length; }
+    if (a.pid) return !!S.porId[a.pid];
+    var q = semAc(a.q || '');
+    return S.prods.some(function (p) { return q ? semAc(p.nome).indexOf(q) >= 0 : p.categoria === a.cat; });
+  }
+  function catDoAnuncio(a) {
+    var p = adProd(a) || (a.tags && a.tags.t.map(function (t) { return S.porId[t.pid]; }).filter(Boolean)[0]);
+    if (p) return catDe(p).id;
+    var c = CATS.filter(function (c) { return c.m({ categoria: a.cat, nome: '' }); })[0];
+    return c ? c.id : null;
+  }
+
+  /* ---------------- categorias e produtos ---------------- */
+  function catDe(p) { for (var i = 0; i < CATS.length; i++) if (CATS[i].m(p)) return CATS[i]; return OUTROS; }
+  function catPorId(id) { return id === 'outros' ? OUTROS : CATS.filter(function (c) { return c.id === id; })[0] || null; }
+  function prodsDa(cat) {
+    var l = S.prods.filter(function (p) { return catDe(p).id === cat.id; });
+    var rank = {}; S.vendidos.forEach(function (id, i) { rank[id] = i; });
+    return l.slice().sort(function (a, b) { return (rank[a.id] == null ? 999 : rank[a.id]) - (rank[b.id] == null ? 999 : rank[b.id]); });
+  }
+  function catsComProduto() {
+    var l = CATS.filter(function (c) { return S.prods.some(function (p) { return catDe(p).id === c.id; }); });
+    if (S.prods.some(function (p) { return catDe(p) === OUTROS; })) l.push(OUTROS);
+    return l;
+  }
+  function limite(p) { return Math.min(MAX_QTD, p.estoque == null ? MAX_QTD : p.estoque); }
+  function qtd(id) { return S.cart[id] || 0; }
+  function linhas() {
+    return Object.keys(S.cart).filter(function (id) { return S.cart[id] > 0 && S.porId[id]; }).map(function (id) {
+      var p = S.porId[id]; return { p: p, q: S.cart[id], total: p.preco * S.cart[id] };
+    });
+  }
+  function totalCarrinho() { return linhas().reduce(function (a, l) { return a + l.total; }, 0); }
+  function contaItens() { return linhas().reduce(function (a, l) { return a + l.q; }, 0); }
+
+  /* ---------------- sessão e função k10-totem ---------------- */
+  var sess = LS.get(SKEY, null);
+  function setSess(s) { sess = s; LS.set(SKEY, s); }
+  function sessOf(j) { return { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at || Math.floor(Date.now() / 1000) + (j.expires_in || 3600) }; }
+  async function authReq(caminho, corpo) {
+    var r = await fetch(BASE + '/auth/v1/' + caminho, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(corpo || {}) });
+    var j = await r.json().catch(function () { return {}; });
+    if (!r.ok) { var e = new Error(j.error_description || j.msg || j.message || 'Falha no login'); e.status = r.status; throw e; }
+    return j;
+  }
+  async function token(forcar) {
+    if (!sess) return null;
+    if (forcar || sess.expires_at * 1000 < Date.now() + 120000) {
+      try { setSess(sessOf(await authReq('token?grant_type=refresh_token', { refresh_token: sess.refresh_token }))); }
+      catch (e) { if (e.status >= 400 && e.status < 500) setSess(null); return sess ? sess.access_token : null; }
+    }
+    return sess && sess.access_token;
+  }
+  async function api(acao, corpo, tentou) {
+    var tk = await token(false);
+    if (!tk) { var e0 = new Error('Sessão do totem expirada.'); e0.status = 401; throw e0; }
+    var r;
+    try {
+      r = await fetch(FN, {
+        method: 'POST', cache: 'no-store',
+        headers: { 'Content-Type': 'application/json', apikey: KEY, Authorization: 'Bearer ' + tk },
+        body: JSON.stringify(Object.assign({ acao: acao }, corpo || {}))
+      });
+    } catch (e) { var e1 = new Error('Sem internet agora. Tentando de novo…'); e1.rede = true; throw e1; }
+    var j = null;
+    try { j = await r.json(); } catch (e) { j = null; }
+    if (r.status === 401 && !tentou) { await token(true); if (sess) return api(acao, corpo, true); }
+    if (!r.ok) { var e2 = new Error((j && j.erro) || ('Erro ' + r.status)); e2.status = r.status; e2.dados = j || {}; throw e2; }
+    return j;
+  }
+
+  /* ---------------- dados (catálogo, mais vendidos, loja aberta?) ---------------- */
+  async function carregar() {
+    var j = await api('inicio');
+    S.dados = j; S.carregadoEm = Date.now(); S.ultimoErro = '';
+    S.prods = Array.isArray(j.produtos) ? j.produtos : [];
+    S.porId = {}; S.prods.forEach(function (p) { S.porId[p.id] = p; });
+    S.vendidos = Array.isArray(j.mais_vendidos) ? j.mais_vendidos : [];
+    var mudou = false;
+    Object.keys(S.cart).forEach(function (id) {
+      var p = S.porId[id];
+      if (!p) { delete S.cart[id]; mudou = true; } else if (S.cart[id] > limite(p)) { S.cart[id] = limite(p); mudou = true; }
+    });
+    montarSlides();
+    return mudou;
+  }
+
+  /* ---------------- som "plim" e sensação de toque ---------------- */
+  var AC = null;
+  function audio() { try { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); } catch (e) { AC = null; } return AC; }
+  function plim() {
+    var ac = audio(); if (!ac) return;
+    var t0 = ac.currentTime + .02;
+    [[1318.5, 0], [1760, .14]].forEach(function (n) {
+      [1, 2.01].forEach(function (h, k) {
+        var o = ac.createOscillator(), g = ac.createGain();
+        o.type = 'sine'; o.frequency.value = n[0] * h;
+        g.gain.setValueAtTime(0.0001, t0 + n[1]);
+        g.gain.exponentialRampToValueAtTime(k ? .06 : .28, t0 + n[1] + .012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + n[1] + 1.1);
+        o.connect(g); g.connect(ac.destination); o.start(t0 + n[1]); o.stop(t0 + n[1] + 1.2);
+      });
+    });
+  }
+  function vibrar(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* sem vibração */ } }
+
+  /* ---------------- tela cheia e tela sempre acesa ---------------- */
+  var trava = null;
+  function telaCheia() {
+    var d = document.documentElement;
+    try { if (!document.fullscreenElement && d.requestFullscreen) d.requestFullscreen({ navigationUI: 'hide' }).catch(function () { }); } catch (e) { /* sem tela cheia */ }
+  }
+  async function manterAcesa() {
+    try { if ('wakeLock' in navigator && !trava) { trava = await navigator.wakeLock.request('screen'); trava.addEventListener('release', function () { trava = null; }); } } catch (e) { trava = null; }
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) manterAcesa(); });
+
+  var QR = (function () {
+    // desenho de um QR Code (só ilustração)
+    var n = 21, b = '', semente = 7;
+    function canto(x, y) { return '<rect x="' + x + '" y="' + y + '" width="7" height="7" fill="none" stroke="#0b1530" stroke-width="1"/><rect x="' + (x + 2) + '" y="' + (y + 2) + '" width="3" height="3"/>'; }
+    for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) {
+      var noCanto = (x < 8 && y < 8) || (x > 12 && y < 8) || (x < 8 && y > 12);
+      semente = (semente * 1103515245 + 12345) & 2147483647;
+      if (!noCanto && semente % 100 < 46) b += 'M' + x + ' ' + y + 'h1v1h-1z';
+    }
+    return '<svg class="tt-qr" viewBox="-1 -1 23 23" aria-hidden="true"><rect x="-1" y="-1" width="23" height="23" fill="#fff"/><g fill="#0b1530">' + canto(.5, .5).replace('x="0.5"', 'x=".5"') + canto(13.5, .5) + canto(.5, 13.5) + '<path d="' + b + '"/></g></svg>';
+  })();
+
+  /* ---------------- telas ---------------- */
+  function logoBtn(cls) { return '<button type="button" class="tt-logo ' + (cls || '') + '" data-a="logo" aria-label="K10 · início"><img src="' + LOGO + '" alt="K10 Mercearia e Distribuidora" draggable="false"></button>'; }
+
+  function telaBoot(msg) {
+    return '<div class="tt-boot"><img src="' + LOGO + '" alt="K10"><p>' + esc(msg || 'Carregando…') + '</p>' +
+      (S.ultimoErro ? '<p class="tt-boot-erro">' + esc(S.ultimoErro) + '</p><button type="button" class="tt-btn" data-a="recarregar">Tentar de novo</button>' : '') + '</div>';
+  }
+
+  function telaLogin() {
+    return '<div class="tt-login"><form id="ttLogin" class="tt-login-box" autocomplete="on"><img src="' + LOGO + '" alt="K10"><h1>Totem K10</h1>' +
+      '<p>Entre com o usuário do totem (o CEO cria no Portal da Equipe › Totem K10).</p>' +
+      '<label>Usuário<input name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>' +
+      '<label>Senha<span class="tt-pw"><input name="senha" type="password" autocomplete="current-password" required><button type="button" class="tt-olho" data-a="olho" aria-label="Mostrar senha">👁</button></span></label>' +
+      (S.loginErro ? '<p class="tt-erro">' + esc(S.loginErro) + '</p>' : '') +
+      '<button class="tt-btn tt-btn-go" type="submit">Entrar</button></form></div>';
+  }
+
+  /* atrair: anúncios + fotos dos produtos */
+  function montarSlides() {
+    var ads = ANUNCIOS.filter(adDisponivel);
+    var comFoto = S.prods.filter(function (p) { return !/^(carvao|papel|fosforo|ficha|halls|trident|prudence)/.test(p.id); });
+    var top = S.vendidos.map(function (id) { return S.porId[id]; }).filter(Boolean).filter(function (p) { return comFoto.indexOf(p) >= 0; }).slice(0, 8);
+    var resto = comFoto.filter(function (p) { return top.indexOf(p) < 0; });
+    for (var i = resto.length - 1; i > 0; i--) { var k = Math.floor(Math.random() * (i + 1)), x = resto[i]; resto[i] = resto[k]; resto[k] = x; }
+    // os mais vendidos aparecem duas vezes por volta; completa com outros produtos
+    var destaque = top.concat(top).concat(resto.slice(0, Math.max(4, 10 - top.length)));
+    var lista = [], n = Math.max(ads.length, destaque.length);
+    for (var j = 0; j < n; j++) {
+      if (ads.length) lista.push({ t: 'ad', a: ads[j % ads.length] });
+      if (destaque.length) lista.push({ t: 'p', p: destaque[j % destaque.length], top: top.indexOf(destaque[j % destaque.length]) >= 0 });
+    }
+    S.slides = lista; S.slideI = S.slideI % Math.max(1, lista.length);
+  }
+  function slideHtml(sl) {
+    if (!sl) return '<div class="tt-sl tt-sl-vazio"><img src="' + LOGO + '" alt="K10"></div>';
+    if (sl.t === 'ad') {
+      var a = sl.a, d = adTags(a);
+      return '<div class="tt-sl tt-sl-ad" style="--c:' + esc(a.c) + '" data-cat="' + esc(catDoAnuncio(a) || '') + '">' +
+        '<span class="tt-adbox"><span class="adf" style="--ar:' + a.w + '/' + a.h + '"><img src="' + esc(a.src) + '" alt="' + esc(a.alt) + '" draggable="false">' +
+        (d ? '<span class="adf-t">' + d.t.map(function (t) { return lcdTag(t, d.s, d.stem); }).join('') + '</span>' : '') + '</span></span></div>';
+    }
+    var p = sl.p, c = catDe(p);
+    return '<div class="tt-sl tt-sl-p" style="--c:' + c.cor + '" data-cat="' + c.id + '" data-pid="' + esc(p.id) + '">' +
+      '<span class="tt-palco3d" aria-hidden="true"><span class="tt-disco"><i></i><i></i><i></i></span></span>' +
+      '<div class="tt-sl-foto">' + imgProd(p, 'tt-sl-img') + '</div>' +
+      '<div class="tt-sl-info">' + (sl.top ? '<span class="tt-selo">🔥 Mais vendido</span>' : '<span class="tt-selo tt-selo-c">' + esc(c.nome) + '</span>') +
+      '<h2>' + esc(p.nome) + '</h2>' + (detalhe(p) ? '<p>' + esc(detalhe(p)) + '</p>' : '') +
+      '<div class="tt-sl-preco">' + lcdBox(p.preco, sizeLabel(p) || 'cada', false) + '</div></div></div>';
+  }
+  function telaAtrair() {
+    var fechado = S.dados && S.dados.loja_pausada, semCaixa = S.dados && !S.dados.caixa_aberto;
+    return '<div class="tt-atrair" data-a="entrar">' + bolhas() +
+      '<div class="tt-slides" id="ttSlides">' + slideHtml(S.slides[S.slideI]) + '</div>' +
+      '<div class="tt-atrair-top">' + logoBtn('tt-logo-atrair') + '<div class="tt-atrair-marca"><b>K10</b><span>Mercearia e Distribuidora</span></div></div>' +
+      (fechado ? '<div class="tt-fechado"><b>Estamos fechados agora</b><span>Voltamos já! Os pedidos voltam quando a loja abrir.</span></div>' :
+        semCaixa ? '<div class="tt-fechado"><b>Totem fechado</b><span>Peça no balcão, por favor. O totem volta quando o caixa for aberto.</span></div>' :
+        '<div class="tt-cta"><span class="tt-cta-mao" aria-hidden="true">👆</span><div><b>Toque na tela para comprar</b><span>Escolha, pague na maquininha e retire no balcão</span></div>' +
+        '<div class="tt-cta-pag"><i>⚡ Pix</i><i>💳 Débito</i><i>💳 Crédito</i><i>💵 Dinheiro</i></div></div>') +
+      '</div>';
+  }
+  function bolhas() {
+    var h = '';
+    for (var i = 0; i < 14; i++) {
+      var t = 14 + Math.round(Math.random() * 46);
+      h += '<i style="--x:' + Math.round(Math.random() * 100) + '%;--t:' + t + 'px;--d:' + (9 + Math.random() * 10).toFixed(1) + 's;--a:-' + (Math.random() * 18).toFixed(1) + 's"></i>';
+    }
+    return '<div class="tt-bolhas" aria-hidden="true">' + h + '</div>';
+  }
+  function proximoSlide() {
+    clearTimeout(S.slideTimer);
+    if (S.tela !== 'atrair') return;
+    var caixa = document.getElementById('ttSlides');
+    if (caixa && S.slides.length > 1) {
+      S.slideI = (S.slideI + 1) % S.slides.length;
+      var novo = document.createElement('div');
+      novo.innerHTML = slideHtml(S.slides[S.slideI]);
+      var el = novo.firstElementChild; el.classList.add('entra');
+      caixa.appendChild(el);
+      requestAnimationFrame(function () { requestAnimationFrame(function () { el.classList.remove('entra'); }); });
+      var velhos = Array.prototype.slice.call(caixa.children, 0, -1);
+      velhos.forEach(function (v) { v.classList.add('sai'); setTimeout(function () { if (v.parentNode) v.parentNode.removeChild(v); }, 1100); });
+    }
+    var atual = S.slides[S.slideI];
+    S.slideTimer = setTimeout(proximoSlide, atual && atual.t === 'ad' ? 7000 : 5500);
+  }
+
+  /* loja: início, categoria, carrinho */
+  function cartaoProd(p, compacto) {
+    return '<article class="tt-prod' + (compacto ? ' tt-prod-c' : '') + '" data-pid="' + esc(p.id) + '">' +
+      '<button type="button" class="tt-prod-foto" data-a="mais" data-id="' + esc(p.id) + '" aria-label="Adicionar ' + esc(p.nome) + '">' + imgProd(p) + '</button>' +
+      '<div class="tt-prod-info"><b>' + esc(p.nome) + '</b>' + (detalhe(p) ? '<small>' + esc(detalhe(p)) + '</small>' : '') +
+      '<span class="tt-preco">' + money(p.preco) + '</span></div>' +
+      '<div class="tt-qtd" data-ctrl="' + esc(p.id) + '">' + controles(p) + '</div></article>';
+  }
+  function controles(p) {
+    var n = qtd(p.id);
+    if (!n) return '<button type="button" class="tt-add" data-a="mais" data-id="' + esc(p.id) + '"><span>+</span> Adicionar</button>';
+    var max = n >= limite(p);
+    return '<div class="tt-step"><button type="button" data-a="menos" data-id="' + esc(p.id) + '" aria-label="Tirar um">−</button><b>' + n + '</b>' +
+      '<button type="button" data-a="mais" data-id="' + esc(p.id) + '" aria-label="Pôr mais um"' + (max ? ' disabled' : '') + '>+</button></div>' +
+      (max && p.estoque != null ? '<small class="tt-max">só temos ' + p.estoque + '</small>' : '');
+  }
+  function telaInicio() {
+    var cats = catsComProduto();
+    if (!cats.length) return '<div class="tt-vazio"><img src="' + LOGO + '" alt=""><h2>Estamos repondo o estoque</h2><p>Peça no balcão, por favor.</p></div>';
+    var grandes = cats.filter(function (c) { return c.grande; }), outras = cats.filter(function (c) { return !c.grande; });
+    var top = S.vendidos.map(function (id) { return S.porId[id]; }).filter(Boolean).slice(0, 10);
+    if (top.length < 4) top = top.concat(S.prods.filter(function (p) { return top.indexOf(p) < 0; }).slice(0, 8 - top.length));
+    return '<section class="tt-boas"><h1>O que vai ser hoje?</h1><p>Toque numa categoria. Tudo bem gelado, é só retirar no balcão.</p></section>' + vitrine3d(top) +
+      '<section class="tt-cats-g">' + grandes.map(tileCat).join('') + '</section>' +
+      (outras.length ? '<section class="tt-cats-p">' + outras.map(tileCat).join('') + '</section>' : '') +
+      '';
+  }
+  /* vitrine 3D giratória: gira sozinha, gira com o dedo, toque adiciona */
+  function vitrine3d(lista) {
+    lista = lista.slice(0, 10);
+    if (lista.length < 3) return '';
+    // anel com 10 lugares: com poucos produtos, eles se repetem para a vitrine ficar cheia
+    var n = Math.max(lista.length, 10), itens = [];
+    for (var i = 0; i < n; i++) itens.push(lista[i % lista.length]);
+    var r = Math.round(106 / Math.tan(Math.PI / n));
+    return '<section class="tt-vitrine"><div class="tt-vit-cab"><h2>🔥 Mais pedidos na K10</h2><small>Gire com o dedo · toque para adicionar</small></div>' +
+      '<div class="tt-c3d" id="ttC3d"><div class="tt-c3d-anel" style="--n:' + n + ';--r:' + r + 'px">' + itens.map(function (p, k) {
+        return '<button type="button" class="tt-c3d-item" style="--i:' + k + '" data-a="mais" data-id="' + esc(p.id) + '" aria-label="Adicionar ' + esc(p.nome) + '">' +
+          '<span class="tt-c3d-mais" aria-hidden="true">+</span><span class="tt-c3d-foto">' + imgProd(p) + '</span><b>' + esc(p.nome) + '</b><em>' + money(p.preco) + '</em></button>';
+      }).join('') + '</div><span class="tt-c3d-chao"></span></div></section>';
+  }
+  var C3 = { giro: 0, vel: 0, arrasta: false, x0: 0, g0: 0, movido: 0, ultimo: 0, raf: 0, ultX: 0, ultT: 0 };
+  function girarVitrine() {
+    cancelAnimationFrame(C3.raf);
+    var caixa = document.getElementById('ttC3d'); if (!caixa) return;
+    var anel = caixa.firstElementChild, itens = Array.prototype.slice.call(anel.children), n = itens.length;
+    var r = parseFloat(anel.style.getPropertyValue('--r')) || 300;
+    function quadro() {
+      if (!caixa.isConnected) return;
+      if (!C3.arrasta) {
+        if (Math.abs(C3.vel) > .05) { C3.giro += C3.vel; C3.vel *= .94; }
+        else if (Date.now() - C3.ultimo > 2500) C3.giro -= .12;
+      }
+      anel.style.transform = 'translateZ(' + (-r) + 'px) rotateY(' + C3.giro.toFixed(2) + 'deg)';
+      for (var i = 0; i < n; i++) {
+        var ang = ((i * 360 / n + C3.giro) % 360 + 360) % 360, c = Math.cos(ang * Math.PI / 180);
+        var it = itens[i]; it.style.opacity = (.25 + .75 * Math.max(0, (c + .35) / 1.35)).toFixed(2);
+        it.style.pointerEvents = c > .55 ? 'auto' : 'none';
+      }
+      C3.raf = requestAnimationFrame(quadro);
+    }
+    quadro();
+  }
+  function tileCat(c) {
+    var l = prodsDa(c).slice(0, 3);
+    var fotos = l.length === 3 ? [l[1], l[0], l[2]] : l;
+    return '<button type="button" class="tt-cat' + (c.grande ? '' : ' tt-cat-p') + '" data-a="cat" data-id="' + c.id + '" style="--c:' + c.cor + '">' +
+      '<span class="tt-cat-prat" aria-hidden="true"></span><span class="tt-cat-fotos n' + fotos.length + '">' + fotos.map(function (p) { return imgProd(p); }).join('') + '</span>' +
+      '<span class="tt-cat-txt"><b>' + esc(c.nome) + '</b>' + (c.sub ? '<small>' + esc(c.sub) + '</small>' : '') + '</span></button>';
+  }
+  function telaCategoria() {
+    var c = catPorId(S.cat) || OUTROS, l = prodsDa(c);
+    return '<div class="tt-cat-topo" style="--c:' + c.cor + '"><button type="button" class="tt-voltar" data-a="inicio">← Início</button><h1>' + esc(c.nome) + '</h1></div>' +
+      '<nav class="tt-chips">' + catsComProduto().map(function (x) {
+        return '<button type="button" data-a="cat" data-id="' + x.id + '" class="' + (x.id === c.id ? 'on' : '') + '" style="--c:' + x.cor + '">' + esc(x.nome) + '</button>';
+      }).join('') + '</nav>' +
+      (l.length ? '<section class="tt-grade">' + l.map(function (p) { return cartaoProd(p, false); }).join('') + '</section>' :
+        '<div class="tt-vazio"><h2>Acabou por enquanto</h2><p>Veja as outras categorias.</p></div>');
+  }
+  function carrinhoHtml() {
+    var ls = linhas(), n = contaItens(), tot = totalCarrinho();
+    return '<div class="tt-cart-cab" data-a="cart-abrir"><span class="tt-cart-ico">🛒<i id="ttCartN">' + n + '</i></span><div><b>Seu carrinho</b><small>' +
+      (n ? n + (n === 1 ? ' item' : ' itens') : 'vazio') + '</small></div><span class="tt-cart-seta">' + (S.cartAberto ? '▾' : '▴') + '</span></div>' +
+      '<div class="tt-cart-lista">' + (ls.length ? ls.map(function (l) {
+        return '<div class="tt-cl" data-linha="' + esc(l.p.id) + '"><img src="' + foto(l.p.id) + '" alt="" onerror="this.onerror=null;this.src=\'' + LOGO + '\'"><div class="tt-cl-t"><b>' + esc(l.p.nome) + '</b><small>' + money(l.p.preco) + ' cada</small></div>' +
+          '<div class="tt-step tt-step-p"><button type="button" data-a="menos" data-id="' + esc(l.p.id) + '" aria-label="Tirar um">−</button><b>' + l.q + '</b><button type="button" data-a="mais" data-id="' + esc(l.p.id) + '" aria-label="Pôr mais um"' + (l.q >= limite(l.p) ? ' disabled' : '') + '>+</button></div>' +
+          '<span class="tt-cl-v">' + money(l.total) + '</span></div>';
+      }).join('') + '<button type="button" class="tt-limpar" data-a="limpar">Esvaziar carrinho</button>' :
+        '<div class="tt-cart-vazio"><span>🛒</span><p>Toque em <b>+ Adicionar</b> nos produtos para montar o seu pedido.</p></div>') + '</div>' +
+      '<div class="tt-cart-pe"><div class="tt-total"><span>Total</span><b>' + money(tot) + '</b></div>' +
+      '<button type="button" class="tt-btn tt-btn-go tt-finalizar" data-a="finalizar"' + (n ? '' : ' disabled') + '>Finalizar compra</button></div>';
+  }
+  function telaLoja() {
+    return '<div class="tt-loja' + (S.cartAberto ? ' cart-aberto' : '') + '">' +
+      '<header class="tt-cab">' + logoBtn() + '<div class="tt-cab-t"><b>Autoatendimento K10</b><small>Escolha · pague na maquininha · retire no balcão</small></div>' +
+      '<button type="button" class="tt-cab-ini" data-a="inicio">🏠 Início</button></header>' +
+      '<main class="tt-main" id="ttMain">' + (S.cat ? telaCategoria() : telaInicio()) + '</main>' +
+      '<aside class="tt-cart" id="ttCart">' + carrinhoHtml() + '</aside>' +
+      '<div class="tt-toast" id="ttToast" hidden></div></div>';
+  }
+
+  /* pagamento */
+  function resumoItens(itens) {
+    return '<ul class="tt-res">' + itens.map(function (i) { return '<li><span>' + i.q + '×</span><b>' + esc(i.nome) + '</b><em>' + money(i.total) + '</em></li>'; }).join('') + '</ul>';
+  }
+  function itensDoCarrinho() { return linhas().map(function (l) { return { nome: l.p.nome, q: l.q, total: l.total }; }); }
+  function telaPagar() {
+    var tot = totalCarrinho();
+    return '<div class="tt-ov tt-pagar"><div class="tt-ov-box">' +
+      '<h1>Como você quer pagar?</h1><p class="tt-ov-sub">Total do pedido</p><div class="tt-ov-total">' + money(tot) + '</div>' +
+      '<div class="tt-formas">' + ['pix', 'debito', 'credito', 'dinheiro'].map(function (f) {
+        var semMaq = f !== 'dinheiro' && S.dados && !S.dados.pronto;
+        return '<button type="button" class="tt-forma f-' + f + '" data-a="forma" data-id="' + f + '"' + (S.enviando || semMaq ? ' disabled' : '') + '><span class="tt-forma-ico">' + FORMAS[f].ico + '</span><b>' + FORMAS[f].nome + '</b>' +
+          '<small>' + (f === 'pix' ? 'QR Code na maquininha' : f === 'dinheiro' ? 'pague no balcão' : 'na maquininha') + '</small></button>';
+      }).join('') + '</div>' +
+      (S.enviando ? '<p class="tt-enviando"><span class="tt-spin"></span> Enviando para a maquininha…</p>' : '') +
+      (S.erroPagar ? '<p class="tt-erro">' + esc(S.erroPagar) + '</p>' : '') +
+      '<details class="tt-det"><summary>Ver itens (' + contaItens() + ')</summary>' + resumoItens(itensDoCarrinho()) + '</details>' +
+      '<button type="button" class="tt-btn tt-btn-sec" data-a="voltar-cart"' + (S.enviando ? ' disabled' : '') + '>← Voltar ao carrinho</button></div></div>';
+  }
+  function restante() {
+    if (!S.cob || !S.cob.criado_em) return '';
+    var fim = new Date(S.cob.criado_em).getTime() + 5 * 60000, s = Math.max(0, Math.round((fim - Date.now()) / 1000));
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }
+  function telaAguardando() {
+    var c = S.cob, f = FORMAS[c.forma] || FORMAS.debito;
+    return '<div class="tt-ov tt-aguarda"><div class="tt-ov-box">' +
+      '<div class="tt-maq3d" aria-hidden="true"><div class="tt-maq"><span class="tt-maq-tela">' + (c.forma === 'pix' ? QR : '<i class="tt-cartao"></i>') + '</span><span class="tt-maq-teclas"></span></div></div>' +
+      '<h1>Pague na maquininha</h1><p class="tt-ov-sub">' + esc(f.nome) + ' · ' + money(c.total) + '</p>' +
+      '<p class="tt-dica">' + esc(f.dica) + '</p>' +
+      '<div class="tt-aguarda-st"><span class="tt-spin"></span> <span id="ttAguardaTxt">' + (c.mp_status === 'at_terminal' ? 'A maquininha está esperando o seu pagamento…' : 'Enviando para a maquininha…') + '</span></div>' +
+      '<p class="tt-tempo">Pedido <b>' + esc(c.codigo) + '</b> · tempo para pagar: <b id="ttTempo">' + restante() + '</b></p>' +
+      (S.avisoCancelar ? '<p class="tt-erro">' + esc(S.avisoCancelar) + '</p>' : '') +
+      '<button type="button" class="tt-btn tt-btn-sec" data-a="desistir"' + (S.cancelando ? ' disabled' : '') + '>' + (S.cancelando ? 'Cancelando…' : 'Cancelar compra') + '</button></div></div>';
+  }
+  function telaPago() {
+    var c = S.cob, f = FORMAS[c.forma] || FORMAS.debito;
+    return '<div class="tt-ov tt-pago"><div class="tt-ov-box">' +
+      '<div class="tt-ok" aria-hidden="true">✓</div><h1>Pagamento aprovado!</h1>' +
+      '<div class="tt-ticket"><span class="tt-ticket-l">Número do seu pedido</span><div class="tt-ticket-n">' + esc(c.codigo) + '</div>' +
+      resumoItens(c.itens || []) + '<div class="tt-ticket-tot"><span>Total · ' + esc(f.nome) + '</span><b>' + money(c.total) + '</b></div>' +
+      '<small>' + esc(horaAgora()) + ' · K10 Mercearia e Distribuidora</small></div>' +
+      '<p class="tt-retire">Mostre este número no <b>balcão</b> para retirar os seus produtos.<br>A maquininha imprime o comprovante com o mesmo número.</p>' +
+      '<button type="button" class="tt-btn tt-btn-go" data-a="concluir">Concluir</button><p class="tt-auto">Volta sozinho em <b id="ttAuto">' + PAGO_S + '</b> s</p></div></div>';
+  }
+  function telaDinheiro() {
+    var c = S.cob;
+    return '<div class="tt-ov tt-pago tt-dinheiro"><div class="tt-ov-box">' +
+      '<div class="tt-ok tt-ok-din" aria-hidden="true">💵</div><h1>Pague no balcão</h1>' +
+      '<div class="tt-ticket tt-ticket-din"><span class="tt-ticket-l">Número do seu pedido</span><div class="tt-ticket-n">' + esc(c.codigo) + '</div>' +
+      resumoItens(c.itens || []) + '<div class="tt-ticket-tot"><span>Total · Dinheiro</span><b>' + money(c.total) + '</b></div>' +
+      '<small>' + esc(horaAgora()) + ' · K10 Mercearia e Distribuidora</small></div>' +
+      '<p class="tt-retire">Mostre este número no <b>balcão</b> e pague <b>' + money(c.total) + '</b> em dinheiro.<br>Os seus produtos são entregues lá, na hora.</p>' +
+      '<button type="button" class="tt-btn tt-btn-go" data-a="concluir">Concluir</button><p class="tt-auto">Volta sozinho em <b id="ttAuto">' + PAGO_S + '</b> s</p></div></div>';
+  }
+  function telaFalha() {
+    var c = S.cob || {}, msg = c.mensagem || 'O pagamento não foi aprovado.';
+    var titulo = c.status === 'expirado' ? 'O tempo para pagar acabou' : c.status === 'cancelado' ? 'Compra cancelada' : c.status === 'verificar' ? 'Procure o atendente' : 'Pagamento não aprovado';
+    return '<div class="tt-ov tt-falha"><div class="tt-ov-box"><div class="tt-x" aria-hidden="true">!</div><h1>' + esc(titulo) + '</h1><p class="tt-dica">' + esc(msg) + '</p>' +
+      '<p class="tt-ov-sub">Seu carrinho continua guardado.</p>' +
+      '<div class="tt-ov-acoes"><button type="button" class="tt-btn tt-btn-go" data-a="tentar">Tentar de novo</button>' +
+      '<button type="button" class="tt-btn tt-btn-sec" data-a="voltar-cart">Voltar ao carrinho</button></div></div></div>';
+  }
+  function telaAinda() {
+    var s = Math.max(0, Math.ceil((S.avisoAte - Date.now()) / 1000));
+    return '<div class="tt-ov tt-ainda" id="ttAinda"><div class="tt-ov-box"><h1>Ainda está aí?</h1><p class="tt-dica">Toque na tela para continuar comprando.</p>' +
+      '<div class="tt-ainda-n" id="ttAindaN">' + s + '</div><p class="tt-ov-sub">Depois disso o carrinho é esvaziado.</p>' +
+      '<button type="button" class="tt-btn tt-btn-go" data-a="continuar">Continuar comprando</button></div></div>';
+  }
+  function menuEquipe() {
+    return '<div class="tt-ov tt-menu" id="ttMenu"><div class="tt-ov-box"><h1>Menu da equipe</h1>' +
+      '<p class="tt-ov-sub">Atualizado ' + (S.carregadoEm ? new Date(S.carregadoEm).toLocaleTimeString('pt-BR', { timeZone: 'America/Cuiaba', hour: '2-digit', minute: '2-digit' }) : '—') + ' · ' + S.prods.length + ' produtos à venda' + (S.dados && !S.dados.pronto ? ' · <b>sem maquininha configurada</b>' : '') + '</p>' +
+      '<div class="tt-ov-acoes tt-col"><button type="button" class="tt-btn" data-a="m-recarregar">🔄 Recarregar o totem</button>' +
+      '<button type="button" class="tt-btn" data-a="m-cheia">⛶ Tela cheia</button>' +
+      '<button type="button" class="tt-btn tt-btn-perigo" data-a="m-sair">' + (S.confirmaSair ? 'Toque de novo para desconectar' : '🔒 Desconectar este tablet') + '</button>' +
+      '<button type="button" class="tt-btn tt-btn-sec" data-a="m-fechar">Fechar</button></div></div></div>';
+  }
+
+  /* ---------------- desenhar ---------------- */
+  function render() {
+    clearTimeout(S.slideTimer);
+    var h;
+    if (S.tela === 'boot') h = telaBoot();
+    else if (S.tela === 'login') h = telaLogin();
+    else if (S.tela === 'atrair') h = telaAtrair();
+    else {
+      h = telaLoja();
+      if (S.tela === 'pagar') h += telaPagar();
+      else if (S.tela === 'aguardando') h += telaAguardando();
+      else if (S.tela === 'pago') h += telaPago();
+      else if (S.tela === 'dinheiro') h += telaDinheiro();
+      else if (S.tela === 'falha') h += telaFalha();
+    }
+    if (S.avisoAte) h += telaAinda();
+    if (S.menu) h += menuEquipe();
+    root.innerHTML = h;
+    root.className = 'tt tela-' + S.tela;
+    if (S.tela === 'atrair') { var at = S.slides[S.slideI]; S.slideTimer = setTimeout(proximoSlide, at && at.t === 'ad' ? 7000 : 5500); }
+    if (S.tela === 'login') { var i = root.querySelector('[name=login]'); if (i) setTimeout(function () { i.focus(); }, 50); }
+    if (document.getElementById('ttC3d')) girarVitrine();
+  }
+  function atualizarCarrinho(novoId) {
+    var c = document.getElementById('ttCart'); if (c) c.innerHTML = carrinhoHtml();
+    if (novoId && c) {
+      var l = c.querySelector('[data-linha="' + CSS.escape(novoId) + '"]'); if (l) l.classList.add('novo');
+      var ic = c.querySelector('.tt-cart-ico'); if (ic) { ic.classList.remove('pula'); void ic.offsetWidth; ic.classList.add('pula'); }
+    }
+    var l = root.querySelector('.tt-loja'); if (l) l.classList.toggle('cart-aberto', !!S.cartAberto);
+  }
+  function atualizarCard(id) {
+    var p = S.porId[id]; if (!p) return;
+    root.querySelectorAll('[data-ctrl="' + CSS.escape(id) + '"]').forEach(function (el) { el.innerHTML = controles(p); });
+  }
+  function toast(txt) {
+    var t = document.getElementById('ttToast'); if (!t) return;
+    t.textContent = txt; t.hidden = false; t.classList.remove('vai'); void t.offsetWidth; t.classList.add('vai');
+    clearTimeout(toast.tm); toast.tm = setTimeout(function () { t.hidden = true; }, 1800);
+  }
+  function irPara(tela) { S.tela = tela; S.fimTela = 0; render(); }
+
+  /* ---------------- ações ---------------- */
+  function zerar() {
+    S.cart = {}; S.cat = null; S.cartAberto = false; S.forma = null; S.chave = null; S.cob = null; S.erroPagar = ''; S.avisoCancelar = '';
+    S.avisoAte = 0; S.enviando = false; S.cancelando = false; S.menu = false; S.confirmaSair = false;
+    LS.set(CKEY, null);
+    try { window.scrollTo(0, 0); } catch (e) { /* rolagem */ }
+    irPara('atrair');
+    if (Date.now() - S.carregadoEm > 60000) recarregarSilencioso();
+  }
+  function voar(origem) {
+    try {
+      var alvo = document.querySelector('.tt-cart-ico'); if (!origem || !alvo || !origem.getBoundingClientRect) return;
+      var a = origem.getBoundingClientRect(), b = alvo.getBoundingClientRect(); if (!a.width) return;
+      var img = document.createElement('img'); img.src = origem.currentSrc || origem.src; img.className = 'tt-voa';
+      img.style.left = a.left + 'px'; img.style.top = a.top + 'px'; img.style.width = a.width + 'px'; img.style.height = a.height + 'px';
+      document.body.appendChild(img);
+      var dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
+      var anima = img.animate([
+        { transform: 'translate(0,0) scale(1) rotateY(0)', opacity: 1 },
+        { transform: 'translate(' + dx * .5 + 'px,' + (dy * .5 - 140) + 'px) scale(.7) rotateY(180deg)', opacity: 1, offset: .5 },
+        { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(.12) rotateY(360deg)', opacity: .3 }
+      ], { duration: 650, easing: 'cubic-bezier(.4,.1,.6,1)' });
+      anima.onfinish = function () { img.remove(); };
+      setTimeout(function () { if (img.isConnected) img.remove(); }, 1200);
+    } catch (e) { /* sem animação */ }
+  }
+  function somar(id, d, origem) {
+    var p = S.porId[id]; if (!p) return;
+    var n = Math.max(0, Math.min(limite(p), qtd(id) + d));
+    if (d > 0 && n === qtd(id)) { toast(p.estoque != null ? 'Só temos ' + p.estoque + ' de ' + p.nome : 'Quantidade máxima'); return; }
+    var novo = d > 0 && !qtd(id);
+    if (n) S.cart[id] = n; else delete S.cart[id];
+    if (d > 0) { toast('+1 ' + p.nome); vibrar(15); voar(origem); }
+    atualizarCard(id); atualizarCarrinho(d > 0 ? id : null);
+    if (novo) { var ln = document.querySelector('[data-linha="' + CSS.escape(id) + '"]'); if (ln) ln.classList.add('novo'); }
+    var tot = document.querySelector('.tt-total b'); if (tot && d > 0) { tot.classList.remove('pulsa'); void tot.offsetWidth; tot.classList.add('pulsa'); }
+  }
+  async function pagarCom(forma) {
+    if (S.enviando || !FORMAS[forma]) return;
+    if (forma !== 'dinheiro' && (!S.dados || !S.dados.pronto)) { S.erroPagar = 'A maquininha não está ligada ao totem agora. Pague em dinheiro ou peça ajuda no balcão.'; render(); return; }
+    var itens = linhas().map(function (l) { return { id: l.p.id, q: l.q }; });
+    if (!itens.length) { irPara('loja'); return; }
+    if (S.forma !== forma) S.chave = null;
+    S.forma = forma; S.chave = S.chave || uuid(); S.enviando = true; S.erroPagar = ''; render();
+    try {
+      var j = await api('cobrar', { chave: S.chave, itens: itens, forma: forma });
+      S.enviando = false; S.cob = j.cobranca;
+      if (S.cob.forma === 'dinheiro') {
+        // dinheiro: o cliente leva o número ao balcão e paga lá; o totem libera para o próximo
+        S.cart = {}; S.chave = null; vibrar([40, 30, 40]); irPara('dinheiro'); S.fimTela = Date.now() + PAGO_S * 1000; recarregarSilencioso(); return;
+      }
+      LS.set(CKEY, { id: S.cob.id, em: Date.now() });
+      seguirCobranca();
+    } catch (e) {
+      S.enviando = false;
+      var d = e.dados || {};
+      if (d.cobranca) { S.cob = d.cobranca; S.chave = null; irPara('falha'); return; }
+      if (d.indisponivel) {
+        try { await carregar(); } catch (_) { /* segue */ }
+        S.chave = null; S.erroPagar = ''; irPara('loja'); toast(e.message); return;
+      }
+      if (e.status === 401) { sairParaLogin('Sessão do totem expirada. Entre de novo.'); return; }
+      S.erroPagar = e.message || 'Não deu para enviar para a maquininha. Tente de novo.';
+      if (e.status === 423) { S.erroPagar = e.message; S.chave = null; if (d.caixa_fechado && S.dados) S.dados.caixa_aberto = false; }
+      render();
+    }
+  }
+  function seguirCobranca() {
+    var c = S.cob; if (!c) return;
+    if (c.status === 'pago') { LS.set(CKEY, null); S.cart = {}; plim(); vibrar([60, 40, 60]); irPara('pago'); confete(); S.fimTela = Date.now() + PAGO_S * 1000; recarregarSilencioso(); return; }
+    if (['falhou', 'cancelado', 'expirado', 'verificar'].indexOf(c.status) >= 0) {
+      LS.set(CKEY, null); S.chave = null;
+      if (c.status === 'cancelado' && S.cancelando) { S.cancelando = false; S.cob = null; irPara('loja'); toast('Compra cancelada'); return; }
+      S.cancelando = false; irPara('falha'); S.fimTela = Date.now() + FALHA_S * 1000; return;
+    }
+    if (S.tela !== 'aguardando') irPara('aguardando');
+    else {
+      var t = document.getElementById('ttAguardaTxt');
+      if (t) t.textContent = c.mp_status === 'at_terminal' ? 'A maquininha está esperando o seu pagamento…' : c.mp_status === 'action_required' ? 'Siga as instruções na maquininha…' : 'Enviando para a maquininha…';
+    }
+    clearTimeout(S.pollTm);
+    S.pollTm = setTimeout(conferirCobranca, 2000);
+  }
+  function confete() {
+    try {
+      var cores = ['#1e6bff', '#22c55e', '#ffb020', '#ff3d5a', '#00a3e0', '#a855f7'], h = '';
+      for (var i = 0; i < 70; i++) {
+        h += '<i style="--x:' + (Math.random() * 100).toFixed(1) + '%;--w:' + (7 + Math.random() * 8).toFixed(0) + 'px;--c:' + cores[i % cores.length] +
+          ';--d:' + (2.2 + Math.random() * 1.8).toFixed(2) + 's;--a:' + (Math.random() * .5).toFixed(2) + 's;--dx:' + (Math.random() * 240 - 120).toFixed(0) + 'px;--rx:' +
+          Math.round(Math.random() * 1080) + 'deg;--rz:' + Math.round(Math.random() * 720 - 360) + 'deg"></i>';
+      }
+      var el = document.createElement('div'); el.className = 'tt-confete'; el.innerHTML = h; document.body.appendChild(el);
+      setTimeout(function () { el.remove(); }, 4800);
+    } catch (e) { /* sem confete */ }
+  }
+  async function conferirCobranca() {
+    if (!S.cob || S.tela !== 'aguardando') return;
+    try { var j = await api('situacao', { id: S.cob.id }); if (S.cob && j.cobranca && j.cobranca.id === S.cob.id) S.cob = j.cobranca; }
+    catch (e) { if (e.status === 401) { sairParaLogin('Sessão do totem expirada. Entre de novo.'); return; } }
+    seguirCobranca();
+  }
+  async function desistir() {
+    if (!S.cob || S.cancelando) return;
+    S.cancelando = true; S.avisoCancelar = ''; render();
+    try {
+      var j = await api('desistir', { id: S.cob.id });
+      S.cob = j.cobranca || S.cob;
+      if (j.aviso) { S.cancelando = false; S.avisoCancelar = j.aviso; }
+      if (S.cob.status === 'cancelando') { S.avisoCancelar = 'Cancelando na maquininha…'; }
+    } catch (e) { S.cancelando = false; S.avisoCancelar = e.message; }
+    if (S.cob.status === 'aguardando') S.cancelando = false;
+    render(); seguirCobranca();
+  }
+  async function recarregarSilencioso() {
+    try { var mudou = await carregar(); if (S.tela === 'atrair') render(); else if (mudou && S.tela === 'loja') render(); }
+    catch (e) { if (e.status === 401) sairParaLogin('Sessão do totem expirada. Entre de novo.'); }
+  }
+  function sairParaLogin(msg) { setSess(null); S.loginErro = msg || ''; S.dados = null; irPara('login'); }
+
+  async function iniciar() {
+    if (!BASE || !KEY) { S.ultimoErro = 'Falta o arquivo k10-config.js com o endereço do banco.'; irPara('boot'); return; }
+    if (!sess) { irPara('login'); return; }
+    irPara('boot');
+    try {
+      var pp = await api('papel');
+      if (pp.papel !== 'totem' && pp.papel !== 'admin') { sairParaLogin('Este usuário não é do totem.'); return; }
+      await carregar();
+    } catch (e) {
+      if (e.status === 401 || e.status === 403) { sairParaLogin(e.status === 403 ? e.message : 'Entre com o usuário do totem.'); return; }
+      S.ultimoErro = e.message || 'Sem conexão.'; irPara('boot'); setTimeout(iniciar, 15000); return;
+    }
+    // compra que estava na maquininha quando a página recarregou
+    var pend = LS.get(CKEY, null);
+    if (pend && pend.id && Date.now() - pend.em < 15 * 60000) {
+      try { var j = await api('situacao', { id: pend.id }); S.cob = j.cobranca; if (S.cob.status === 'aguardando' || S.cob.status === 'cancelando' || (S.cob.status === 'pago' && Date.now() - pend.em < 5 * 60000)) { S.tela = 'loja'; seguirCobranca(); return; } }
+      catch (e) { /* segue para os anúncios */ }
+      LS.set(CKEY, null);
+    }
+    zerar();
+  }
+
+  /* ---------------- toques ---------------- */
+  var segurar = null;
+  root.addEventListener('pointerdown', function (e) {
+    S.toque = Date.now(); audio();
+    var card = e.target.closest && e.target.closest('.tt-prod');
+    if (card) {
+      var r = card.getBoundingClientRect(), px = (e.clientX - r.left) / r.width - .5, py = (e.clientY - r.top) / r.height - .5;
+      card.style.setProperty('--ry', (px * 18).toFixed(1) + 'deg'); card.style.setProperty('--rx', (-py * 14).toFixed(1) + 'deg'); card.classList.add('tilt');
+      var solta = function () { card.classList.remove('tilt'); card.style.removeProperty('--rx'); card.style.removeProperty('--ry'); };
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { card.addEventListener(ev, solta, { once: true }); });
+    }
+    var vit = e.target.closest && e.target.closest('#ttC3d');
+    if (vit) { C3.arrasta = true; C3.x0 = C3.ultX = e.clientX; C3.g0 = C3.giro; C3.movido = 0; C3.vel = 0; C3.ultT = Date.now(); C3.ultimo = Date.now(); }
+    if (S.avisoAte) { S.avisoAte = 0; var a = document.getElementById('ttAinda'); if (a) a.remove(); }
+    var lg = e.target.closest && e.target.closest('[data-a="logo"]');
+    clearTimeout(segurar);
+    if (lg) segurar = setTimeout(function () { S.menu = true; S.confirmaSair = false; render(); vibrar(80); }, 3000);
+  }, true);
+  ['pointerup', 'pointercancel'].forEach(function (ev) { root.addEventListener(ev, function () { clearTimeout(segurar); if (C3.arrasta) { C3.arrasta = false; C3.ultimo = Date.now(); } }, true); });
+  root.addEventListener('pointermove', function (e) {
+    if (!C3.arrasta) return;
+    var dx = e.clientX - C3.x0, agora = Date.now();
+    C3.movido = Math.max(C3.movido, Math.abs(dx));
+    C3.giro = C3.g0 + dx * .3;
+    var dt = Math.max(1, agora - C3.ultT); C3.vel = (e.clientX - C3.ultX) * .3 * (16 / dt); C3.ultX = e.clientX; C3.ultT = agora; C3.ultimo = agora;
+    S.toque = agora;
+  }, true);
+
+  root.addEventListener('click', async function (e) {
+    // em pé, com o carrinho aberto: tocar fora dele fecha o carrinho
+    if (S.cartAberto && S.tela === 'loja' && !S.menu && !(e.target.closest && e.target.closest('#ttCart')) && window.matchMedia('(max-aspect-ratio: 1/1), (max-width: 860px)').matches) { S.cartAberto = false; atualizarCarrinho(); return; }
+    var b = e.target.closest && e.target.closest('[data-a]');
+    if (!b || b.disabled) return;
+    var a = b.dataset.a, id = b.dataset.id;
+    if (S.menu && a.indexOf('m-') !== 0) return;
+    if (a === 'entrar' || (S.tela === 'atrair' && a === 'logo')) {
+      telaCheia(); manterAcesa();
+      if (S.dados && (S.dados.loja_pausada || !S.dados.caixa_aberto)) { recarregarSilencioso(); return; }
+      var sl = e.target.closest('.tt-sl');
+      S.cat = sl && sl.dataset.cat && catPorId(sl.dataset.cat) && prodsDa(catPorId(sl.dataset.cat)).length ? sl.dataset.cat : null;
+      irPara('loja'); window.scrollTo(0, 0); return;
+    }
+    if (a === 'logo') { if (S.tela === 'loja') { S.cat = null; render(); } return; }
+    if (a === 'inicio') { S.cat = null; render(); var m = document.getElementById('ttMain'); if (m) m.scrollTop = 0; return; }
+    if (a === 'cat') { S.cat = id; render(); var m2 = document.getElementById('ttMain'); if (m2) m2.scrollTop = 0; return; }
+    if (a === 'mais') {
+      if (b.closest('#ttC3d') && C3.movido > 10) return;      // foi giro da vitrine, não toque
+      var foto = b.closest('.tt-prod, .tt-c3d-item'); foto = foto && foto.querySelector('img');
+      somar(id, 1, b.closest('#ttCart') ? null : foto); return;
+    }
+    if (a === 'menos') { somar(id, -1); return; }
+    if (a === 'limpar') { S.cart = {}; render(); return; }
+    if (a === 'cart-abrir') { S.cartAberto = !S.cartAberto; atualizarCarrinho(); return; }
+    if (a === 'finalizar') {
+      if (!contaItens()) return;
+      if (S.dados && S.dados.loja_pausada) { toast('A K10 está fechada agora.'); return; }
+      if (S.dados && !S.dados.caixa_aberto) { toast('O caixa do totem está fechado. Peça no balcão.'); return; }
+      S.erroPagar = ''; S.chave = null; S.cartAberto = false; irPara('pagar'); return;
+    }
+    if (a === 'forma') { pagarCom(id); return; }
+    if (a === 'voltar-cart') { S.erroPagar = ''; S.cob = null; S.chave = null; S.cartAberto = true; irPara('loja'); return; }
+    if (a === 'desistir') { desistir(); return; }
+    if (a === 'tentar') { S.cob = null; S.chave = null; S.erroPagar = ''; irPara('pagar'); return; }
+    if (a === 'concluir') { zerar(); return; }
+    if (a === 'continuar') { S.avisoAte = 0; render(); return; }
+    if (a === 'recarregar') { location.reload(); return; }
+    if (a === 'olho') { var c = b.parentNode.querySelector('input'); if (c) { c.type = c.type === 'password' ? 'text' : 'password'; c.focus(); } return; }
+    if (a === 'm-fechar') { S.menu = false; render(); return; }
+    if (a === 'm-recarregar') { location.reload(); return; }
+    if (a === 'm-cheia') { S.menu = false; telaCheia(); render(); return; }
+    if (a === 'm-sair') {
+      if (!S.confirmaSair) { S.confirmaSair = true; render(); return; }
+      try { await authReq('logout', {}); } catch (_) { /* segue */ }
+      S.menu = false; sairParaLogin('Tablet desconectado.'); return;
+    }
+  });
+
+  root.addEventListener('submit', async function (e) {
+    var f = e.target; if (!f || f.id !== 'ttLogin') return;
+    e.preventDefault();
+    var lg = String(f.login.value || '').trim().toLowerCase(), pw = String(f.senha.value || '');
+    if (!lg || !pw) return;
+    var bt = f.querySelector('button[type=submit]'); bt.disabled = true; bt.textContent = 'Conferindo…';
+    try {
+      var email = lg.indexOf('@') >= 0 ? lg : lg + '@' + DOMAIN;
+      setSess(sessOf(await authReq('token?grant_type=password', { email: email, password: pw })));
+      S.loginErro = ''; telaCheia(); manterAcesa(); await iniciar();
+    } catch (err) {
+      S.loginErro = err.status === 400 ? 'Usuário ou senha incorretos.' : (err.message || 'Não foi possível entrar.');
+      setSess(null); irPara('login');
+    }
+  });
+
+  document.addEventListener('contextmenu', function (e) { if (!e.target.closest('input')) e.preventDefault(); });
+  document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+  document.addEventListener('dblclick', function (e) { e.preventDefault(); }, { passive: false });
+
+  /* ---------------- relógio: inatividade, contagem e atualização ---------------- */
+  setInterval(function () {
+    var agora = Date.now();
+    if (S.tela === 'aguardando') { var t = document.getElementById('ttTempo'); if (t) t.textContent = restante(); }
+    if ((S.tela === 'pago' || S.tela === 'falha' || S.tela === 'dinheiro') && S.fimTela) {
+      var s = Math.max(0, Math.ceil((S.fimTela - agora) / 1000)), el = document.getElementById('ttAuto');
+      if (el) el.textContent = s;
+      if (s <= 0) { S.fimTela = 0; zerar(); return; }
+    }
+    if ((S.tela === 'loja' || S.tela === 'pagar') && !S.enviando) {
+      var limiteMs = ((S.dados && S.dados.inatividade_s) || 60) * 1000;
+      if (!S.avisoAte && agora - S.toque > limiteMs) { S.avisoAte = agora + AVISO_S * 1000; render(); }
+      else if (S.avisoAte) {
+        var n = document.getElementById('ttAindaN'); if (n) n.textContent = Math.max(0, Math.ceil((S.avisoAte - agora) / 1000));
+        if (agora >= S.avisoAte) zerar();
+      }
+    }
+    if (S.tela === 'atrair' && S.dados && agora - S.carregadoEm > RECARREGA_MIN * 60000 && !S.recarregando) {
+      S.recarregando = true; recarregarSilencioso().then(function () { S.recarregando = false; });
+    }
+  }, 1000);
+
+  // sem a fonte condensada (internet lenta), os títulos ficam um pouco menores para caber
+  try { if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (!document.fonts.check('800 20px "Saira Condensed"')) document.documentElement.classList.add('sem-saira'); }); } catch (e) { /* sem API de fontes */ }
+  window.K10Totem = { estado: S, plim: plim };   // para testes e suporte
+  iniciar();
+})();
