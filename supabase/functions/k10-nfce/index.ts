@@ -48,6 +48,14 @@ const AMBIENTE: 'producao' | 'homologacao' =
 const limparToken = (v: string | undefined) => String(v || '').replace(/[^\x21-\x7e]/g, '').replace(/^["'`]+|["'`]+$/g, '');
 const NOME_TOKEN = AMBIENTE === 'producao' ? 'FOCUS_NFE_TOKEN' : 'FOCUS_NFE_TOKEN_HOMOLOGACAO';
 const FOCUS_TOKEN = limparToken(Deno.env.get(NOME_TOKEN));
+
+/** descreve o token salvo sem mostrar o token: tamanho e símbolos que não são letras/números */
+function pistaToken(): string {
+  const estranhos = [...new Set(FOCUS_TOKEN.replace(/[A-Za-z0-9]/g, '').split(''))]
+    .map((c) => (c.charCodeAt(0) > 126 || c.charCodeAt(0) < 33 ? 'U+' + c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0') : c));
+  return `O valor salvo tem ${FOCUS_TOKEN.length} caracteres` +
+    (estranhos.length ? ` e contém ${estranhos.map((c) => `"${c}"`).join(' ')}, que não são letras nem números` : ', só letras e números') + '.';
+}
 const FOCUS_URL = AMBIENTE === 'producao' ? 'https://api.focusnfe.com.br' : 'https://homologacao.focusnfe.com.br';
 const K11_CNPJ = (Deno.env.get('K11_CNPJ') || '').replace(/\D/g, '');
 const SENHA_CEO = (Deno.env.get('NFCE_SENHA_CEO') || '').replace(/[\r\n]+$/, '');
@@ -425,7 +433,7 @@ async function aplicarResposta(nota: any, http: number, j: any, rede: boolean) {
     return await atualizar(nota.id, { status: 'recusada', mensagem: mensagemFocus(j) });
   }
   if (http === 401 || http === 403) {
-    return await atualizar(nota.id, { status: 'erro', mensagem: `A Focus NFe recusou o token: confira o secret ${NOME_TOKEN} no Supabase (ambiente de ${AMBIENTE === 'producao' ? 'produção' : 'teste'}). ` + mensagemFocus(j) });
+    return await atualizar(nota.id, { status: 'erro', mensagem: `A Focus NFe recusou o token: confira o secret ${NOME_TOKEN} no Supabase (ambiente de ${AMBIENTE === 'producao' ? 'produção' : 'teste'}). ${pistaToken()} ` + mensagemFocus(j) });
   }
   if (http === 404 && nota.status === 'processando') {
     return await atualizar(nota.id, { status: 'erro', mensagem: 'A nota não chegou à Focus NFe. Nenhuma nota foi emitida; faça a venda de novo.' });
