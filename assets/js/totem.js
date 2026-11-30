@@ -1,4 +1,8 @@
-/* K10 Delivery · Totem de autoatendimento (tablet na K10) · 29/11/2026
+/* K10 Delivery · Autoatendimento K10 e K11 · 30/11/2026
+   - Usuário "totem" (tablet da K10): autoatendimento do cliente, como antes (descrito abaixo).
+   - Usuário do funcionário (K10 ou K11), no computador, no celular ou no tablet: modo BALCÃO, na loja dele,
+     no caixa dele, com busca, comandas e mesas, fiado com limite e desconto (acima do limite, só com a senha do CEO).
+   Totem de autoatendimento (tablet na K10) · 29/11/2026
    - Login próprio do usuário "totem" (papel totem no Supabase). Sem login de cliente, sem pergunta de idade.
    - Parado: passa os anúncios (assets/img/anuncios) e as fotos dos produtos, mostrando mais os avulsos que mais vendem.
    - Um toque: tela inicial com categorias grandes (latinhas, caixinhas, long neck, refrigerantes, energéticos, gelo…).
@@ -36,14 +40,18 @@
     pix: { nome: 'Pix', ico: '⚡', dica: 'Na maquininha, toque em Pix e leia o QR Code com o app do seu banco.' },
     debito: { nome: 'Débito', ico: '💳', dica: 'Aproxime, insira ou passe o seu cartão na maquininha e digite a senha se ela pedir.' },
     credito: { nome: 'Crédito', ico: '💳', dica: 'Aproxime, insira ou passe o seu cartão na maquininha e digite a senha se ela pedir.' },
-    dinheiro: { nome: 'Dinheiro', ico: '💵', dica: 'Pague no balcão.' }
+    dinheiro: { nome: 'Dinheiro', ico: '💵', dica: 'Pague no balcão.' },
+    fiado: { nome: 'Fiado', ico: '📒', dica: 'Fica na conta do cliente.' }
   };
 
   var S = {
     tela: 'boot', dados: null, prods: [], porId: {}, vendidos: [], cat: null, cart: {}, cartAberto: false,
     forma: null, chave: null, cob: null, enviando: false, erroPagar: '', avisoCancelar: '', cancelando: false,
     toque: Date.now(), avisoAte: 0, slides: [], slideI: 0, slideTimer: null, carregadoEm: 0, ultimoErro: '', loginErro: '',
-    fimTela: 0, usuario: { nome: '', papel: '' }, cx: null, confirmaTrocar: false
+    fimTela: 0, usuario: { nome: '', papel: '' }, cx: null, confirmaTrocar: false,
+    // balcão
+    modo: 'totem', loja: 'k10', lojas: ['k10'], ov: null, busca: '', comanda: null, cmN: 0, cmLista: null, cmSuja: false, cmSalvando: false, cmErro: false,
+    pg: null, cm: null, fd: null, cb: null, venda: null
   };
 
   /* ---------------- utilidades ---------------- */
@@ -220,8 +228,9 @@
 
   /* ---------------- dados (catálogo, mais vendidos, loja aberta?) ---------------- */
   async function carregar() {
-    var j = await api('inicio');
+    var j = await api('inicio', S.modo === 'balcao' ? { loja: S.loja } : null);
     S.dados = j; S.carregadoEm = Date.now(); S.ultimoErro = '';
+    if (j.modo === 'balcao' && j.loja) S.loja = j.loja;
     S.prods = Array.isArray(j.produtos) ? j.produtos : [];
     S.porId = {}; S.porEan = {};
     S.prods.forEach(function (p) {
@@ -296,8 +305,8 @@
   }
 
   function telaLogin() {
-    return '<div class="tt-login"><form id="ttLogin" class="tt-login-box" autocomplete="on"><img src="' + LOGO + '" alt="K10"><h1>Totem K10</h1>' +
-      '<p>Entre com o usuário do totem (o CEO cria no Portal da Equipe › Totem K10).</p>' +
+    return '<div class="tt-login"><form id="ttLogin" class="tt-login-box" autocomplete="on"><img src="' + LOGO + '" alt="K10"><h1>Autoatendimento</h1>' +
+      '<p>Funcionário: entre com o seu usuário para abrir o balcão da sua loja (K10 ou K11).<br>Tablet de autoatendimento: use o usuário do totem.</p>' +
       '<label>Usuário<input name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>' +
       '<label>Senha<span class="tt-pw"><input name="senha" type="password" autocomplete="current-password" required><button type="button" class="tt-olho" data-a="olho" aria-label="Mostrar senha">👁</button></span></label>' +
       (S.loginErro ? '<p class="tt-erro">' + esc(S.loginErro) + '</p>' : '') +
@@ -474,23 +483,26 @@
         '<div class="tt-vazio"><h2>Acabou por enquanto</h2><p>Veja as outras categorias.</p></div>');
   }
   function carrinhoHtml() {
-    var ls = linhas(), n = contaItens(), tot = totalCarrinho();
-    return '<div class="tt-cart-cab" data-a="cart-abrir"><span class="tt-cart-ico">🛒<i id="ttCartN">' + n + '</i></span><div><b>Seu carrinho</b><small>' +
-      (n ? n + (n === 1 ? ' item' : ' itens') : 'vazio') + '</small></div><span class="tt-cart-seta">' + (S.cartAberto ? '▾' : '▴') + '</span></div>' +
+    var ls = linhas(), n = contaItens(), tot = totalCarrinho(), b = balcao();
+    return '<div class="tt-cart-cab" data-a="cart-abrir"><span class="tt-cart-ico">' + (S.comanda ? '🍽️' : '🛒') + '<i id="ttCartN">' + n + '</i></span><div><b>' +
+      (S.comanda ? esc(S.comanda.nome) : b ? 'Venda' : 'Seu carrinho') + '</b><small>' +
+      (n ? n + (n === 1 ? ' item' : ' itens') : 'vazio') + (S.comanda ? ' · <span id="tbCmSt">' + statusComanda() + '</span>' : '') + '</small></div><span class="tt-cart-seta">' + (S.cartAberto ? '▾' : '▴') + '</span></div>' +
       '<div class="tt-cart-lista">' + (ls.length ? ls.map(function (l) {
         return '<div class="tt-cl" data-linha="' + esc(l.p.id) + '"><img src="' + foto(l.p.id) + '" alt="" onerror="this.onerror=null;this.src=\'' + LOGO + '\'"><div class="tt-cl-t"><b>' + esc(l.p.nome) + '</b><small>' + money(l.p.preco) + ' cada</small></div>' +
           '<div class="tt-step tt-step-p"><button type="button" data-a="menos" data-id="' + esc(l.p.id) + '" aria-label="Tirar um">−</button><b>' + l.q + '</b><button type="button" data-a="mais" data-id="' + esc(l.p.id) + '" aria-label="Pôr mais um"' + (l.q >= limite(l.p) ? ' disabled' : '') + '>+</button></div>' +
           '<span class="tt-cl-v">' + money(l.total) + '</span></div>';
-      }).join('') + '<button type="button" class="tt-limpar" data-a="limpar">Esvaziar carrinho</button>' :
-        '<div class="tt-cart-vazio"><span>🛒</span><p>Toque em <b>+ Adicionar</b> nos produtos<br>ou <b>passe o código de barras</b> no leitor.</p></div>') + '</div>' +
+      }).join('') + (S.comanda ? '' : '<button type="button" class="tt-limpar" data-a="limpar">Esvaziar carrinho</button>') :
+        '<div class="tt-cart-vazio"><span>' + (S.comanda ? '🍽️' : '🛒') + '</span><p>Toque em <b>+ Adicionar</b> nos produtos<br>ou <b>passe o código de barras</b> no leitor.</p></div>') + '</div>' +
       '<div class="tt-cart-pe"><div class="tt-total"><span>Total</span><b>' + money(tot) + '</b></div>' +
-      '<button type="button" class="tt-btn tt-btn-go tt-finalizar" data-a="finalizar"' + (n ? '' : ' disabled') + '>Finalizar compra</button></div>';
+      '<button type="button" class="tt-btn tt-btn-go tt-finalizar" data-a="finalizar"' + (n ? '' : ' disabled') + '>' + (S.comanda ? 'Fechar conta' : b ? 'Receber' : 'Finalizar compra') + '</button>' +
+      (b ? rodapeCarrinhoB() : '') + '</div>';
   }
   function telaLoja() {
-    return '<div class="tt-loja' + (S.cartAberto ? ' cart-aberto' : '') + '">' +
-      '<header class="tt-cab">' + logoBtn() + '<div class="tt-cab-t"><b>Autoatendimento K10</b><small>Escolha · pague na maquininha · retire no balcão</small></div>' +
-      '<button type="button" class="tt-cab-ini" data-a="inicio">🏠 Início</button><button type="button" class="tt-cab-eq" data-a="menu" aria-label="Menu da equipe e caixa">🔒</button></header>' +
-      '<main class="tt-main" id="ttMain">' + (S.cat ? telaCategoria() : telaInicio()) + '</main>' +
+    var b = balcao();
+    return '<div class="tt-loja' + (b ? ' tb' : '') + (S.cartAberto ? ' cart-aberto' : '') + '">' +
+      (b ? cabBalcao() : '<header class="tt-cab">' + logoBtn() + '<div class="tt-cab-t"><b>Autoatendimento K10</b><small>Escolha · pague na maquininha · retire no balcão</small></div>' +
+      '<button type="button" class="tt-cab-ini" data-a="inicio">🏠 Início</button><button type="button" class="tt-cab-eq" data-a="menu" aria-label="Menu da equipe e caixa">🔒</button></header>') +
+      '<main class="tt-main" id="ttMain">' + (b ? avisoCaixaB() : '') + (S.cat ? telaCategoria() : b ? telaInicioBalcao() : telaInicio()) + '</main>' +
       '<aside class="tt-cart" id="ttCart">' + carrinhoHtml() + '</aside>' +
       '<div class="tt-toast" id="ttToast" hidden></div></div>';
   }
@@ -565,6 +577,17 @@
       '<button type="button" class="tt-btn tt-btn-go" data-a="continuar">Continuar comprando</button></div></div>';
   }
   function menuEquipe() {
+    if (balcao()) {
+      return '<div class="tt-ov tt-menu" id="ttMenu"><div class="tt-ov-box"><h1>Menu</h1>' +
+        '<p class="tt-ov-sub">Conectado como <b>' + esc(S.usuario.nome || '—') + '</b> · Balcão ' + esc(nomeLoja()) + '</p>' +
+        '<p class="tt-ov-sub tt-mini">' + S.prods.length + ' produtos' + (S.dados && S.dados.maquininha ? ' · maquininha ' + esc(S.dados.maquininha) : '') + '</p>' +
+        '<div class="tt-ov-acoes tt-col"><button type="button" class="tt-btn tt-btn-go" data-a="b-caixa">💰 Meu caixa · abrir, conferir e fechar</button>' +
+        (S.lojas.length > 1 ? '<button type="button" class="tt-btn" data-a="b-trocar-loja">🏪 Trocar de loja (agora: ' + esc(nomeLoja()) + ')</button>' : '') +
+        '<button type="button" class="tt-btn" data-a="m-trocar">' + (S.confirmaTrocar ? 'Toque de novo para trocar de usuário' : '👤 Trocar de usuário') + '</button>' +
+        '<div class="tt-menu-lin"><button type="button" class="tt-btn tt-btn-sec" data-a="m-recarregar">🔄 Recarregar</button>' +
+        '<button type="button" class="tt-btn tt-btn-sec" data-a="m-cheia">⛶ Tela cheia</button></div>' +
+        '<button type="button" class="tt-btn tt-btn-sec" data-a="m-fechar">Fechar</button></div></div></div>';
+    }
     return '<div class="tt-ov tt-menu" id="ttMenu"><div class="tt-ov-box"><h1>Menu da equipe</h1>' +
       '<p class="tt-ov-sub">Conectado como <b>' + esc(S.usuario.nome || '—') + '</b>' + (S.dados ? ' · caixa ' + (S.dados.caixa_aberto ? '<b class="tt-ok-t">aberto</b>' : '<b class="tt-mal-t">fechado</b>') : '') + '</p>' +
       '<p class="tt-ov-sub tt-mini">Atualizado ' + (S.carregadoEm ? new Date(S.carregadoEm).toLocaleTimeString('pt-BR', { timeZone: 'America/Cuiaba', hour: '2-digit', minute: '2-digit' }) : '—') + ' · ' + S.prods.length + ' produtos no totem' + (S.dados && !S.dados.pronto ? ' · <b>sem maquininha</b>' : '') + '</p>' +
@@ -667,26 +690,645 @@
     render();
   }
 
+  /* ======================= BALCÃO =======================
+     Funcionário (K10 ou K11) no computador, no celular ou no tablet, com o próprio usuário:
+     vende na loja dele, no caixa dele, com comandas, fiado e desconto. O totem (usuário "totem") continua igual. */
+  var LKEY = 'k10-balcao-loja';
+  var NOME_LOJA = { k10: 'K10', k11: 'K11' };
+  var MESAS = 12;
+  function balcao() { return S.modo === 'balcao'; }
+  function nomeLoja(l) { return NOME_LOJA[l || S.loja] || String(l || S.loja || '').toUpperCase(); }
+  function hora(iso) { return iso ? new Date(iso).toLocaleTimeString('pt-BR', { timeZone: 'America/Cuiaba', hour: '2-digit', minute: '2-digit' }) : '—'; }
+  function dataHora(iso) { return iso ? new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Cuiaba', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—'; }
+  function ha(iso) {
+    var m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+    return m < 1 ? 'agora' : m < 60 ? 'há ' + m + ' min' : 'há ' + Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '');
+  }
+  function caixaAbertoB() { return !!(S.dados && S.dados.caixa_aberto); }
+  function naPoint() { return !!(S.dados && S.dados.pronto && S.loja === 'k10'); }
+  function telefoneFmt(t) { var d = String(t || ''); return d.length === 11 ? '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7) : d.length === 10 ? '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6) : d; }
+  function trocarNo(id, html) {
+    var a = document.activeElement, foco = a && a.id, pos = null;
+    try { pos = a && typeof a.selectionStart === 'number' ? a.selectionStart : null; } catch (e) { pos = null; }
+    var velho = document.getElementById(id), tmp = document.createElement('div'); tmp.innerHTML = html;
+    var novo = tmp.firstElementChild; if (!novo) return;
+    if (velho) velho.replaceWith(novo); else root.appendChild(novo);
+    if (foco) { var n = document.getElementById(foco); if (n && n !== document.activeElement) { n.focus(); try { if (pos !== null) n.setSelectionRange(pos, pos); } catch (e) { /* campo */ } } }
+  }
+  function campoCeo(id, msg, oculto) {
+    return '<div class="tb-ceo" id="' + id + '"' + (oculto ? ' hidden' : '') + '><b>🔐 Autorização do CEO</b><p class="tb-ceo-msg">' + esc(msg || 'O CEO digita o usuário e a senha dele aqui.') + '</p>' +
+      '<div class="tb-ceo-g"><label>Usuário do CEO<input name="ceo_login" autocapitalize="none" spellcheck="false" autocomplete="off"></label>' +
+      '<label>Senha do CEO<span class="tt-pw"><input name="ceo_senha" type="password" autocomplete="new-password"><button type="button" class="tt-olho" data-a="olho" aria-label="Mostrar senha">👁</button></span></label></div></div>';
+  }
+  function ceoDoForm(f) {
+    var l = f && f.ceo_login ? String(f.ceo_login.value || '').trim().toLowerCase() : '', s = f && f.ceo_senha ? String(f.ceo_senha.value || '') : '';
+    return l && s ? { login: l, senha: s } : null;
+  }
+
+  /* ---------- cabeçalho, aviso do caixa e busca ---------- */
+  function cabBalcao() {
+    var cx = S.dados && S.dados.caixa;
+    return '<header class="tt-cab tb-cab">' + logoBtn() +
+      '<div class="tt-cab-t"><b>Balcão ' + esc(nomeLoja()) + '</b><small>' + esc(S.usuario.nome || '') + ' · ' +
+      (cx ? 'caixa aberto às ' + hora(cx.aberto_em) : '<span class="tb-fechado">caixa fechado</span>') + '</small></div>' +
+      '<nav class="tb-acoes">' +
+      '<button type="button" class="tb-bt" data-a="b-comandas" title="Mesas e comandas"><span class="tb-ico">🍽️</span><span class="tb-tx">Comandas</span><i id="tbCmN"' + (S.cmN ? '' : ' hidden') + '>' + S.cmN + '</i></button>' +
+      '<button type="button" class="tb-bt" data-a="b-fiado" title="Fiado"><span class="tb-ico">📒</span><span class="tb-tx">Fiado</span></button>' +
+      '<button type="button" class="tb-bt' + (cx ? '' : ' tb-alerta') + '" data-a="b-caixa" title="Meu caixa"><span class="tb-ico">💰</span><span class="tb-tx">Caixa</span></button>' +
+      '<button type="button" class="tb-bt" data-a="menu" title="Menu" aria-label="Menu"><span class="tb-ico">☰</span></button></nav></header>';
+  }
+  function avisoCaixaB() {
+    if (caixaAbertoB()) return '';
+    return '<div class="tb-aviso"><div><b>🔒 Seu caixa da ' + esc(nomeLoja()) + ' está fechado</b><small>Abra o caixa para receber. Dá para montar o carrinho e lançar nas comandas antes.</small></div>' +
+      '<button type="button" class="tt-btn tt-btn-go" data-a="b-caixa">Abrir caixa</button></div>';
+  }
+  function buscarProdutos(t) {
+    var s = semAc(t).trim(); if (!s) return [];
+    var dig = s.replace(/\D/g, ''), partes = s.split(/\s+/);
+    return S.prods.filter(function (p) {
+      if (dig.length >= 4 && p.ean && p.ean.indexOf(dig) >= 0) return true;
+      var n = semAc(p.nome + ' ' + (p.marca || '') + ' ' + (p.descricao || ''));
+      return partes.every(function (x) { return n.indexOf(x) >= 0; });
+    }).slice(0, 60);
+  }
+  function resultadoBusca() {
+    var l = buscarProdutos(S.busca || '');
+    if (!S.busca) return '';
+    return l.length ? '<section class="tt-grade tb-grade">' + l.map(function (p) { return cartaoProd(p, false); }).join('') + '</section>' :
+      '<div class="tt-vazio tb-vazio"><h2>Nada encontrado</h2><p>Confira o nome ou passe o código de barras.</p></div>';
+  }
+  function telaInicioBalcao() {
+    var cats = catsComProduto();
+    return '<div class="tb-buscar"><span>🔎</span><input id="tbBusca" type="search" placeholder="Buscar produto pelo nome ou código" value="' + esc(S.busca || '') + '" autocomplete="off" spellcheck="false" enterkeyhint="search">' +
+      (S.busca ? '<button type="button" data-a="b-limpa-busca" aria-label="Limpar busca">✕</button>' : '') + '</div>' +
+      '<div id="tbRes">' + resultadoBusca() + '</div>' +
+      (cats.length ? '<section class="tt-cats-g tb-cats"' + (S.busca ? ' hidden' : '') + '>' + cats.map(tileCat).join('') + '</section>' :
+        '<div class="tt-vazio"><h2>Sem produtos</h2><p>Nenhum produto com preço na ' + esc(nomeLoja()) + '.</p></div>');
+  }
+  function rodapeCarrinhoB() {
+    if (S.comanda) {
+      return '<div class="tb-cart-acoes"><button type="button" class="tb-mini" data-a="b-com-sair">💾 Guardar e sair da comanda</button>' +
+        '<button type="button" class="tb-mini tb-mini-perigo" data-a="b-com-cancelar">Cancelar comanda</button></div>';
+    }
+    return contaItens() ? '<div class="tb-cart-acoes"><button type="button" class="tb-mini" data-a="b-comandas">🍽️ Lançar numa comanda</button></div>' : '';
+  }
+  function statusComanda() {
+    if (!S.comanda) return '';
+    return S.cmSalvando ? 'salvando…' : S.cmSuja ? 'alterada' : S.cmErro ? '⚠️ não salvou' : 'salva ✓';
+  }
+
+  /* ---------- comandas ---------- */
+  async function contarComandas() {
+    if (!balcao()) return;
+    try {
+      var j = await api('comandas', { loja: S.loja });
+      S.cmLista = j.comandas || []; S.cmN = S.cmLista.length;
+      var i = document.getElementById('tbCmN'); if (i) { i.textContent = S.cmN; i.hidden = !S.cmN; }
+      if (S.ov === 'comandas' && S.cm && !S.cm.ocupado) { S.cm.lista = S.cmLista; S.cm.carregando = false; ovRender(); }
+    } catch (e) { if (S.ov === 'comandas' && S.cm) { S.cm.carregando = false; S.cm.erro = e.message; ovRender(); } }
+  }
+  function abrirComandas() {
+    S.cm = { lista: S.cmLista || null, carregando: true, erro: '', juntar: !S.comanda && contaItens() > 0 };
+    S.ov = 'comandas'; render(); contarComandas();
+  }
+  function telaComandas() {
+    var C = S.cm || {}, l = C.lista || [], ocup = {};
+    l.forEach(function (c) { ocup[semAc(c.nome)] = c; });
+    var h = '<div class="tt-ov tb-ov" id="tbOv"><div class="tt-ov-box tb-box"><div class="tb-box-cab"><h1>🍽️ Comandas · ' + esc(nomeLoja()) + '</h1><button type="button" class="tb-x" data-a="b-fechar" aria-label="Fechar">✕</button></div>';
+    if (C.juntar) h += '<p class="tb-nota">Escolha a comanda para lançar os <b>' + contaItens() + ' itens</b> do carrinho, ou abra uma nova.</p>';
+    h += '<form id="ttBComNova" class="tb-nova" autocomplete="off"><label>Abrir comanda<input name="nome" maxlength="40" placeholder="Mesa ou nome do cliente" enterkeyhint="go"></label><button class="tt-btn" type="submit"' + (C.ocupado ? ' disabled' : '') + '>Abrir</button></form>';
+    h += '<div class="tb-mesas">';
+    for (var i = 1; i <= MESAS; i++) {
+      var c = ocup[semAc('Mesa ' + i)];
+      h += '<button type="button" class="tb-mesa' + (c ? ' ocupada' : '') + '" data-a="b-mesa" data-id="Mesa ' + i + '"><b>' + i + '</b><small>' + (c ? money(c.total) : 'livre') + '</small></button>';
+    }
+    h += '</div>';
+    if (C.erro) h += '<p class="tt-erro">' + esc(C.erro) + '</p>';
+    h += '<h3 class="tb-h">Abertas agora</h3>';
+    if (C.carregando && !C.lista) h += '<p class="tb-nota"><span class="tt-spin"></span> Carregando…</p>';
+    else if (!l.length) h += '<p class="tb-nota">Nenhuma comanda aberta.</p>';
+    else h += '<div class="tb-coms">' + l.map(function (c) {
+      return '<button type="button" class="tb-com' + (S.comanda && S.comanda.id === c.id ? ' on' : '') + '" data-a="b-com" data-id="' + esc(c.id) + '"><b>' + esc(c.nome) + '</b><span>' + c.qtd + (c.qtd === 1 ? ' item' : ' itens') + ' · <em>' + money(c.total) + '</em></span>' +
+        '<small>aberta ' + esc(ha(c.aberta_em)) + (c.aberta_por ? ' por ' + esc(c.aberta_por) : '') + '</small></button>';
+    }).join('') + '</div>';
+    return h + '</div></div>';
+  }
+  function itensDaComanda(c) { var o = {}; (c.itens || []).forEach(function (i) { if (i.q > 0) o[i.id] = i.q; }); return o; }
+  async function entrarComanda(c, juntar) {
+    if (S.comanda && S.comanda.id !== c.id) await salvarComandaAgora();
+    var base = itensDaComanda(c);
+    if (juntar) Object.keys(S.cart).forEach(function (id) { if (S.cart[id] > 0) base[id] = (base[id] || 0) + S.cart[id]; });
+    S.comanda = { id: c.id, nome: c.nome, versao: c.versao, codigo: c.codigo };
+    S.cart = base; S.cmSuja = !!juntar; S.cmErro = false; S.ov = null; S.cm = null; S.cat = null; S.busca = '';
+    render();
+    if (juntar) await salvarComandaAgora();
+    toast('🍽️ ' + c.nome + (juntar ? ': itens lançados' : ''));
+  }
+  async function abrirComandaNome(nome) {
+    var C = S.cm || (S.cm = {});
+    var ex = (C.lista || []).filter(function (c) { return semAc(c.nome) === semAc(nome); })[0];
+    if (ex) { await entrarComanda(ex, C.juntar); return; }
+    C.ocupado = true; C.erro = ''; ovRender();
+    try { var j = await api('comanda_abrir', { loja: S.loja, nome: nome }); C.ocupado = false; await entrarComanda(j.comanda, C.juntar); contarComandas(); }
+    catch (e) { C.ocupado = false; C.erro = e.message; ovRender(); }
+  }
+  function agendarComanda() {
+    if (!S.comanda) return;
+    S.cmSuja = true; atualizarStatusComanda();
+    clearTimeout(S.cmT); S.cmT = setTimeout(function () { salvarComandaAgora(); }, 700);
+  }
+  function atualizarStatusComanda() { var el = document.getElementById('tbCmSt'); if (el) el.textContent = statusComanda(); }
+  function salvarComandaAgora() {
+    clearTimeout(S.cmT);
+    S.cmP = (S.cmP || Promise.resolve()).then(async function () {
+      var cm = S.comanda;
+      if (!cm || !S.cmSuja) return;
+      var itens = Object.keys(S.cart).filter(function (id) { return S.cart[id] > 0; }).map(function (id) { return { id: id, q: S.cart[id] }; });
+      S.cmSalvando = true; S.cmSuja = false; atualizarStatusComanda();
+      try {
+        var j = await api('comanda_itens', { id: cm.id, versao: cm.versao, itens: itens });
+        if (S.comanda && S.comanda.id === cm.id) { S.comanda.versao = j.comanda.versao; S.cmErro = false; }
+      } catch (e) {
+        var d = e.dados || {};
+        if (d.conflito && d.comanda && S.comanda && S.comanda.id === cm.id) {
+          S.comanda.versao = d.comanda.versao; S.cart = itensDaComanda(d.comanda); S.cmSuja = false; S.cmErro = false;
+          if (S.tela === 'loja' && !S.ov) render(); toast(e.message);
+        } else if (d.comanda_encerrada) {
+          S.comanda = null; S.cart = {}; S.cmSuja = false; if (S.tela === 'loja') render(); toast(e.message);
+        } else { S.cmErro = true; S.cmSuja = true; toast('⚠️ A comanda não salvou: ' + e.message); }
+      }
+      S.cmSalvando = false; atualizarStatusComanda();
+      contarComandas();
+    });
+    return S.cmP;
+  }
+  async function sairComanda() {
+    var n = S.comanda && S.comanda.nome;
+    await salvarComandaAgora();
+    if (S.cmErro) { toast('⚠️ A comanda ainda não salvou. Tente de novo.'); return; }
+    S.comanda = null; S.cart = {}; S.cartAberto = false; render(); toast('💾 ' + (n || 'Comanda') + ' guardada');
+  }
+  function telaCancelarComanda() {
+    var tem = contaItens() > 0;
+    return '<div class="tt-ov tb-ov" id="tbOv"><form class="tt-ov-box tb-box" id="ttBComCancelar" autocomplete="off"><div class="tb-box-cab"><h1>Cancelar ' + esc(S.comanda ? S.comanda.nome : 'comanda') + '?</h1><button type="button" class="tb-x" data-a="b-fechar" aria-label="Fechar">✕</button></div>' +
+      '<p class="tb-nota">' + (tem ? 'A comanda tem <b>' + contaItens() + ' itens (' + money(totalCarrinho()) + ')</b>. Cancelar uma comanda com itens precisa da senha do CEO.' : 'A comanda está vazia.') + '</p>' +
+      '<label class="tb-campo">Motivo<input name="motivo" maxlength="200" placeholder="Ex.: lançada errado, cliente foi embora"></label>' +
+      (tem ? campoCeo('tbCeoCm') : '') + (S.cmCancErro ? '<p class="tt-erro">' + esc(S.cmCancErro) + '</p>' : '') +
+      '<div class="tt-ov-acoes"><button class="tt-btn tt-btn-perigo" type="submit">Cancelar a comanda</button><button type="button" class="tt-btn tt-btn-sec" data-a="b-fechar">Voltar</button></div></form></div>';
+  }
+
+  /* ---------- pagamento no balcão ---------- */
+  function novoPg() { return { forma: null, dTipo: 'valor', dVal: '', dMotivo: '', desc: false, recebido: '', manual: false, fBusca: '', fLista: null, fCli: null, ceo: false, erro: '', enviando: false }; }
+  function pgCalc() {
+    var pg = S.pg || novoPg(), sub = totalCarrinho(), d = 0, invalido = false;
+    if (pg.desc && String(pg.dVal || '').trim()) {
+      if (pg.dTipo === 'pct') { var pct = Number(String(pg.dVal).replace(',', '.')); if (isFinite(pct) && pct > 0) d = Math.round(sub * pct / 100); else invalido = true; }
+      else { var v = centavosDe(pg.dVal); if (v !== null && !isNaN(v)) d = v; else invalido = true; }
+    }
+    if (d >= sub && d > 0) invalido = true;
+    var maxPct = (S.dados && S.dados.desconto_max_pct) || 0, maxSem = Math.floor(sub * maxPct / 100);
+    var total = Math.max(0, sub - (invalido ? 0 : d)), rec = centavosDe(pg.recebido);
+    var cli = pg.fCli, fiadoCeo = pg.forma === 'fiado' && !!cli && (cli.bloqueado || cli.limite <= 0 || cli.saldo + total > cli.limite);
+    return { sub: sub, d: invalido ? 0 : d, total: total, maxPct: maxPct, maxSem: maxSem, invalido: invalido, descCeo: !invalido && d > maxSem, fiadoCeo: fiadoCeo,
+      troco: pg.forma === 'dinheiro' && rec !== null && !isNaN(rec) ? rec - total : null };
+  }
+  function rotuloConfirma(k) {
+    var f = S.pg.forma, v = money(k.total);
+    if (!f) return 'Escolha como o cliente vai pagar';
+    if (f === 'dinheiro') return 'Confirmar ' + v + ' em dinheiro';
+    if (f === 'fiado') return S.pg.fCli ? 'Lançar ' + v + ' no fiado' : 'Escolha o cliente do fiado';
+    if (naPoint() && !S.pg.manual) return 'Enviar ' + v + ' para a maquininha';
+    return 'Confirmar ' + v + ' no ' + FORMAS[f].nome;
+  }
+  function blocoFiadoPg() {
+    var pg = S.pg, c = pg.fCli;
+    if (c) {
+      var disp = Math.max(0, c.limite - c.saldo);
+      return '<div class="tb-fcli on"><div><b>' + esc(c.nome) + '</b><small>' + esc(telefoneFmt(c.telefone)) + '</small></div>' +
+        '<dl><div><dt>Deve</dt><dd>' + money(c.saldo) + '</dd></div><div><dt>Limite</dt><dd>' + (c.limite ? money(c.limite) : '—') + '</dd></div><div><dt>Disponível</dt><dd>' + money(disp) + '</dd></div></dl>' +
+        (c.bloqueado ? '<p class="tb-alerta-t">Bloqueado no fiado.</p>' : c.limite <= 0 ? '<p class="tb-alerta-t">Ainda sem limite liberado pelo CEO.</p>' : '') +
+        '<button type="button" class="tb-mini" data-a="b-ftroca">Trocar cliente</button></div>';
+    }
+    return '<div class="tb-fbusca"><label class="tb-campo">Cliente do fiado<input id="tbFPgBusca" data-pg="fBusca" value="' + esc(pg.fBusca) + '" placeholder="Nome ou telefone" autocomplete="off"></label>' +
+      '<div id="tbFPgLista" class="tb-flista">' + listaClientesHtml(pg.fLista, 'b-fsel', true) + '</div>' +
+      '<p class="tb-nota tb-mini-nota">Cliente novo? Cadastre em 📒 Fiado. O limite é liberado pelo CEO.</p></div>';
+  }
+  function listaClientesHtml(l, acao, compacta) {
+    if (l === null || l === undefined) return compacta ? '' : '<p class="tb-nota"><span class="tt-spin"></span> Carregando…</p>';
+    if (!l.length) return '<p class="tb-nota">Nenhum cliente encontrado.</p>';
+    return l.slice(0, compacta ? 8 : 300).map(function (c) {
+      var chip = c.situacao === 'bloqueado' ? '<em class="tb-chip mal">bloqueado</em>' : c.situacao === 'aguardando' ? '<em class="tb-chip esp">aguardando o CEO</em>' : c.saldo > c.limite ? '<em class="tb-chip mal">acima do limite</em>' : '';
+      return '<button type="button" class="tb-cli" data-a="' + acao + '" data-id="' + esc(c.id) + '"><span><b>' + esc(c.nome) + '</b><small>' + esc(telefoneFmt(c.telefone)) + '</small></span>' +
+        '<span class="tb-cli-v"><small>deve</small><b>' + money(c.saldo) + '</b></span>' + chip + '</button>';
+    }).join('');
+  }
+  function telaPagarBalcao() {
+    var pg = S.pg, k = pgCalc(), f = pg.forma;
+    var h = '<div class="tt-ov tt-pagar tb-pagar" id="tbPagarOv"><form class="tt-ov-box tb-box" id="ttBPagar" autocomplete="off">' +
+      '<div class="tb-box-cab"><h1>Receber</h1><span class="tb-pg-de">' + (S.comanda ? '🍽️ ' + esc(S.comanda.nome) : contaItens() + (contaItens() === 1 ? ' item' : ' itens')) + '</span></div>' +
+      '<div class="tb-pg-tot"><div><small>Subtotal</small><b id="tbSub">' + money(k.sub) + '</b></div>' +
+      '<div id="tbDescL"' + (k.d ? '' : ' hidden') + '><small>Desconto</small><b class="tb-menos" id="tbDescV">− ' + money(k.d) + '</b></div>' +
+      '<div class="tb-pg-total"><small>Total</small><b id="tbTot">' + money(k.total) + '</b></div></div>';
+    if (!pg.desc) h += '<button type="button" class="tb-link" data-a="b-desc">🏷️ Dar desconto</button>';
+    else {
+      h += '<fieldset class="tb-desc"><legend>🏷️ Desconto</legend><div class="tb-desc-l"><div class="tb-seg" role="group">' +
+        '<button type="button" class="' + (pg.dTipo === 'valor' ? 'on' : '') + '" data-a="b-dtipo" data-id="valor">R$</button><button type="button" class="' + (pg.dTipo === 'pct' ? 'on' : '') + '" data-a="b-dtipo" data-id="pct">%</button></div>' +
+        '<input id="tbDVal" data-pg="dVal" inputmode="decimal" value="' + esc(pg.dVal) + '" placeholder="' + (pg.dTipo === 'pct' ? 'Ex.: 5' : 'Ex.: 2,00') + '">' +
+        '<button type="button" class="tb-mini" data-a="b-desc-tirar">Tirar</button></div>' +
+        '<label class="tb-campo">Motivo (opcional)<input id="tbDMot" data-pg="dMotivo" maxlength="120" value="' + esc(pg.dMotivo) + '" placeholder="Ex.: cliente fiel, produto amassado"></label>' +
+        '<p class="tb-nota tb-mini-nota" id="tbMax">Até ' + String(k.maxPct).replace('.', ',') + '% (' + money(k.maxSem) + ') sem senha. Acima disso, só com a senha do CEO.</p></fieldset>';
+    }
+    h += '<div class="tt-formas tb-formas">' + ['pix', 'debito', 'credito', 'dinheiro', 'fiado'].map(function (x) {
+      return '<button type="button" class="tt-forma f-' + x + (f === x ? ' on' : '') + '" data-a="b-forma" data-id="' + x + '"' + (pg.enviando ? ' disabled' : '') + '><span class="tt-forma-ico">' + FORMAS[x].ico + '</span><b>' + FORMAS[x].nome + '</b></button>';
+    }).join('') + '</div>';
+    if (f === 'dinheiro') {
+      h += '<div class="tb-det"><label class="tb-campo">Valor recebido do cliente (para o troco)<input id="tbRec" data-pg="recebido" inputmode="decimal" value="' + esc(pg.recebido) + '" placeholder="' + money(k.total) + '"></label>' +
+        '<p class="tb-troco" id="tbTroco">' + trocoTxt(k) + '</p></div>';
+    } else if (f === 'fiado') h += '<div class="tb-det">' + blocoFiadoPg() + '</div>';
+    else if (f) {
+      h += '<div class="tb-det">' + (naPoint() ? '<p class="tb-nota">' + (pg.manual ? 'Lançar à mão: confirme só depois que o pagamento passar na outra maquininha.' : 'Vai para a maquininha <b>' + esc((S.dados && S.dados.maquininha) || 'Point Pro 3') + '</b>. O cliente paga nela.') + '</p>' +
+        '<label class="tb-check"><input type="checkbox" data-pg="manual"' + (pg.manual ? ' checked' : '') + '> Já cobrei em outra maquininha (lançar à mão)</label>' :
+        '<p class="tb-nota">Cobre na maquininha do balcão. Confirme aqui <b>depois</b> que o pagamento passar.</p>') + '</div>';
+    }
+    h += campoCeo('tbCeo', pg.ceoMsg || '', !(pg.ceo || k.descCeo || k.fiadoCeo));
+    if (pg.erro) h += '<p class="tt-erro">' + esc(pg.erro) + '</p>';
+    if (pg.enviando) h += '<p class="tt-enviando"><span class="tt-spin"></span> Registrando…</p>';
+    h += '<div class="tt-ov-acoes"><button type="submit" class="tt-btn tt-btn-go tb-confirma" id="tbConfirma"' + (!f || pg.enviando || (f === 'fiado' && !pg.fCli) ? ' disabled' : '') + '>' + esc(rotuloConfirma(k)) + '</button>' +
+      '<button type="button" class="tt-btn tt-btn-sec" data-a="voltar-cart"' + (pg.enviando ? ' disabled' : '') + '>← Voltar</button></div></form></div>';
+    return h;
+  }
+  function trocoTxt(k) {
+    if (k.troco === null) return 'Sem valor digitado: entra ' + money(k.total) + ' exatos.';
+    if (k.troco < 0) return '⚠️ Faltam ' + money(-k.troco);
+    return 'Troco: <b>' + money(k.troco) + '</b>';
+  }
+  function pgRender() { if (S.tela === 'pagar' && balcao()) trocarNo('tbPagarOv', telaPagarBalcao()); }
+  function pgAtualizar() {
+    var k = pgCalc(), pg = S.pg, $ = function (id) { return document.getElementById(id); };
+    if ($('tbSub')) $('tbSub').textContent = money(k.sub);
+    if ($('tbDescL')) { $('tbDescL').hidden = !k.d; $('tbDescV').textContent = '− ' + money(k.d); }
+    if ($('tbTot')) $('tbTot').textContent = money(k.total);
+    if ($('tbTroco')) $('tbTroco').innerHTML = trocoTxt(k);
+    if ($('tbCeo')) $('tbCeo').hidden = !(pg.ceo || k.descCeo || k.fiadoCeo);
+    var b = $('tbConfirma'); if (b) b.textContent = rotuloConfirma(k);
+  }
+  var fTimer = 0;
+  function buscarClientesPg() {
+    clearTimeout(fTimer);
+    fTimer = setTimeout(async function () {
+      var pg = S.pg; if (!pg) return;
+      try { var j = await api('fiado_clientes', { busca: pg.fBusca }); if (S.pg !== pg) return; pg.fLista = j.clientes || []; }
+      catch (e) { pg.fLista = []; }
+      var el = document.getElementById('tbFPgLista'); if (el) el.innerHTML = listaClientesHtml(pg.fLista, 'b-fsel', true);
+    }, 300);
+  }
+  async function pagarBalcao(f) {
+    var pg = S.pg, k = pgCalc();
+    if (!pg || !pg.forma || pg.enviando) return;
+    if (!caixaAbertoB()) { pg.erro = 'Abra o seu caixa antes de receber (botão 💰 Caixa).'; pgRender(); return; }
+    if (k.invalido) { pg.erro = 'Confira o desconto: ele não pode ser igual ou maior que a venda.'; pgRender(); return; }
+    var corpo = { loja: S.loja, forma: pg.forma };
+    if (S.comanda) {
+      await salvarComandaAgora();
+      if (S.cmErro) { pg.erro = 'A comanda não salvou. Confira a internet e tente de novo.'; pgRender(); return; }
+      corpo.comanda_id = S.comanda.id;
+    } else corpo.itens = linhas().map(function (l) { return { id: l.p.id, q: l.q }; });
+    if (!S.comanda && !corpo.itens.length) { irPara('loja'); return; }
+    if (k.d) corpo.desconto = pg.dTipo === 'pct' ? { pct: Number(String(pg.dVal).replace(',', '.')), motivo: pg.dMotivo } : { valor: k.d, motivo: pg.dMotivo };
+    if (pg.forma === 'dinheiro' && String(pg.recebido || '').trim()) {
+      var r = centavosDe(pg.recebido);
+      if (r === null || isNaN(r) || r < k.total) { pg.erro = 'O valor recebido é menor que o total (' + money(k.total) + ').'; pgRender(); return; }
+      corpo.recebido = r;
+    }
+    if (pg.forma === 'fiado') { if (!pg.fCli) { pg.erro = 'Escolha o cliente do fiado.'; pgRender(); return; } corpo.fiado_cliente_id = pg.fCli.id; }
+    if (['pix', 'debito', 'credito'].indexOf(pg.forma) >= 0 && (pg.manual || !naPoint())) corpo.manual = true;
+    var ceo = document.getElementById('tbCeo') && !document.getElementById('tbCeo').hidden ? ceoDoForm(f) : null;
+    if ((k.descCeo || k.fiadoCeo || pg.ceo) && !ceo) { pg.ceo = true; pg.erro = 'Falta o usuário e a senha do CEO.'; pgRender(); return; }
+    if (ceo) { corpo.autoriza = ceo; corpo.autoriza_fiado = ceo; }
+    S.chave = S.chave || uuid(); corpo.chave = S.chave;
+    pg.enviando = true; pg.erro = ''; pgRender();
+    try {
+      var j = await api('cobrar', corpo);
+      pg.enviando = false; S.cob = j.cobranca;
+      if (S.cob.status === 'pago') { concluirVendaB(); return; }
+      if (['falhou', 'cancelado', 'expirado', 'verificar'].indexOf(S.cob.status) >= 0) { S.chave = null; irPara('falha'); return; }
+      LS.set(CKEY, { id: S.cob.id, em: Date.now() });
+      seguirCobranca();
+    } catch (e) {
+      pg.enviando = false;
+      var d = e.dados || {};
+      if (e.status === 401) { sairParaLogin('Sessão expirada. Entre de novo.'); return; }
+      if (!e.rede) S.chave = null;
+      if (d.cobranca) { S.cob = d.cobranca; S.chave = null; irPara('falha'); return; }
+      if (d.precisa_ceo) { pg.ceo = true; pg.ceoMsg = e.message; pg.erro = d.senha === false ? e.message : ''; }
+      else pg.erro = e.message;
+      if (d.caixa_fechado && S.dados) { S.dados.caixa_aberto = false; S.dados.caixa = null; }
+      if (d.comanda_encerrada) { S.comanda = null; S.cart = {}; irPara('loja'); toast(e.message); return; }
+      if (d.indisponivel) { try { await carregar(); } catch (_) { /* segue */ } }
+      pgRender();
+    }
+  }
+  function concluirVendaB() {
+    LS.set(CKEY, null);
+    S.venda = { cob: S.cob, fiado: S.pg && S.pg.fCli ? S.pg.fCli.nome : null, comanda: S.comanda ? S.comanda.nome : null };
+    S.cart = {}; S.chave = null; S.comanda = null; S.cmSuja = false; S.busca = '';
+    plim(); vibrar([60, 40, 60]); irPara('pago'); S.fimTela = Date.now() + 30000;
+    recarregarSilencioso(); contarComandas();
+  }
+  function telaPagoBalcao() {
+    var V = S.venda || { cob: S.cob || {} }, c = V.cob || {}, f = FORMAS[c.forma] || FORMAS.dinheiro;
+    return '<div class="tt-ov tt-pago tb-pago"><div class="tt-ov-box"><div class="tt-ok" aria-hidden="true">✓</div><h1>Venda concluída</h1>' +
+      '<div class="tt-ticket"><span class="tt-ticket-l">Pedido</span><div class="tt-ticket-n">' + esc(c.codigo || '') + '</div>' + resumoItens(c.itens || []) +
+      (c.desconto ? '<div class="tt-ticket-tot tb-tk-l"><span>Desconto' + (c.desconto_autorizado_por ? ' (autorizado por ' + esc(c.desconto_autorizado_por) + ')' : '') + '</span><b>− ' + money(c.desconto) + '</b></div>' : '') +
+      '<div class="tt-ticket-tot"><span>Total · ' + esc(f.nome) + (c.manual ? ' (à mão)' : '') + '</span><b>' + money(c.total) + '</b></div>' +
+      (c.troco ? '<div class="tt-ticket-tot tb-tk-l"><span>Recebido ' + money(c.recebido) + '</span><b>Troco ' + money(c.troco) + '</b></div>' : '') +
+      (V.fiado ? '<p class="tb-tk-obs">📒 No fiado de <b>' + esc(V.fiado) + '</b></p>' : '') +
+      (V.comanda ? '<p class="tb-tk-obs">🍽️ ' + esc(V.comanda) + ' fechada</p>' : '') +
+      '<small>' + esc(horaAgora()) + ' · Balcão ' + esc(nomeLoja(c.loja)) + ' · ' + esc(S.usuario.nome || '') + '</small></div>' +
+      '<button type="button" class="tt-btn tt-btn-go" data-a="concluir">Nova venda</button><p class="tt-auto">Volta sozinho em <b id="ttAuto">30</b> s</p></div></div>';
+  }
+
+  /* ---------- fiado (consultar, cadastrar, receber) ---------- */
+  function abrirFiado() { S.fd = { busca: '', lista: null, sel: null, extrato: null, novo: false, erro: '', msg: '', forma: 'dinheiro' }; S.ov = 'fiado'; render(); carregarClientes(); }
+  var cTimer = 0;
+  function carregarClientes(espera) {
+    clearTimeout(cTimer);
+    cTimer = setTimeout(async function () {
+      var F = S.fd; if (!F) return;
+      try { var j = await api('fiado_clientes', { busca: F.busca }); if (S.fd !== F) return; F.lista = j.clientes || []; F.erro = ''; }
+      catch (e) { F.lista = []; F.erro = e.message; }
+      var el = document.getElementById('tbFLista'); if (el && !F.sel && !F.novo) el.innerHTML = listaClientesHtml(F.lista, 'b-fver', false); else ovRender();
+    }, espera || 0);
+  }
+  async function verCliente(id) {
+    var F = S.fd; F.sel = (F.lista || []).filter(function (c) { return c.id === id; })[0] || { id: id, nome: '…', saldo: 0, limite: 0 };
+    F.extrato = null; F.erro = ''; F.msg = ''; ovRender();
+    try { var j = await api('fiado_extrato', { id: id }); if (S.fd !== F) return; F.sel = j.cliente; F.extrato = j.movimentos || []; }
+    catch (e) { F.erro = e.message; F.extrato = []; }
+    ovRender();
+  }
+  function telaFiado() {
+    var F = S.fd || {}, h = '<div class="tt-ov tb-ov" id="tbOv"><div class="tt-ov-box tb-box"><div class="tb-box-cab"><h1>📒 Fiado</h1><button type="button" class="tb-x" data-a="b-fechar" aria-label="Fechar">✕</button></div>';
+    if (F.msg) h += '<p class="tb-ok-t">' + esc(F.msg) + '</p>';
+    if (F.erro) h += '<p class="tt-erro">' + esc(F.erro) + '</p>';
+    if (F.novo) {
+      return h + '<form id="ttBFNovo" class="tb-form" autocomplete="off"><h3 class="tb-h">Novo cliente do fiado</h3>' +
+        '<label class="tb-campo">Nome<input name="nome" maxlength="60" required placeholder="Nome e sobrenome ou apelido conhecido"></label>' +
+        '<label class="tb-campo">Telefone (WhatsApp)<input name="telefone" inputmode="tel" placeholder="(65) 99999-0000"></label>' +
+        '<label class="tb-campo">Observação<input name="obs" maxlength="200" placeholder="Ex.: mora na rua D, vizinho do bar"></label>' +
+        '<p class="tb-nota">O cliente fica <b>aguardando o CEO</b> liberar o limite no portal. Até lá, fiado só com a senha do CEO.</p>' +
+        '<div class="tt-ov-acoes"><button class="tt-btn tt-btn-go" type="submit">Cadastrar</button><button type="button" class="tt-btn tt-btn-sec" data-a="b-fvoltar">Voltar</button></div></form></div></div>';
+    }
+    if (F.sel) {
+      var c = F.sel, disp = Math.max(0, (c.limite || 0) - (c.saldo || 0));
+      h += '<button type="button" class="tb-link" data-a="b-fvoltar">← Todos os clientes</button>' +
+        '<div class="tb-fcli on"><div><b>' + esc(c.nome) + '</b><small>' + esc(telefoneFmt(c.telefone)) + (c.obs ? ' · ' + esc(c.obs) : '') + '</small></div>' +
+        '<dl><div><dt>Deve</dt><dd>' + money(c.saldo) + '</dd></div><div><dt>Limite</dt><dd>' + (c.limite ? money(c.limite) : '—') + '</dd></div><div><dt>Disponível</dt><dd>' + money(disp) + '</dd></div></dl>' +
+        (c.situacao === 'aguardando' ? '<p class="tb-alerta-t">Aguardando o CEO liberar o limite.</p>' : c.situacao === 'bloqueado' ? '<p class="tb-alerta-t">Bloqueado no fiado pelo CEO.</p>' : '') + '</div>';
+      if (c.saldo > 0) {
+        h += '<form id="ttBFPagar" class="tb-form" autocomplete="off"><h3 class="tb-h">Receber pagamento</h3>' +
+          '<label class="tb-campo">Valor<input name="valor" inputmode="decimal" placeholder="' + money(c.saldo) + '" required></label>' +
+          '<div class="tb-seg tb-seg-l" role="group">' + ['dinheiro', 'pix', 'debito', 'credito'].map(function (x) { return '<button type="button" class="' + (F.forma === x ? 'on' : '') + '" data-a="b-fforma" data-id="' + x + '">' + FORMAS[x].ico + ' ' + FORMAS[x].nome + '</button>'; }).join('') + '</div>' +
+          '<p class="tb-nota tb-mini-nota">O valor entra no seu caixa da ' + esc(nomeLoja()) + '.</p>' +
+          '<button class="tt-btn tt-btn-go" type="submit"' + (caixaAbertoB() ? '' : ' disabled') + '>Receber</button>' + (caixaAbertoB() ? '' : '<p class="tb-alerta-t">Abra o seu caixa para receber.</p>') + '</form>';
+      }
+      h += '<h3 class="tb-h">Extrato</h3>' + (F.extrato === null ? '<p class="tb-nota"><span class="tt-spin"></span> Carregando…</p>' : !F.extrato.length ? '<p class="tb-nota">Sem movimentos.</p>' :
+        '<ul class="tb-ext">' + F.extrato.slice(0, 30).map(function (m) {
+          var compra = m.tipo === 'compra';
+          return '<li class="' + (compra ? 'c' : 'p') + '"><span><b>' + (compra ? '🛒 Compra' + (m.codigo ? ' ' + esc(m.codigo) : '') : '💵 Pagamento · ' + esc((FORMAS[m.forma] || {}).nome || m.forma || '')) + '</b>' +
+            '<small>' + esc(dataHora(m.em)) + (m.loja ? ' · ' + nomeLoja(m.loja) : '') + (m.por ? ' · ' + esc(m.por) : '') + (m.autorizado_por ? ' · liberado por ' + esc(m.autorizado_por) : '') + '</small>' +
+            (m.itens ? '<small>' + esc(m.itens.map(function (i) { return i.q + '× ' + i.nome; }).join(', ')) + '</small>' : '') + '</span><em>' + (compra ? '+' : '−') + money(m.valor) + '</em></li>';
+        }).join('') + '</ul>');
+      return h + '</div></div>';
+    }
+    h += '<div class="tb-fbar"><div class="tb-buscar"><span>🔎</span><input id="tbFBusca" type="search" placeholder="Buscar pelo nome ou telefone" value="' + esc(F.busca || '') + '" autocomplete="off"></div>' +
+      '<button type="button" class="tt-btn" data-a="b-fnovo">＋ Novo cliente</button></div>' +
+      '<div id="tbFLista" class="tb-flista">' + listaClientesHtml(F.lista, 'b-fver', false) + '</div>';
+    return h + '</div></div>';
+  }
+
+  /* ---------- meu caixa ---------- */
+  function abrirCaixaB() { S.cb = { dados: null, erro: '', ocupado: true, contado: '', obs: '', confirma: false, fechado: null }; S.ov = 'caixa'; render(); carregarCaixaB(); }
+  async function carregarCaixaB() {
+    var X = S.cb; if (!X) return;
+    X.ocupado = true;
+    try { X.dados = await api('caixa_ver', { modo: 'balcao', loja: S.loja }); X.erro = ''; }
+    catch (e) { X.erro = e.message; }
+    X.ocupado = false;
+    if (S.dados && X.dados) { S.dados.caixa_aberto = !!X.dados.caixa; S.dados.caixa = X.dados.caixa; }
+    ovRender();
+  }
+  function resumoCaixaB(r) {
+    var f = (r && r.formas) || {}, fr = (r && r.fiado_recebido) || {};
+    var lin = ['pix', 'debito', 'credito', 'dinheiro', 'fiado'].map(function (k) {
+      var x = f[k] || { qtd: 0, total: 0 };
+      return '<li><span>' + FORMAS[k].ico + ' ' + FORMAS[k].nome + (k === 'fiado' ? ' (a receber)' : '') + ' <small>(' + x.qtd + ')</small></span><b>' + money(x.total) + '</b></li>';
+    }).join('');
+    var rec = ['dinheiro', 'pix', 'debito', 'credito'].filter(function (k) { return fr[k] && fr[k].total; }).map(function (k) {
+      return '<li><span>📒 Fiado recebido · ' + FORMAS[k].nome + ' <small>(' + fr[k].qtd + ')</small></span><b>' + money(fr[k].total) + '</b></li>';
+    }).join('');
+    return '<ul class="tt-cx-res">' + lin + '<li class="tt-cx-tot"><span>Total vendido</span><b>' + money(r ? r.total : 0) + '</b></li>' +
+      (r && r.descontos ? '<li><span>🏷️ Descontos dados</span><b>− ' + money(r.descontos) + '</b></li>' : '') + rec +
+      '<li><span>Troco inicial</span><b>' + money(r ? r.troco_inicial : 0) + '</b></li>' +
+      '<li class="tt-cx-tot"><span>Deve ter na gaveta (dinheiro)</span><b>' + money(r ? r.esperado_dinheiro : 0) + '</b></li></ul>';
+  }
+  function telaCaixaB() {
+    var X = S.cb || {}, d = X.dados || {}, cx = d.caixa;
+    var h = '<div class="tt-ov tb-ov tt-caixa" id="tbOv"><div class="tt-ov-box tb-box"><div class="tb-box-cab"><h1>💰 Meu caixa · ' + esc(nomeLoja()) + '</h1><button type="button" class="tb-x" data-a="b-fechar" aria-label="Fechar">✕</button></div>';
+    if (X.fechado) {
+      var r = X.fechado.resumo || {}, dif = r.diferenca || 0;
+      return h + '<div class="tt-cx-final ' + (dif === 0 ? 'ok' : dif < 0 ? 'falta' : 'sobra') + '"><b>' + (dif === 0 ? '✅ O caixa bateu!' : dif < 0 ? '⚠️ Faltou ' + money(-dif) : '💰 Sobrou ' + money(dif)) + '</b>' +
+        '<span>Devia ter ' + money(r.esperado_dinheiro) + ' em dinheiro · contado ' + money(r.contado) + '</span></div>' + resumoCaixaB(r) +
+        '<p class="tt-ov-sub">Caixa fechado. O CEO vê o relatório no portal.</p><div class="tt-ov-acoes"><button type="button" class="tt-btn tt-btn-go" data-a="b-fechar">Concluir</button></div></div></div>';
+    }
+    if (X.erro) h += '<p class="tt-erro">' + esc(X.erro) + '</p>';
+    if (X.ocupado && !X.dados) return h + '<p class="tb-nota"><span class="tt-spin"></span> Carregando…</p></div></div>';
+    if (!cx) {
+      return h + '<div class="tt-cx-bloco"><b>🔒 Caixa fechado</b><p>Abra o seu caixa para receber as vendas da ' + esc(nomeLoja()) + '.</p>' +
+        '<form id="ttBCxAbrir" class="tt-cx-form" autocomplete="off"><label>Troco inicial na gaveta<input name="troco" inputmode="decimal" placeholder="R$ 0,00"></label>' +
+        '<button class="tt-btn tt-btn-go" type="submit"' + (X.ocupado ? ' disabled' : '') + '>🔓 Abrir meu caixa</button></form></div></div></div>';
+    }
+    var r2 = cx.resumo || {}, contado = centavosDe(X.contado), difer = contado === null || isNaN(contado) ? null : contado - (r2.esperado_dinheiro || 0);
+    h += '<p class="tt-ov-sub">Aberto em ' + esc(dataHora(cx.aberto_em)) + ' · ' + (r2.vendas || 0) + ' venda(s)</p>' + resumoCaixaB(r2);
+    if ((d.ultimas || []).length) {
+      h += '<details class="tb-ult"><summary>Últimas vendas</summary><ul>' + d.ultimas.map(function (c) {
+        return '<li><span><b>' + esc(c.codigo) + '</b> ' + hora(c.criado_em) + ' · ' + esc((FORMAS[c.forma] || {}).nome || c.forma) + (c.desconto ? ' · desc. ' + money(c.desconto) : '') + '</span><em>' + money(c.total) + '</em></li>';
+      }).join('') + '</ul></details>';
+    }
+    h += '<form id="ttBCxFechar" class="tt-cx-form tt-cx-fechar" autocomplete="off"><h3 class="tt-cx-h">🧮 Conferir e fechar</h3>' +
+      '<label>Dinheiro contado na gaveta<input name="contado" id="tbCxContado" inputmode="decimal" placeholder="R$ 0,00" value="' + esc(X.contado || '') + '"></label>' +
+      '<div id="tbCxConf">' + cxConferencia(difer) + '</div>' +
+      '<label>Observação (opcional)<input name="obs" id="tbCxObs" maxlength="300" value="' + esc(X.obs || '') + '"></label>' +
+      '<label>Sua senha<span class="tt-pw"><input name="senha" type="password" autocomplete="current-password"><button type="button" class="tt-olho" data-a="olho" aria-label="Mostrar senha">👁</button></span></label>' +
+      '<button class="tt-btn tt-btn-perigo" type="submit"' + (X.ocupado ? ' disabled' : '') + '>' + (X.confirma ? 'Toque de novo para FECHAR o caixa' : '🔒 Fechar o meu caixa') + '</button></form>';
+    return h + '<div class="tt-ov-acoes"><button type="button" class="tt-btn tt-btn-sec" data-a="b-cx-atualizar">🔄 Atualizar</button><button type="button" class="tt-btn tt-btn-sec" data-a="b-fechar">Voltar</button></div></div></div>';
+  }
+
+  /* ---------- escolher a loja (CEO ou quem trabalha nas duas) ---------- */
+  function telaLojas() {
+    return '<div class="tt-login tb-lojas"><div class="tt-login-box"><img src="' + LOGO + '" alt="K10"><h1>Onde você está?</h1><p>' + esc(S.usuario.nome || '') + ', escolha a loja desta venda. Dá para trocar depois no menu ☰.</p>' +
+      '<div class="tb-lojas-g">' + S.lojas.map(function (l) {
+        return '<button type="button" class="tb-loja-bt" data-a="b-loja" data-id="' + l + '"><b>' + nomeLoja(l) + '</b><small>' + (l === 'k10' ? 'Mercearia e distribuidora' : 'Bar e conveniência') + '</small></button>';
+      }).join('') + '</div><button type="button" class="tt-btn tt-btn-sec" data-a="b-sair">Trocar de usuário</button></div></div>';
+  }
+  async function escolherLoja(l) {
+    if (S.lojas.indexOf(l) < 0) return;
+    if (S.comanda) await sairComanda();
+    S.loja = l; LS.set(LKEY, l); S.cart = {}; S.cat = null; S.busca = ''; S.cmN = 0; S.cmLista = null;
+    irPara('boot');
+    try { await carregar(); } catch (e) { S.ultimoErro = e.message; irPara('boot'); return; }
+    zerar(); contarComandas();
+  }
+
+  /* ---------- desenhar o que fica por cima ---------- */
+  function telaOv() {
+    if (S.ov === 'comandas') return telaComandas();
+    if (S.ov === 'cmcancelar') return telaCancelarComanda();
+    if (S.ov === 'fiado') return telaFiado();
+    if (S.ov === 'caixa') return telaCaixaB();
+    return '';
+  }
+  function ovRender() { if (S.ov) trocarNo('tbOv', telaOv()); }
+
+  /* ---------- toques do balcão ---------- */
+  async function acaoBalcao(a, id, b) {
+    if (a === 'b-fechar') {
+      if (S.ov === 'caixa') recarregarSilencioso();
+      S.ov = null; S.cm = null; S.fd = null; S.cb = null; S.cmCancErro = ''; render(); return;
+    }
+    if (a === 'b-comandas') { S.menu = false; abrirComandas(); return; }
+    if (a === 'b-fiado') { S.menu = false; abrirFiado(); return; }
+    if (a === 'b-caixa') { S.menu = false; abrirCaixaB(); return; }
+    if (a === 'b-loja') { escolherLoja(id); return; }
+    if (a === 'b-trocar-loja') { S.menu = false; if (S.comanda) await sairComanda(); irPara('lojas'); return; }
+    if (a === 'b-sair') { try { await authReq('logout', {}); } catch (_) { /* segue */ } sairParaLogin('Entre com o novo usuário.'); return; }
+    if (a === 'b-limpa-busca') { S.busca = ''; render(); var bi = document.getElementById('tbBusca'); if (bi) bi.focus(); return; }
+    // comandas
+    if (a === 'b-mesa') { await abrirComandaNome(id); return; }
+    if (a === 'b-com') {
+      var c = ((S.cm && S.cm.lista) || []).filter(function (x) { return x.id === id; })[0];
+      if (c) await entrarComanda(c, S.cm && S.cm.juntar);
+      return;
+    }
+    if (a === 'b-com-sair') { await sairComanda(); return; }
+    if (a === 'b-com-cancelar') { S.cmCancErro = ''; await salvarComandaAgora(); S.ov = 'cmcancelar'; render(); return; }
+    // pagamento
+    if (S.tela === 'pagar' && S.pg) {
+      var pg = S.pg;
+      if (a === 'b-desc') { pg.desc = true; pgRender(); setTimeout(function () { var i = document.getElementById('tbDVal'); if (i) i.focus(); }, 30); return; }
+      if (a === 'b-desc-tirar') { pg.desc = false; pg.dVal = ''; pg.dMotivo = ''; pgRender(); return; }
+      if (a === 'b-dtipo') { pg.dTipo = id; pgRender(); var dv = document.getElementById('tbDVal'); if (dv) dv.focus(); return; }
+      if (a === 'b-forma') {
+        pg.forma = id; pg.erro = ''; S.chave = null; pgRender();
+        if (id === 'fiado' && !pg.fCli) { if (pg.fLista === null) buscarClientesPg(); setTimeout(function () { var i = document.getElementById('tbFPgBusca'); if (i) i.focus(); }, 30); }
+        if (id === 'dinheiro') setTimeout(function () { var i = document.getElementById('tbRec'); if (i) i.focus(); }, 30);
+        return;
+      }
+      if (a === 'b-fsel') { pg.fCli = (pg.fLista || []).filter(function (x) { return x.id === id; })[0] || null; pg.erro = ''; pgRender(); return; }
+      if (a === 'b-ftroca') { pg.fCli = null; pgRender(); buscarClientesPg(); return; }
+    }
+    // fiado
+    var F = S.fd;
+    if (F) {
+      if (a === 'b-fnovo') { F.novo = true; F.erro = ''; F.msg = ''; ovRender(); setTimeout(function () { var i = document.querySelector('#ttBFNovo [name=nome]'); if (i) i.focus(); }, 30); return; }
+      if (a === 'b-fvoltar') { F.novo = false; F.sel = null; F.erro = ''; F.msg = ''; ovRender(); carregarClientes(); return; }
+      if (a === 'b-fver') { await verCliente(id); return; }
+      if (a === 'b-fforma') { F.forma = id; ovRender(); return; }
+    }
+    if (a === 'b-cx-atualizar' && S.cb) { await carregarCaixaB(); return; }
+  }
+  async function enviarFormBalcao(f) {
+    var g = function (n) { return f[n] ? String(f[n].value || '').trim() : ''; };
+    if (f.id === 'ttBPagar') { await pagarBalcao(f); return; }
+    if (f.id === 'ttBComNova') { var nm = g('nome'); if (!nm) return; await abrirComandaNome(nm); return; }
+    if (f.id === 'ttBComCancelar') {
+      var tem = contaItens() > 0, ceo = ceoDoForm(f);
+      if (tem && !ceo) { S.cmCancErro = 'Falta o usuário e a senha do CEO.'; ovRender(); return; }
+      try {
+        await api('comanda_cancelar', { id: S.comanda.id, motivo: g('motivo'), autoriza: ceo || undefined });
+        var n = S.comanda.nome; S.comanda = null; S.cart = {}; S.ov = null; S.cmCancErro = ''; render(); toast('Comanda ' + n + ' cancelada'); contarComandas();
+      } catch (e) { S.cmCancErro = e.message; ovRender(); }
+      return;
+    }
+    if (f.id === 'ttBFNovo') {
+      var F = S.fd;
+      try {
+        var j = await api('fiado_cliente_salvar', { nome: g('nome'), telefone: g('telefone'), obs: g('obs') });
+        F.novo = false; F.msg = '✅ ' + j.cliente.nome + ' cadastrado. Aguardando o CEO liberar o limite.'; F.lista = null; F.sel = null;
+        ovRender(); carregarClientes(); if (S.pg) S.pg.fLista = null;
+      } catch (e) { F.erro = e.message; ovRender(); }
+      return;
+    }
+    if (f.id === 'ttBFPagar') {
+      var F2 = S.fd, v = centavosDe(g('valor'));
+      if (v === null || isNaN(v) || !v) { F2.erro = 'Digite o valor recebido. Ex.: 20,00'; ovRender(); return; }
+      try {
+        var r = await api('fiado_pagar', { id: F2.sel.id, valor: v, forma: F2.forma, loja: S.loja });
+        F2.msg = '✅ Recebido ' + money(v) + ' de ' + r.cliente.nome + '. Agora deve ' + money(r.cliente.saldo) + '.'; F2.erro = '';
+        plim(); await verCliente(F2.sel.id);
+      } catch (e) { F2.erro = e.message; ovRender(); }
+      return;
+    }
+    var X = S.cb;
+    if (f.id === 'ttBCxAbrir' && X) {
+      var troco = centavosDe(g('troco')); if (troco === null) troco = 0;
+      if (isNaN(troco)) { X.erro = 'Troco inválido. Ex.: 50,00'; ovRender(); return; }
+      X.ocupado = true; ovRender();
+      try { await api('caixa_abrir', { modo: 'balcao', loja: S.loja, troco: troco }); toast('🔓 Caixa aberto'); X.erro = ''; } catch (e) { X.erro = e.message; }
+      await carregarCaixaB(); if (S.dados && S.dados.caixa_aberto) { S.ov = null; S.cb = null; render(); recarregarSilencioso(); }
+      return;
+    }
+    if (f.id === 'ttBCxFechar' && X) {
+      var contado = centavosDe(f.contado.value);
+      if (contado === null || isNaN(contado)) { X.erro = 'Digite o dinheiro contado na gaveta. Ex.: 120,50'; ovRender(); return; }
+      if (!f.senha.value) { X.erro = 'Digite a sua senha para fechar o caixa.'; ovRender(); return; }
+      if (!X.confirma) { X.confirma = true; X.erro = ''; var sv = f.senha.value; ovRender(); var si = document.querySelector('#ttBCxFechar [name=senha]'); if (si) si.value = sv; return; }
+      X.ocupado = true; var senha = f.senha.value; ovRender();
+      try { var rf = await api('caixa_fechar', { modo: 'balcao', loja: S.loja, contado: contado, obs: f.obs.value, senha: senha }); X.fechado = rf.caixa; X.erro = ''; if (S.dados) { S.dados.caixa_aberto = false; S.dados.caixa = null; } }
+      catch (e) { X.erro = e.message; X.confirma = false; }
+      X.ocupado = false; ovRender(); return;
+    }
+  }
+  function inputBalcao(t) {
+    if (t.dataset && t.dataset.pg && S.pg) {
+      var k = t.dataset.pg; S.pg[k] = t.type === 'checkbox' ? t.checked : t.value;
+      if (k === 'manual') { pgRender(); return; }
+      if (k === 'fBusca') { buscarClientesPg(); return; }
+      pgAtualizar(); return;
+    }
+    if (t.id === 'tbBusca') { S.busca = t.value; var r = document.getElementById('tbRes'); if (r) r.innerHTML = resultadoBusca(); var cs = document.querySelector('.tb-cats'); if (cs) cs.hidden = !!S.busca.trim(); return; }
+    if (t.id === 'tbFBusca' && S.fd) { S.fd.busca = t.value; carregarClientes(300); return; }
+    if (t.id === 'tbCxContado' && S.cb) {
+      S.cb.contado = t.value; S.cb.confirma = false;
+      var r2 = S.cb.dados && S.cb.dados.caixa && S.cb.dados.caixa.resumo, v = centavosDe(t.value);
+      var el = document.getElementById('tbCxConf'); if (el) el.innerHTML = cxConferencia(v === null || isNaN(v) || !r2 ? null : v - (r2.esperado_dinheiro || 0));
+      return;
+    }
+    if (t.id === 'tbCxObs' && S.cb) S.cb.obs = t.value;
+  }
+
   /* ---------------- desenhar ---------------- */
   function render() {
     clearTimeout(S.slideTimer);
     var h;
     if (S.tela === 'boot') h = telaBoot();
     else if (S.tela === 'login') h = telaLogin();
+    else if (S.tela === 'lojas') h = telaLojas();
     else if (S.tela === 'atrair') h = telaAtrair();
     else {
       h = telaLoja();
-      if (S.tela === 'pagar') h += telaPagar();
+      if (S.tela === 'pagar') h += balcao() ? telaPagarBalcao() : telaPagar();
       else if (S.tela === 'aguardando') h += telaAguardando();
-      else if (S.tela === 'pago') h += telaPago();
+      else if (S.tela === 'pago') h += balcao() ? telaPagoBalcao() : telaPago();
       else if (S.tela === 'dinheiro') h += telaDinheiro();
       else if (S.tela === 'falha') h += telaFalha();
     }
     if (S.avisoAte) h += telaAinda();
+    if (S.ov && balcao()) h += telaOv();
     if (S.cx) h += telaCaixa();
     else if (S.menu) h += menuEquipe();
     root.innerHTML = h;
-    root.className = 'tt tela-' + S.tela;
+    root.className = 'tt tela-' + S.tela + (balcao() ? ' modo-balcao' : '');
     if (S.tela === 'atrair') { var at = S.slides[S.slideI]; S.slideTimer = setTimeout(proximoSlide, at && at.t === 'ad' ? 7000 : 5500); }
     if (S.tela === 'login') { var i = root.querySelector('[name=login]'); if (i) setTimeout(function () { i.focus(); }, 50); }
     if (document.getElementById('ttC3d')) girarVitrine();
@@ -716,6 +1358,7 @@
     S.avisoAte = 0; S.enviando = false; S.cancelando = false; S.menu = false; S.confirmaSair = false; S.cx = null; S.confirmaTrocar = false;
     LS.set(CKEY, null);
     try { window.scrollTo(0, 0); } catch (e) { /* rolagem */ }
+    if (balcao()) { S.pg = null; S.venda = null; S.ov = null; S.busca = ''; irPara('loja'); if (Date.now() - S.carregadoEm > 60000) recarregarSilencioso(); return; }
     irPara('atrair');
     if (Date.now() - S.carregadoEm > 60000) recarregarSilencioso();
   }
@@ -744,6 +1387,7 @@
     if (n) S.cart[id] = n; else delete S.cart[id];
     if (d > 0) { toast('+1 ' + p.nome); vibrar(15); voar(origem); }
     atualizarCard(id); atualizarCarrinho(d > 0 ? id : null);
+    if (S.comanda) agendarComanda();
     if (novo) { var ln = document.querySelector('[data-linha="' + CSS.escape(id) + '"]'); if (ln) ln.classList.add('novo'); }
     var tot = document.querySelector('.tt-total b'); if (tot && d > 0) { tot.classList.remove('pulsa'); void tot.offsetWidth; tot.classList.add('pulsa'); }
   }
@@ -779,6 +1423,7 @@
   }
   function seguirCobranca() {
     var c = S.cob; if (!c) return;
+    if (c.status === 'pago' && balcao()) { concluirVendaB(); return; }
     if (c.status === 'pago') { LS.set(CKEY, null); S.cart = {}; plim(); vibrar([60, 40, 60]); irPara('pago'); confete(); S.fimTela = Date.now() + PAGO_S * 1000; recarregarSilencioso(); return; }
     if (['falhou', 'cancelado', 'expirado', 'verificar'].indexOf(c.status) >= 0) {
       LS.set(CKEY, null); S.chave = null;
@@ -824,10 +1469,19 @@
     render(); seguirCobranca();
   }
   async function recarregarSilencioso() {
-    try { var mudou = await carregar(); if (S.cx || S.menu) return; if (S.tela === 'atrair') render(); else if (mudou && S.tela === 'loja') render(); }
+    try {
+      var mudou = await carregar(); if (S.cx || S.menu) return;
+      if (S.tela === 'atrair') render();
+      else if (balcao() && S.tela === 'loja' && !S.ov && !document.querySelector('.tt-main input:focus')) { var m = document.getElementById('ttMain'), y = m ? m.scrollTop : 0; render(); m = document.getElementById('ttMain'); if (m) m.scrollTop = y; }
+      else if (mudou && S.tela === 'loja') render();
+    }
     catch (e) { if (e.status === 401) sairParaLogin('Sessão do totem expirada. Entre de novo.'); }
   }
-  function sairParaLogin(msg) { setSess(null); S.loginErro = msg || ''; S.dados = null; irPara('login'); }
+  function sairParaLogin(msg) {
+    setSess(null); S.loginErro = msg || ''; S.dados = null;
+    S.comanda = null; S.ov = null; S.pg = null; S.cm = null; S.fd = null; S.cb = null; S.cart = {}; S.busca = ''; S.cmN = 0; S.cmLista = null; clearTimeout(S.cmT);
+    irPara('login');
+  }
 
   async function iniciar() {
     if (!BASE || !KEY) { S.ultimoErro = 'Falta o arquivo k10-config.js com o endereço do banco.'; irPara('boot'); return; }
@@ -835,8 +1489,15 @@
     irPara('boot');
     try {
       var pp = await api('papel');
-      if (['totem', 'admin', 'driver'].indexOf(pp.papel) < 0) { sairParaLogin('Este usuário não pode abrir o totem.'); return; }
+      if (['totem', 'admin', 'driver', 'gerente', 'caixa'].indexOf(pp.papel) < 0) { sairParaLogin('Este usuário não pode abrir o autoatendimento.'); return; }
       S.usuario = { nome: pp.nome || '', papel: pp.papel, login: (S.ultimoLogin || '') };
+      S.modo = pp.modo === 'balcao' ? 'balcao' : 'totem';
+      S.lojas = Array.isArray(pp.lojas) && pp.lojas.length ? pp.lojas : ['k10'];
+      if (S.modo === 'balcao') {
+        var salva = LS.get(LKEY, '');
+        if (S.lojas.length > 1 && S.lojas.indexOf(salva) < 0) { irPara('lojas'); return; }
+        S.loja = S.lojas.indexOf(salva) >= 0 ? salva : S.lojas[0];
+      }
       await carregar();
     } catch (e) {
       if (e.status === 401 || e.status === 403) { sairParaLogin(e.status === 403 ? e.message : 'Entre com o usuário do totem.'); return; }
@@ -850,6 +1511,7 @@
       LS.set(CKEY, null);
     }
     zerar();
+    if (S.modo === 'balcao') contarComandas();
   }
 
   /* ---------------- toques ---------------- */
@@ -883,7 +1545,7 @@
 
   root.addEventListener('click', async function (e) {
     // em pé, com o carrinho aberto: tocar fora dele fecha o carrinho
-    if (S.cartAberto && S.tela === 'loja' && !S.menu && !(e.target.closest && e.target.closest('#ttCart')) && window.matchMedia('(max-aspect-ratio: 1/1), (max-width: 860px)').matches) { S.cartAberto = false; atualizarCarrinho(); return; }
+    if (S.cartAberto && S.tela === 'loja' && !S.menu && !S.ov && !(e.target.closest && e.target.closest('#ttCart')) && window.matchMedia('(max-aspect-ratio: 1/1), (max-width: 860px)').matches) { S.cartAberto = false; atualizarCarrinho(); return; }
     var b = e.target.closest && e.target.closest('[data-a]');
     if (!b || b.disabled) return;
     var a = b.dataset.a, id = b.dataset.id;
@@ -903,7 +1565,8 @@
       return;
     }
     if (a === 'menu') { S.menu = true; S.confirmaSair = false; S.confirmaTrocar = false; render(); return; }
-    if (S.menu && a.indexOf('m-') !== 0) return;
+    if (S.menu && a.indexOf('m-') !== 0 && a.indexOf('b-') !== 0) return;
+    if (a.indexOf('b-') === 0) { try { await acaoBalcao(a, id, b); } catch (err) { toast(err.message || 'Algo deu errado.'); } return; }
     if (a === 'entrar' || (S.tela === 'atrair' && a === 'logo')) {
       telaCheia(); manterAcesa();
       if (S.dados && (S.dados.loja_pausada || !S.dados.caixa_aberto)) { recarregarSilencioso(); return; }
@@ -920,8 +1583,15 @@
       somar(id, 1, b.closest('#ttCart') ? null : foto); return;
     }
     if (a === 'menos') { somar(id, -1); return; }
-    if (a === 'limpar') { S.cart = {}; render(); return; }
+    if (a === 'limpar') { S.cart = {}; render(); if (S.comanda) agendarComanda(); return; }
     if (a === 'cart-abrir') { S.cartAberto = !S.cartAberto; atualizarCarrinho(); return; }
+    if (a === 'finalizar' && balcao()) {
+      if (!contaItens()) return;
+      if (!caixaAbertoB()) { toast('Abra o seu caixa antes de receber.'); abrirCaixaB(); return; }
+      S.pg = novoPg(); S.chave = null; S.cartAberto = false; irPara('pagar');
+      if (S.comanda) salvarComandaAgora();
+      return;
+    }
     if (a === 'finalizar') {
       if (!contaItens()) return;
       if (S.dados && S.dados.loja_pausada) { toast('A K10 está fechada agora.'); return; }
@@ -929,14 +1599,15 @@
       S.erroPagar = ''; S.chave = null; S.cartAberto = false; irPara('pagar'); return;
     }
     if (a === 'forma') { pagarCom(id); return; }
-    if (a === 'voltar-cart') { S.erroPagar = ''; S.cob = null; S.chave = null; S.cartAberto = true; irPara('loja'); return; }
+    if (a === 'voltar-cart') { S.erroPagar = ''; S.cob = null; S.chave = null; S.pg = null; S.cartAberto = !balcao() || window.matchMedia('(max-aspect-ratio: 1/1), (max-width: 860px)').matches; irPara('loja'); return; }
     if (a === 'desistir') { desistir(); return; }
-    if (a === 'tentar') { S.cob = null; S.chave = null; S.erroPagar = ''; irPara('pagar'); return; }
+    if (a === 'tentar') { S.cob = null; S.chave = null; S.erroPagar = ''; if (balcao()) { S.pg = S.pg || novoPg(); S.pg.enviando = false; } irPara('pagar'); return; }
     if (a === 'concluir') { zerar(); return; }
     if (a === 'continuar') { S.avisoAte = 0; render(); return; }
     if (a === 'recarregar') { location.reload(); return; }
     if (a === 'olho') { var c = b.parentNode.querySelector('input'); if (c) { c.type = c.type === 'password' ? 'text' : 'password'; c.focus(); } return; }
     if (a === 'm-fechar') { S.menu = false; render(); return; }
+    if (a === 'm-caixa' && balcao()) { S.menu = false; abrirCaixaB(); return; }
     if (a === 'm-caixa') {
       S.cx = { etapa: 'login', loginSugerido: S.usuario.papel !== 'totem' ? (LS.get('k10-totem-ultimo', '') || '') : '', login: '', senha: '', dados: null, erro: '', contado: '', obs: '' };
       render(); setTimeout(function () { var f = document.querySelector('#ttCxLogin [name=' + (S.cx && S.cx.loginSugerido ? 'senha' : 'login') + ']'); if (f) f.focus(); }, 60); return;
@@ -956,6 +1627,7 @@
   });
 
   root.addEventListener('input', function (e) {
+    if (balcao() && e.target && !S.cx) { inputBalcao(e.target); return; }
     if (!S.cx || !e.target) return;
     if (e.target.id === 'ttCxContado') {
       S.cx.contado = e.target.value; S.cx.confirma = false;
@@ -967,6 +1639,7 @@
   }, true);
   root.addEventListener('submit', async function (e) {
     var f0 = e.target;
+    if (f0 && /^ttB/.test(f0.id)) { e.preventDefault(); try { await enviarFormBalcao(f0); } catch (err) { toast(err.message || 'Algo deu errado.'); } return; }
     if (f0 && S.cx && /^ttCx/.test(f0.id)) {
       e.preventDefault();
       var X = S.cx;
@@ -1022,9 +1695,10 @@
   function lerCodigo(cod) {
     var p = S.porEan && (S.porEan[cod] || (cod.length === 13 && cod.charAt(0) === '0' ? S.porEan[cod.slice(1)] : null));
     if (S.tela === 'pagar' || S.tela === 'aguardando') { bip(false); toast('Termine o pagamento antes de passar outro produto.'); return; }
-    if (S.dados && (S.dados.loja_pausada || !S.dados.caixa_aberto)) { bip(false); if (S.tela === 'loja') toast('O caixa do totem está fechado.'); return; }
+    if (!balcao() && S.dados && (S.dados.loja_pausada || !S.dados.caixa_aberto)) { bip(false); if (S.tela === 'loja') toast('O caixa do totem está fechado.'); return; }
+    if (balcao() && S.ov) { bip(false); toast('Feche a janela aberta para passar produtos.'); return; }
     if (!p) { bip(false); if (S.tela !== 'loja') { S.cat = null; irPara('loja'); } toast('Código ' + cod + ' não cadastrado. Cadastre em Preços e margem.'); return; }
-    if (S.tela === 'pago' || S.tela === 'dinheiro' || S.tela === 'falha') { S.cart = {}; S.cob = null; S.chave = null; LS.set(CKEY, null); }
+    if (S.tela === 'pago' || S.tela === 'dinheiro' || S.tela === 'falha') { if (!(balcao() && S.tela === 'falha')) S.cart = {}; S.cob = null; S.chave = null; S.pg = null; LS.set(CKEY, null); }
     if (S.tela !== 'loja') { S.cat = null; S.avisoAte = 0; irPara('loja'); telaCheia(); manterAcesa(); }
     if (S.avisoAte) { S.avisoAte = 0; var a = document.getElementById('ttAinda'); if (a) a.remove(); }
     var antes = qtd(p.id);
@@ -1034,7 +1708,7 @@
   }
   document.addEventListener('keydown', function (e) {
     var alvo = e.target, campo = alvo && /^(INPUT|TEXTAREA|SELECT)$/.test(alvo.tagName);
-    if (campo || S.tela === 'login' || S.tela === 'boot' || S.cx || S.menu) return;     // digitando em um campo: não é o leitor
+    if (campo || S.tela === 'login' || S.tela === 'boot' || S.tela === 'lojas' || S.cx || S.menu) return;     // digitando em um campo: não é o leitor
     var agora = Date.now();
     if (e.key === 'Enter' || e.key === 'Tab') {
       var cod = LEITOR.buf, rapido = cod.length >= 8 && (LEITOR.ult - LEITOR.t0) / Math.max(1, cod.length - 1) < 80;
@@ -1050,6 +1724,18 @@
     }
   }, true);
 
+  // busca do balcão: Enter (ou o leitor de código de barras dentro da busca) põe o produto no carrinho
+  root.addEventListener('keydown', function (e) {
+    var t = e.target; if (!t || t.id !== 'tbBusca' || e.key !== 'Enter') return;
+    e.preventDefault();
+    var txt = String(t.value || '').trim(), dig = txt.replace(/\D/g, '');
+    var p = /^\d{8,14}$/.test(txt) && S.porEan ? (S.porEan[dig] || (dig.length === 13 && dig.charAt(0) === '0' ? S.porEan[dig.slice(1)] : null)) : null;
+    var l = p ? [p] : buscarProdutos(txt);
+    if (l.length !== 1) { if (/^\d{8,14}$/.test(txt)) { bip(false); toast('Código ' + txt + ' não cadastrado.'); } return; }
+    somar(l[0].id, 1, null); bip(true);
+    S.busca = ''; t.value = ''; var r = document.getElementById('tbRes'); if (r) r.innerHTML = ''; var cs = document.querySelector('.tb-cats'); if (cs) cs.hidden = false;
+  });
+  root.addEventListener('change', function (e) { if (balcao() && e.target && e.target.type === 'checkbox' && e.target.dataset.pg) inputBalcao(e.target); }, true);
   document.addEventListener('contextmenu', function (e) { if (!e.target.closest('input')) e.preventDefault(); });
   document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
   document.addEventListener('dblclick', function (e) { e.preventDefault(); }, { passive: false });
@@ -1065,6 +1751,13 @@
     }
     if (S.cx && S.cx.ate && agora > S.cx.ate && S.cx.etapa !== 'login' && !S.cx.fechado) { cxSair(); toast('Caixa fechado por segurança (3 min parado).'); return; }
     if (S.cx || S.menu) return;
+    if (balcao()) {
+      // balcão: sem "Ainda está aí?"; atualiza produtos, caixa e comandas de tempos em tempos
+      if (S.tela === 'loja' && !S.ov && agora - S.carregadoEm > 120000 && !S.recarregando && !document.querySelector('input:focus')) {
+        S.recarregando = true; recarregarSilencioso().then(function () { S.recarregando = false; }); contarComandas();
+      }
+      return;
+    }
     if ((S.tela === 'loja' || S.tela === 'pagar') && !S.enviando) {
       var limiteMs = ((S.dados && S.dados.inatividade_s) || 60) * 1000;
       if (!S.avisoAte && agora - S.toque > limiteMs) { S.avisoAte = agora + AVISO_S * 1000; render(); }
