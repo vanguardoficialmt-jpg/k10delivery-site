@@ -1198,7 +1198,7 @@
           '<button type="button" class="tb-mini" data-a="b-fval" data-id="' + c.saldo + '">Tudo: ' + money(c.saldo) + '</button></div>' +
           '<div class="tb-seg tb-seg-l" role="group">' + ['dinheiro', 'pix', 'debito', 'credito'].map(function (x) { return '<button type="button" class="' + (F.forma === x ? 'on' : '') + '" data-a="b-fforma" data-id="' + x + '">' + FORMAS[x].ico + ' ' + FORMAS[x].nome + '</button>'; }).join('') + '</div>' +
           '<label class="tb-campo">Data em que o cliente pagou<input name="data" type="date" value="' + esc(F.data || hj) + '" max="' + hj + '" min="' + diasDepois(hj, -60) + '" required></label>' +
-          '<label class="tb-campo">Senha de quem recebeu (' + esc(S.usuario.nome || 'você') + ')<span class="tt-pw"><input name="senha" type="password" autocomplete="off" required><button type="button" class="tt-olho" data-a="olho" aria-label="Mostrar senha">👁</button></span></label>' +
+          '<label class="tb-campo">Senha de quem recebeu (' + esc(S.usuario.nome || 'você') + ')<span class="tt-pw"><input name="senha" type="password" autocomplete="off"><button type="button" class="tt-olho" data-a="olho" aria-label="Mostrar senha">👁</button></span></label>' +
           '<p class="tb-nota tb-mini-nota">Sem a senha o pagamento não entra. O valor entra no seu caixa da ' + esc(nomeLoja()) + '.</p>' +
           '<button class="tt-btn tt-btn-go" type="submit"' + (caixaAbertoB() && !F.pagando ? '' : ' disabled') + '>' + (F.pagando ? 'Conferindo…' : 'Confirmar o recebimento') + '</button>' + (caixaAbertoB() ? '' : '<p class="tb-alerta-t">Abra o seu caixa para receber.</p>') + '</form>';
       }

@@ -1,3 +1,55 @@
+# K10 · Ajustes do autoatendimento (30/11/2026, madrugada): o que muda e como publicar
+
+> **Situação:** pronto no ramo `autoatendimento-k10-k11`, **ainda não publicado**. Testado com dados simulados (servidor e telas).
+> Publicar na ordem: **1 Supabase (banco) → 2 função → 3 chave do Gemini → 4 Hostinger → 5 funcionários**.
+
+## O que muda
+
+| Pedido | Como ficou |
+|---|---|
+| Todo o catálogo no autoatendimento | Balcão K10, balcão K11 e totem mostram **todos os produtos**, inclusive os desativados no site e a tabacaria na K11. O site dos clientes e o cupom da K11 continuam como estavam. |
+| Fiado: cobrança no WhatsApp | No cliente do fiado: **💬 Cobrar no WhatsApp** abre o WhatsApp com o saldo, a próxima parcela e a chave Pix (CPF 069.374.531-24, André Luiz Silva Camargo). Fica registrado quem cobrou e quando. A chave muda no portal, em **Opções**. |
+| Fiado: data do pagamento | Ao receber, escolha a **data em que o cliente pagou** (hoje ou até 60 dias para trás). Aparece no extrato. |
+| Fiado: parcelado | **📅 Combinar / parcelar**: valor, de 1 a 12 parcelas, data da 1ª e o intervalo (todo mês, a cada 15 dias ou toda semana). Exemplo: 2x de R$ 100,00. Os pagamentos quitam as parcelas na ordem, e a parcela vencida fica em vermelho. |
+| Fiado: baixa só com senha | Receber pagamento pede a **senha de quem recebeu**. Sem a senha, o pagamento não entra. |
+| Fiado: cliente novo | O funcionário cadastra o cliente com limite de **até R$ 50,00**. Limite maior, só o CEO (o valor muda em **Opções**). |
+| Quantidade e acréscimo | No balcão, toque no **número da quantidade** para digitar (até 500). Em **Receber**, use **➕ Acréscimo** (valor a mais e motivo): ele só entra com a **senha de quem lança**. |
+| Desconto e acréscimo informados ao CEO | Todo desconto e acréscimo do balcão toca um **plim** no portal do CEO e aparece em "🏷️ Hoje no balcão". O painel do CEO mostra também a tabela de acréscimos do mês. |
+| Busca por foto | Na busca do balcão, use **📷 Foto**: tire a foto das bebidas e o sistema reconhece os produtos e as quantidades (Gemini) e já põe no carrinho. Dá para conferir, corrigir ou desfazer antes de receber. |
+| Funcionários Aline, Flávio e Pia | Quem é das duas lojas escolhe **K10 ou K11 a cada entrada**. A senha criada pelo CEO é **provisória**: no 1º acesso o funcionário é obrigado a criar uma senha dele, e ela não aceita 12345678 nem senhas fáceis. Também dá para trocar depois, no menu ☰ › **🔑 Trocar minha senha**. |
+| Caixa | No máximo **2 funcionários com o caixa aberto ao mesmo tempo em cada loja**. O CEO não entra nessa conta, e o número muda em **Opções**. |
+| Defeito corrigido | Antes, confirmar algo com senha (fechar caixa, liberar desconto) derrubava as outras sessões da pessoa em até 1 hora. Agora não derruba mais. |
+| Nota fiscal | Continua **sem nota fiscal** no autoatendimento. |
+
+## 1 · Supabase › SQL Editor
+1. **New query**: cole **todo** o `supabase/k10_autoatendimento_ajustes.sql` e clique em **Run**. Pode rodar de novo sem problema.
+
+## 2 · Função `k10-totem`
+1. **Edge Functions › k10-totem › Code**: troque o `index.ts` pelo de `supabase/functions/k10-totem/index.ts` e clique em **Deploy**. O **Verify JWT** continua **desligado**.
+
+## 3 · Chave do Gemini (busca por foto)
+1. Entre em **aistudio.google.com** com a conta Google › **Get API key › Create API key**. A chave é grátis.
+2. No Supabase, em **Edge Functions › Secrets › Add new secret**, crie o nome `GEMINI_API_KEY` e cole a chave **você mesmo**.
+3. Opcional: crie `GEMINI_MODEL` = `gemini-3-flash-preview` se quiser mais precisão. O custo é um pouco maior. O padrão é `gemini-3.1-flash-lite`, o mais barato.
+> Plano grátis: tem limite diário, e o Google pode usar as fotos para melhorar os produtos dele. No plano pago, cada foto custa uma fração de centavo.
+> Sem a chave, o resto funciona normalmente. O botão 📷 só avisa que a busca por foto ainda não foi ligada.
+
+## 4 · Hostinger (Gerenciador de Arquivos › `public_html`, com backup antes)
+| Arquivo | O que é |
+|---|---|
+| `totem-4cfcdb9833.html` | versões novas (totem.js v6, balcao.css v2) |
+| `assets/js/totem.js` | telas do balcão |
+| `assets/css/balcao.css` | visual das telas novas |
+| `equipe-c2d62835e4.html` | versões novas do painel (v4) |
+| `assets/js/totem-painel.js`, `assets/css/totem-painel.css` | portal do CEO |
+
+Depois abra o site e o portal com **Ctrl+F5**.
+
+## 5 · Funcionários (o CEO faz no portal, aba 🖥️ Autoatendimento › Funcionários)
+Crie `aline`, `flavio` e `pia`, com loja **As duas lojas** e senha `12345678`. No primeiro acesso, cada um cria a senha dele.
+
+---
+
 # K10 · Autoatendimento K10 e K11: como publicar e usar (30/11/2026)
 
 > **Situação em 30/11/2026 (madrugada):** **publicado.** Partes A e B feitas pelo Claude no Chrome:
