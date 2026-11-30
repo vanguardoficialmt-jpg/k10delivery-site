@@ -712,7 +712,8 @@
     try { pos = a && typeof a.selectionStart === 'number' ? a.selectionStart : null; } catch (e) { pos = null; }
     var velho = document.getElementById(id), tmp = document.createElement('div'); tmp.innerHTML = html;
     var novo = tmp.firstElementChild; if (!novo) return;
-    if (velho) velho.replaceWith(novo); else root.appendChild(novo);
+    if (velho) { novo.classList.add('sem-anim'); var y = velho.querySelector('.tt-ov-box'); y = y ? y.scrollTop : 0; velho.replaceWith(novo); var nb = novo.querySelector('.tt-ov-box'); if (nb && y) nb.scrollTop = y; }
+    else root.appendChild(novo);
     if (foco) { var n = document.getElementById(foco); if (n && n !== document.activeElement) { n.focus(); try { if (pos !== null) n.setSelectionRange(pos, pos); } catch (e) { /* campo */ } } }
   }
   function campoCeo(id, msg, oculto) {
@@ -1060,9 +1061,9 @@
       var el = document.getElementById('tbFLista'); if (el && !F.sel && !F.novo) el.innerHTML = listaClientesHtml(F.lista, 'b-fver', false); else ovRender();
     }, espera || 0);
   }
-  async function verCliente(id) {
-    var F = S.fd; F.sel = (F.lista || []).filter(function (c) { return c.id === id; })[0] || { id: id, nome: '…', saldo: 0, limite: 0 };
-    F.extrato = null; F.erro = ''; F.msg = ''; ovRender();
+  async function verCliente(id, manterMsg) {
+    var F = S.fd; F.sel = (F.lista || []).filter(function (c) { return c.id === id; })[0] || (F.sel && F.sel.id === id ? F.sel : { id: id, nome: '…', saldo: 0, limite: 0 });
+    F.extrato = null; F.erro = ''; if (!manterMsg) F.msg = ''; ovRender();
     try { var j = await api('fiado_extrato', { id: id }); if (S.fd !== F) return; F.sel = j.cliente; F.extrato = j.movimentos || []; }
     catch (e) { F.erro = e.message; F.extrato = []; }
     ovRender();
@@ -1265,7 +1266,7 @@
       try {
         var r = await api('fiado_pagar', { id: F2.sel.id, valor: v, forma: F2.forma, loja: S.loja });
         F2.msg = '✅ Recebido ' + money(v) + ' de ' + r.cliente.nome + '. Agora deve ' + money(r.cliente.saldo) + '.'; F2.erro = '';
-        plim(); await verCliente(F2.sel.id);
+        plim(); F2.sel = r.cliente; await verCliente(F2.sel.id, true);
       } catch (e) { F2.erro = e.message; ovRender(); }
       return;
     }
