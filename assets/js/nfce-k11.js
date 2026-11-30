@@ -826,51 +826,5 @@
     } catch (err) { console.warn('ean', err); }
   }, true);
 
-  /* ---------------- código de barras direto na tabela "Preços e margem" (CEO) ----------------
-     Clique no campo do produto, passe o leitor: salva na hora e já pula para o próximo produto.
-     O mesmo código vale para o cupom fiscal da K11 e para o leitor do totem da K10. */
-  if (typeof staffProducts === 'function') {
-    var _precos = staffProducts;
-    staffProducts = function () {
-      var h = _precos.apply(this, arguments);
-      if (!souCeo()) return h;
-      try { fxInit(); } catch (e) { /* sem cadastro fiscal */ }
-      var fp = (window.DB && DB.fiscal && DB.fiscal.produtos) || {};
-      h = h.replace('<th>Ajustar</th>', '<th>Código de barras</th><th>Ajustar</th>');
-      h = h.replace(/<td><button type="button" class="mini-btn" data-action="edit-product" data-id="([^"]+)">/g, function (m, id) {
-        var ean = (fp[id] && fp[id].ean) || '';
-        return '<td><input class="nf-ean-tab' + (ean ? ' ok' : '') + '" data-ean-tab="' + id + '" inputmode="numeric" autocomplete="off" maxlength="14" value="' + esc(ean) + '" placeholder="passe o leitor" aria-label="Código de barras"></td>' + m;
-      });
-      return h.replace('</p><div class="toolbar">', ' <b>Código de barras:</b> clique no campo do produto e passe o leitor; salva na hora e vale para o cupom da K11 e para o totem da K10.</p><div class="toolbar">');
-    };
-  }
-  function salvarEanTabela(input) {
-    var pid = input.getAttribute('data-ean-tab'), v = digits(input.value);
-    var atual = ''; try { fxInit(); atual = (DB.fiscal.produtos[pid] || {}).ean || ''; } catch (e) { atual = ''; }
-    if (v === digits(atual)) return false;
-    var erro = eanProblema(pid, v);
-    if (erro) { toast(erro, true); input.value = atual; input.select(); return false; }
-    if (!DB.fiscal.produtos[pid]) DB.fiscal.produtos[pid] = { ncm: '', cest: '', csosn: '', cfop: '', pis: '', ean: '', ref: false, k11: true };
-    DB.fiscal.produtos[pid].ean = v;
-    save();
-    input.value = v; input.classList.toggle('ok', !!v);
-    toast(v ? 'Código salvo em ' + ((item(pid) && item(pid).name) || pid) + '.' : 'Código de barras removido.');
-    clearTimeout(S.tLista); S.tLista = setTimeout(function () { carregarInicio(true); }, 3500);
-    return true;
-  }
-  document.addEventListener('keydown', function (e) {
-    var t = e.target;
-    if (!t || !t.getAttribute || !t.getAttribute('data-ean-tab') || e.key !== 'Enter') return;
-    e.preventDefault(); e.stopImmediatePropagation();
-    salvarEanTabela(t);
-    // pula para o próximo produto sem código
-    var linha = t.closest('tr'), prox = linha && linha.nextElementSibling;
-    while (prox) { var c = prox.querySelector('[data-ean-tab]'); if (c && !c.value) { c.focus(); break; } prox = prox.nextElementSibling; }
-  }, true);
-  document.addEventListener('change', function (e) {
-    var t = e.target;
-    if (t && t.getAttribute && t.getAttribute('data-ean-tab')) salvarEanTabela(t);
-  }, true);
-
   try { rerender(); } catch (e) { /* primeira tela */ }
 })();
