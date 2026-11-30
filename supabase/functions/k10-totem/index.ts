@@ -1,48 +1,49 @@
-// K10 Delivery · função k10-totem (Supabase Edge Function) · 29/11/2026
+// K10 Delivery · função k10-totem (Supabase Edge Function) · 30/11/2026
 //
-// Totem de autoatendimento da K10 (tablet) + maquininha Point Pro 3 do Mercado Pago.
-// O tablet só manda "quais produtos e quantos" e a forma de pagamento. Preço, estoque,
+// Autoatendimento da K10 e da K11.
+//   - Totem (tablet de autoatendimento da K10, usuário "totem"): o cliente escolhe, paga na maquininha
+//     Point Pro 3 ou em dinheiro no balcão. Igual a antes.
+//   - Balcão (computador, celular ou tablet, com o usuário do funcionário): o funcionário passa a venda
+//     na loja dele (K10 ou K11), no caixa dele. Tem mesas e comandas, fiado com limite e desconto.
+//     Desconto acima do limite e fiado acima do limite do cliente só passam com a senha do CEO.
+// O aparelho só manda "quais produtos e quantos". Preço, estoque, limite do fiado, desconto máximo,
 // a cobrança na maquininha e o Access Token do Mercado Pago ficam aqui no servidor.
-// Quando a maquininha aprova, a venda vira um pedido da K10 (retirada) e baixa o estoque.
+// Quando a venda é paga, ela vira um pedido da loja da venda (retirada) e baixa o estoque dessa loja.
 //
 // Quem pode usar:
-//   totem   (usuário do tablet)  → catálogo, cobrar, acompanhar e desistir da cobrança
-//   admin / driver (equipe K10)  → avisos de pagamento (plim) e "entregue ao cliente"
-//   admin   (CEO)                → escolher a maquininha, modo PDV, opções e o login do tablet
+//   totem                          → tela do totem (K10): catálogo, cobrar, acompanhar e desistir
+//   caixa (funcionário), gerente,  → balcão na loja dele: caixa próprio, vendas, comandas, fiado
+//   driver (motorista K10), admin
+//   admin / driver                 → avisos do totem no portal (plim) e "entregue ao cliente"
+//   admin (CEO)                    → painel do CEO, funcionários, limites do fiado, maquininha e opções
 //
 // Secrets (Supabase › Edge Functions › Secrets):
 //   MP_TOTEM_ACCESS_TOKEN  opcional: Access Token da conta Mercado Pago do totem.
 //                          Vazio = usa MP_ACCESS_TOKEN (a mesma conta do site).
-//                          Para trocar de conta (ex.: quando sair o CNPJ): salve este secret com o
-//                          token da conta nova e escolha de novo a maquininha no portal (aba Totem K10).
 //   MP_ACCESS_TOKEN        Access Token do site (já existe, usado pelos pagamentos online)
 //   TOTEM_ORIGENS          opcional: sites que podem chamar a função (padrão: k10delivery.com.br)
 //   K10_SERVICE_KEY        opcional: chave secreta (sb_secret_...) se a chave automática não funcionar
-//   TOTEM_CUPOM_FISCAL     deixe vazio por enquanto. "sim" marca cada venda do totem como "cupom pendente"
-//                          (ver emitirCupomFiscal abaixo) para quando o CNPJ da K10 estiver regularizado.
+//   TOTEM_CUPOM_FISCAL     deixe vazio por enquanto (sem nota fiscal no autoatendimento).
 //
 // Ações (POST com JSON { acao: ... }):
-//   inicio      → loja, configuração, produtos à venda e os mais vendidos      (totem, admin)
-//   cobrar      → { chave, itens:[{id,q}], forma: pix|debito|credito|dinheiro } (totem, admin)
-//   situacao    → { id }  acompanha a cobrança na maquininha                   (totem, admin)
-//   desistir    → { id }  cancela a cobrança que ainda não foi paga            (totem, admin)
-//   avisos      → caixa, pedidos pagos esperando entrega, dinheiro a receber   (admin, driver)
-//   caixa_ver   → { login, senha } caixa, resumo e pedidos no balcão           (equipe com senha; também no tablet)
-//   No tablet (usuário totem), entregue/receber/cancelar_dinheiro/caixa_abrir/caixa_fechar pedem { login, senha }
-//   de alguém da equipe (CEO ou motorista). Fechar o caixa pede a senha sempre, também no portal.
-//   entregue    → { id }  atendente entregou os produtos                       (admin, driver)
-//   receber     → { id }  recebeu o dinheiro no balcão (vira venda e entrega)  (admin, driver)
-//   cancelar_dinheiro → { id } cliente desistiu de pagar em dinheiro           (admin, driver)
-//   caixa_abrir → { troco } abre o caixa do totem (centavos)                   (admin, driver)
-//   caixa_fechar→ { contado, obs? } fecha o caixa com o dinheiro contado       (admin, driver)
-//   caixa_relatorio → { mes: AAAA-MM } caixas do mês com o resumo             (admin)
-//   caixa_vendas → { id } vendas de um caixa                                   (admin)
-//   config_ver  → configuração + conta do Mercado Pago em uso                  (admin)
-//   terminais   → maquininhas da conta do Mercado Pago                         (admin)
-//   modo_pdv    → { terminal_id } liga o modo PDV (integrado) na maquininha    (admin)
-//   modo_normal → { terminal_id } volta a maquininha ao modo normal (sem totem) (admin)
-//   configurar  → { terminal_id?, terminal_nome?, opcoes? }                    (admin)
-//   equipe_totem→ { login, nome, senha? } cria/libera o login do tablet        (admin)
+//   papel       → quem está usando, loja(s) e modo (totem ou balcão)
+//   inicio      → { loja? } produtos da loja, caixa, maquininha, desconto máximo
+//   cobrar      → { chave, loja?, itens:[{id,q}] | comanda_id, forma: pix|debito|credito|dinheiro|fiado,
+//                   manual?, recebido?, desconto?:{valor|pct, motivo}, autoriza?:{login,senha},
+//                   fiado_cliente_id?, autoriza_fiado?:{login,senha} }
+//   situacao / desistir → { id } cobrança na maquininha
+//   avisos      → pedidos do totem esperando no balcão (portal)                  (admin, driver)
+//   caixa_ver / caixa_abrir / caixa_fechar → caixa do totem (portal e tablet) ou, com { modo:'balcao', loja },
+//                 o caixa do próprio funcionário. Fechar pede a senha sempre. O CEO fecha qualquer caixa com { id }.
+//   entregue / receber / cancelar_dinheiro → pedidos do totem no balcão
+//   comandas, comanda_abrir {loja,nome}, comanda_itens {id,versao,itens}, comanda_renomear {id,nome},
+//   comanda_cancelar {id, motivo, autoriza?}                                    (funcionários)
+//   fiado_clientes {busca?}, fiado_cliente_salvar {id?,nome,telefone,obs,limite?}, fiado_extrato {id},
+//   fiado_pagar {id, valor, forma, loja}                                         (funcionários)
+//   fiado_limite {id, limite, bloqueado?}                                       (CEO)
+//   painel {mes}, equipe_lista, funcionario_salvar {login,nome,loja,senha?}, funcionario_ativo {email,ativo}
+//   caixa_relatorio {mes, loja?}, caixa_vendas {id}, config_ver, terminais, modo_pdv, modo_normal,
+//   configurar {terminal_id?, opcoes?}, equipe_totem {login,nome,senha?}       (CEO)
 
 const SB_URL = (Deno.env.get('SUPABASE_URL') || '').replace(/\/+$/, '');
 
@@ -68,9 +69,15 @@ const CUPOM_FISCAL = (Deno.env.get('TOTEM_CUPOM_FISCAL') || '').trim().toLowerCa
 const ORIGENS = (Deno.env.get('TOTEM_ORIGENS') || 'https://k10delivery.com.br,https://www.k10delivery.com.br')
   .split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean);
 
+const LOJAS = ['k10', 'k11'];
+const NOME_LOJA: Record<string, string> = { k10: 'K10', k11: 'K11' };
+const OPERADORES = ['admin', 'driver', 'gerente', 'caixa'];   // podem vender no balcão
 const MAX_LINHAS = 30;
+const MAX_LINHAS_BALCAO = 60;
 const MAX_QTD = 50;
+const MAX_QTD_BALCAO = 500;
 const MAX_TOTAL = 300000;          // R$ 3.000,00 por compra no totem
+const MAX_TOTAL_BALCAO = 2000000;  // R$ 20.000,00 por venda no balcão
 const EXPIRA = 'PT5M';             // a maquininha espera o cliente pagar por até 5 minutos
 const CATEGORIAS_FORA = ['tabacaria'];
 const FORMAS: Record<string, { tipo: string; nome: string }> = {
@@ -78,11 +85,13 @@ const FORMAS: Record<string, { tipo: string; nome: string }> = {
   debito: { tipo: 'debit_card', nome: 'Débito' },
   credito: { tipo: 'credit_card', nome: 'Crédito' },
   dinheiro: { tipo: '', nome: 'Dinheiro' },          // pago no balcão, sem maquininha
+  fiado: { tipo: '', nome: 'Fiado' },                // só no balcão, com cliente cadastrado
 };
-const DINHEIRO_EXPIRA_H = 4;       // pedido em dinheiro não pago no balcão some depois de 4 horas
+const FORMAS_CAIXA = ['pix', 'debito', 'credito', 'dinheiro', 'fiado'];
+const DINHEIRO_EXPIRA_H = 4;       // pedido em dinheiro do totem não pago no balcão some depois de 4 horas
 // mostrar_todos: todas as mercadorias ativas aparecem no totem (inclusive tabacaria), sem conferir estoque.
-// É o padrão porque quem passa as vendas no totem é a própria equipe da K10.
-const OPCOES_PADRAO = { mostrar_todos: true, mostrar_sem_estoque: false, inatividade_s: 60, imprimir_itens: false, ocultar: [] as string[] };
+// desconto_max_pct: desconto que o funcionário dá sozinho; acima disso, só com a senha do CEO.
+const OPCOES_PADRAO = { mostrar_todos: true, mostrar_sem_estoque: false, inatividade_s: 60, imprimir_itens: false, ocultar: [] as string[], desconto_max_pct: 10 };
 const MAX_FALHAS_SENHA = 5;
 const BLOQUEIO_MIN = 15;
 
@@ -103,6 +112,14 @@ const brl = (centavos: number) => 'R$ ' + reais(centavos).replace('.', ',');
 const agoraIso = () => new Date().toISOString();
 const uuidOk = (v: unknown) => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const texto = (v: unknown, max: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+const diaCuiaba = (iso: string | Date) => new Date(new Date(iso).getTime() - 4 * 3600000).toISOString().slice(0, 10);
+function limitesDoMes(mesTxt: unknown) {
+  const mes = /^\d{4}-\d{2}$/.test(String(mesTxt || '')) ? String(mesTxt) : new Date(Date.now() - 4 * 3600000).toISOString().slice(0, 7);
+  const [a, m] = mes.split('-').map(Number);
+  // meia-noite em Cuiabá (UTC-4)
+  return { mes, ini: new Date(Date.UTC(a, m - 1, 1, 4)).toISOString(), fim: new Date(Date.UTC(a, m, 1, 4)).toISOString() };
+}
 
 /* ---------------- CORS ---------------- */
 function cabecalhos(req: Request): Record<string, string> {
@@ -133,22 +150,44 @@ async function banco(caminho: string, op: Opcoes = {}): Promise<any> {
     headers: h,
     body: op.body === undefined ? undefined : JSON.stringify(op.body),
   });
-  const texto = await r.text();
+  const corpo = await r.text();
   let j: any = null;
-  try { j = texto ? JSON.parse(texto) : null; } catch (_) { j = null; }
+  try { j = corpo ? JSON.parse(corpo) : null; } catch (_) { j = null; }
   if (!r.ok) {
     const msg = String((j && (j.message || j.hint)) || r.status);
-    if (/k10_totem/.test(msg) && /(does not exist|schema cache|não existe|could not find)/i.test(msg)) {
-      throw new Falha(503, 'Falta criar as tabelas do totem: rode o arquivo supabase/k10_totem.sql no SQL Editor do Supabase.');
+    if (/k10_(totem|comandas|fiado)/.test(msg) && /(does not exist|schema cache|não existe|could not find)/i.test(msg)) {
+      throw new Falha(503, 'Falta atualizar o banco: rode o arquivo supabase/k10_autoatendimento.sql no SQL Editor do Supabase.');
     }
-    throw new Falha(r.status === 409 ? 409 : 500, 'Banco de dados: ' + msg);
+    if (/(column|coluna).*(tipo|loja|canal|operador|desconto)/i.test(msg) && /(does not exist|não existe|could not find)/i.test(msg)) {
+      throw new Falha(503, 'Falta atualizar o banco: rode o arquivo supabase/k10_autoatendimento.sql no SQL Editor do Supabase.');
+    }
+    throw new Falha(r.status === 409 ? 409 : 500, 'Banco de dados: ' + msg, { codigo_banco: j && j.code });
   }
   return j;
 }
 const q = encodeURIComponent;
+const um = (l: any) => (Array.isArray(l) ? l[0] || null : l || null);
 
 /* ---------------- quem está chamando ---------------- */
-type Pessoa = { email: string; login: string; nome: string; papel: string };
+type Pessoa = { email: string; login: string; nome: string; papel: string; loja: string };
+function lojaPadrao(papel: string, loja: unknown): string {
+  const l = String(loja || '');
+  if (l === 'k10' || l === 'k11' || l === 'ambas') return l;
+  return papel === 'admin' ? 'ambas' : papel === 'gerente' ? 'k11' : 'k10';
+}
+function pessoaDe(e: any, email: string): Pessoa {
+  const papel = String(e.papel || '');
+  return { email, login: String(e.login || email.split('@')[0]), nome: String(e.nome || e.login || email.split('@')[0]), papel, loja: lojaPadrao(papel, e.loja) };
+}
+async function equipeDe(email: string): Promise<any> {
+  try {
+    return um(await banco('k10_equipe?select=email,login,nome,papel,ativo,loja&email=eq.' + q(email)));
+  } catch (e) {
+    // banco ainda sem a coluna "loja": segue sem ela
+    if (e instanceof Falha && e.status === 503) return um(await banco('k10_equipe?select=email,login,nome,papel,ativo&email=eq.' + q(email)));
+    throw e;
+  }
+}
 async function quemChama(req: Request): Promise<Pessoa> {
   const jwt = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
   if (!jwt || jwt.split('.').length !== 3) throw new Falha(401, 'Sessão expirada. Entre de novo.');
@@ -157,13 +196,25 @@ async function quemChama(req: Request): Promise<Pessoa> {
   const u = await r.json().catch(() => ({}));
   const email = String(u?.email || '').trim().toLowerCase();
   if (!email) throw new Falha(401, 'Sessão expirada. Entre de novo.');
-  const linhas = await banco('k10_equipe?select=email,login,nome,papel,ativo&email=eq.' + q(email));
-  const e = Array.isArray(linhas) ? linhas[0] : null;
-  if (!e || e.ativo === false) throw new Falha(403, 'Este usuário não tem acesso ao totem.');
-  return { email, login: String(e.login || email.split('@')[0]), nome: String(e.nome || e.login || email.split('@')[0]), papel: String(e.papel || '') };
+  const e = await equipeDe(email);
+  if (!e || e.ativo === false) throw new Falha(403, 'Este usuário não tem acesso ao autoatendimento.');
+  return pessoaDe(e, email);
 }
+function lojasDe(p: Pessoa): string[] {
+  if (p.papel === 'totem') return ['k10'];
+  if (p.papel === 'admin' || p.loja === 'ambas') return LOJAS.slice();
+  return [p.loja === 'k11' ? 'k11' : 'k10'];
+}
+/** loja em que a pessoa está vendendo: a pedida, se ela puder; senão a dela */
+function lojaDa(p: Pessoa, b: any): string {
+  const l = String(b && b.loja || '');
+  const pode = lojasDe(p);
+  if (l && !pode.includes(l)) throw new Falha(403, 'Você não vende na ' + (NOME_LOJA[l] || l) + '.');
+  return l && pode.includes(l) ? l : pode[0];
+}
+const ehOperador = (p: Pessoa) => OPERADORES.includes(p.papel);
 
-/* ---------------- usuário e senha de quem mexe no caixa ---------------- */
+/* ---------------- usuário e senha (caixa e autorização do CEO) ---------------- */
 function chavesPublicas(): string[] {
   const l: string[] = [];
   try { const pub = JSON.parse(Deno.env.get('SUPABASE_PUBLISHABLE_KEYS') || '{}'); for (const v of Object.values(pub)) if (typeof v === 'string' && v) l.push(v); } catch (_) { /* sem chaves novas */ }
@@ -172,16 +223,16 @@ function chavesPublicas(): string[] {
   if (SB_KEY) l.push(SB_KEY);
   return [...new Set(l)];
 }
-/** confere usuário e senha (com trava de 5 erros por 15 min) e devolve a pessoa, que precisa ser CEO ou equipe K10 */
-async function conferirOperador(chamador: Pessoa, b: any): Promise<Pessoa> {
-  const login = String(b.login || '').trim().toLowerCase() || (chamador.papel !== 'totem' ? chamador.email : '');
-  const senha = typeof b.senha === 'string' ? b.senha : '';
-  if (!login || !senha) throw new Falha(400, 'Informe o usuário e a senha de quem está no caixa.', { senha: false });
+/** confere usuário e senha (com trava de 5 erros por 15 min) e devolve a pessoa da equipe */
+async function conferirSenha(dominio: string, loginTxt: unknown, senhaTxt: unknown): Promise<Pessoa> {
+  const login = String(loginTxt || '').trim().toLowerCase();
+  const senha = typeof senhaTxt === 'string' ? senhaTxt : '';
+  if (!login || !senha) throw new Falha(400, 'Informe o usuário e a senha.', { senha: false });
   if (login.length > 120 || senha.length > 200) throw new Falha(400, 'Usuário ou senha inválidos.', { senha: false });
-  const email = login.includes('@') ? login : login + '@' + (chamador.email.split('@')[1] || 'k10delivery.app');
+  const email = login.includes('@') ? login : login + '@' + (dominio || 'k10delivery.app');
   const chave = 'caixa:' + email;
   const tr = await banco('k10_nfce_trava?select=falhas,bloqueado_ate&usuario=eq.' + q(chave)).catch(() => null);
-  const t = Array.isArray(tr) ? tr[0] : null;
+  const t = um(tr);
   if (t && t.bloqueado_ate && new Date(t.bloqueado_ate).getTime() > Date.now()) {
     const min = Math.max(1, Math.ceil((new Date(t.bloqueado_ate).getTime() - Date.now()) / 60000));
     throw new Falha(429, `Senha errada muitas vezes para este usuário. Aguarde ${min} min.`, { senha: false });
@@ -203,64 +254,88 @@ async function conferirOperador(chamador: Pessoa, b: any): Promise<Pessoa> {
   if (!sessao) {
     if (!recusou) throw new Falha(503, 'Não consegui conferir a senha agora. Tente de novo.');
     const falhas = ((t && Number(t.falhas)) || 0) + 1;
-    if (falhas >= MAX_FALHAS_SENHA) { await gravar(0, new Date(Date.now() + BLOQUEIO_MIN * 60000).toISOString()); throw new Falha(429, `Senha errada ${MAX_FALHAS_SENHA} vezes. O caixa fica bloqueado para este usuário por ${BLOQUEIO_MIN} minutos.`, { senha: false }); }
+    if (falhas >= MAX_FALHAS_SENHA) { await gravar(0, new Date(Date.now() + BLOQUEIO_MIN * 60000).toISOString()); throw new Falha(429, `Senha errada ${MAX_FALHAS_SENHA} vezes. Este usuário fica bloqueado por ${BLOQUEIO_MIN} minutos.`, { senha: false }); }
     await gravar(falhas, null);
     throw new Falha(403, 'Usuário ou senha incorretos.', { senha: false });
   }
   // a conferência não deixa sessão aberta
   try { await fetch(SB_URL + '/auth/v1/logout', { method: 'POST', headers: { apikey: chavesPublicas()[0], Authorization: 'Bearer ' + sessao.access_token } }); } catch (_) { /* segue */ }
   if (t && (Number(t.falhas) || t.bloqueado_ate)) await gravar(0, null);
-  const linhas = await banco('k10_equipe?select=email,login,nome,papel,ativo&email=eq.' + q(email));
-  const e = Array.isArray(linhas) ? linhas[0] : null;
-  if (!e || e.ativo === false || !['admin', 'driver'].includes(String(e.papel))) throw new Falha(403, 'Este usuário não pode mexer no caixa. Use o usuário do CEO ou da equipe K10.', { senha: false });
-  return { email, login: String(e.login || login), nome: String(e.nome || e.login || login), papel: String(e.papel) };
+  const e = await equipeDe(email);
+  if (!e || e.ativo === false) throw new Falha(403, 'Este usuário não tem acesso.', { senha: false });
+  return pessoaDe(e, email);
+}
+/** quem mexe no caixa: no tablet do totem, alguém da equipe da K10; no balcão, a própria pessoa */
+async function conferirOperador(chamador: Pessoa, b: any): Promise<Pessoa> {
+  const login = String(b.login || '').trim().toLowerCase() || (chamador.papel !== 'totem' ? chamador.email : '');
+  if (!login) throw new Falha(400, 'Informe o usuário e a senha de quem está no caixa.', { senha: false });
+  const p = await conferirSenha(chamador.email.split('@')[1], login, b.senha);
+  if (!ehOperador(p)) throw new Falha(403, 'Este usuário não pode mexer no caixa.', { senha: false });
+  if (chamador.papel === 'totem' && !lojasDe(p).includes('k10')) throw new Falha(403, 'Este usuário é da K11. No caixa do totem entra a equipe da K10.', { senha: false });
+  if (chamador.papel !== 'totem' && p.email !== chamador.email && chamador.papel !== 'admin') throw new Falha(403, 'Use a sua própria senha.', { senha: false });
+  return p;
+}
+/** autorização do CEO (desconto acima do limite, fiado acima do limite, cancelar comanda com itens) */
+async function conferirCeo(chamador: Pessoa, a: any, para: string): Promise<Pessoa> {
+  if (!a || typeof a !== 'object' || !a.senha) throw new Falha(403, 'Precisa da senha do CEO para ' + para + '.', { precisa_ceo: true });
+  const p = await conferirSenha(chamador.email.split('@')[1], a.login, a.senha).catch((e) => {
+    if (e instanceof Falha) throw new Falha(e.status === 400 ? 403 : e.status, e.message, { precisa_ceo: true, senha: false });
+    throw e;
+  });
+  if (p.papel !== 'admin') throw new Falha(403, 'Só o CEO pode autorizar ' + para + '.', { precisa_ceo: true, senha: false });
+  return p;
 }
 
 /* ---------------- configuração ---------------- */
 type Config = { terminal_id: string | null; terminal_nome: string | null; opcoes: typeof OPCOES_PADRAO };
 async function lerConfig(): Promise<Config> {
-  const linhas = await banco('k10_totem_config?select=terminal_id,terminal_nome,opcoes&id=eq.1');
-  const c = Array.isArray(linhas) && linhas[0] ? linhas[0] : {};
+  const c = um(await banco('k10_totem_config?select=terminal_id,terminal_nome,opcoes&id=eq.1')) || {};
   const o = Object.assign({}, OPCOES_PADRAO, c.opcoes && typeof c.opcoes === 'object' ? c.opcoes : {});
   o.inatividade_s = Math.min(Math.max(Math.round(Number(o.inatividade_s) || 60), 20), 600);
   o.ocultar = Array.isArray(o.ocultar) ? o.ocultar.map(String).slice(0, 200) : [];
+  const pct = Number(o.desconto_max_pct);
+  o.desconto_max_pct = Number.isFinite(pct) ? Math.min(Math.max(Math.round(pct * 10) / 10, 0), 100) : OPCOES_PADRAO.desconto_max_pct;
   return { terminal_id: c.terminal_id || null, terminal_nome: c.terminal_nome || null, opcoes: o };
 }
 
 async function lojaPausada(): Promise<boolean> {
-  const l = await banco('k10_loja?select=pausada&id=eq.1');
-  return !!(Array.isArray(l) && l[0] && l[0].pausada);
+  const l = um(await banco('k10_loja?select=pausada&id=eq.1'));
+  return !!(l && l.pausada);
 }
 
-/* ---------------- produtos ---------------- */
+/* ---------------- produtos (preço e estoque da loja) ---------------- */
 type Produto = { id: string; nome: string; descricao: string; categoria: string; marca: string; preco: number; estoque: number | null; ean: string };
 function numero(v: unknown): number | null {
   if (v === null || v === undefined || v === '') return null;
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
 }
-async function produtos(cfg: Config): Promise<Produto[]> {
+async function produtos(cfg: Config, loja = 'k10', balcao = false): Promise<Produto[]> {
   // código de barras: o mesmo do cadastro fiscal (Preços e margem › Editar ou Cupom fiscal K11)
   const [linhas, est] = await Promise.all([
-    banco('k10_catalogo?select=id,publico,ordem&tipo=eq.p&order=ordem.asc'),
+    banco('k10_catalogo?select=id,publico,privado,ordem&tipo=eq.p&order=ordem.asc'),
     banco('k10_estado?select=dados&chave=eq.fiscal').catch(() => null),
   ]);
-  const fiscal = (Array.isArray(est) && est[0] && est[0].dados) || {};
+  const fiscal = (um(est) && um(est).dados) || {};
   const fp = (fiscal && typeof fiscal.produtos === 'object' && fiscal.produtos) || {};
   const fora = new Set(cfg.opcoes.ocultar);
+  // no balcão a equipe vende tudo o que está ativo (inclusive tabacaria), sem travar pelo estoque
+  const todos = balcao || !!cfg.opcoes.mostrar_todos;
   const lista: Produto[] = [];
   for (const l of Array.isArray(linhas) ? linhas : []) {
-    const p = l.publico || {};
+    const p = l.publico || {}, pv = l.privado || {};
     if (p.active === false) continue;
     const categoria = String(p.category || '');
-    const todos = !!cfg.opcoes.mostrar_todos;
-    if ((!todos && CATEGORIAS_FORA.includes(semAcento(categoria))) || fora.has(String(l.id))) continue;
+    if ((!todos && CATEGORIAS_FORA.includes(semAcento(categoria))) || (!balcao && fora.has(String(l.id)))) continue;
     const nome = String(p.name || '').trim();
     if (!nome || (!todos && /cigarr|tabaco|narguil|essencia/.test(semAcento(nome)))) continue;
-    const preco = Math.round(numero(p.price10) ?? numero(p.price) ?? 0);
+    // a K11 não vende cigarro nem isqueiro (as notas desses itens são do CNPJ da K10): tabacaria fica fora da K11
+    if (loja === 'k11' && (CATEGORIAS_FORA.includes(semAcento(categoria)) || /cigarr|isqueiro/.test(semAcento(nome)) || /^bic-/.test(String(l.id)))) continue;
+    const preco10 = Math.round(numero(p.price10) ?? numero(p.price) ?? 0);
+    const preco = loja === 'k11' ? Math.round(numero(pv.price11) ?? preco10) : preco10;
     if (!(preco > 0)) continue;
-    const est = numero(p.stock10);
-    // com "todas as mercadorias" o totem não limita pelo estoque (a baixa continua acontecendo na venda)
+    const est = loja === 'k11' ? numero(pv.stock11) : numero(p.stock10);
+    // com "todas as mercadorias" não limita pelo estoque (a baixa continua acontecendo na venda)
     const estoque = todos || est === null ? null : Math.floor(est);
     if (!todos && (est === null ? !cfg.opcoes.mostrar_sem_estoque : est <= 0)) continue;
     const ean = String((fp[l.id] && fp[l.id].ean) || '').replace(/\D/g, '').slice(0, 14);
@@ -269,11 +344,45 @@ async function produtos(cfg: Config): Promise<Produto[]> {
   return lista;
 }
 
-async function maisVendidos(): Promise<string[]> {
+async function maisVendidos(loja = 'k10'): Promise<string[]> {
   try {
-    const r = await banco('rpc/k10_totem_mais_vendidos', { method: 'POST', body: { p_dias: 45 } });
+    const r = await banco('rpc/k10_auto_mais_vendidos', { method: 'POST', body: { p_loja: loja, p_dias: 45 } });
     return (Array.isArray(r) ? r : []).map((x: any) => String(x.id));
-  } catch (_) { return []; }
+  } catch (_) {
+    try {
+      const r = await banco('rpc/k10_totem_mais_vendidos', { method: 'POST', body: { p_dias: 45 } });
+      return (Array.isArray(r) ? r : []).map((x: any) => String(x.id));
+    } catch (_2) { return []; }
+  }
+}
+
+/** confere a lista de itens (ids e quantidades) e devolve os itens com nome e preço da loja */
+function montarItens(lista: Produto[], pedidos: unknown, balcao: boolean) {
+  const arr = Array.isArray(pedidos) ? pedidos : [];
+  if (!arr.length) throw new Falha(400, 'O carrinho está vazio.');
+  const maxL = balcao ? MAX_LINHAS_BALCAO : MAX_LINHAS, maxQ = balcao ? MAX_QTD_BALCAO : MAX_QTD;
+  if (arr.length > maxL) throw new Falha(400, 'Muitos itens diferentes. Divida em duas vendas.');
+  const porId = new Map(lista.map((x) => [x.id, x]));
+  const somados = new Map<string, number>();
+  for (const it of arr) {
+    const id = String(it && it.id || '');
+    const n = Math.floor(Number(it && it.q));
+    if (!id || !Number.isFinite(n) || n < 1 || n > maxQ) throw new Falha(400, 'Quantidade inválida no carrinho.');
+    somados.set(id, (somados.get(id) || 0) + n);
+  }
+  const itens: any[] = [];
+  let total = 0;
+  for (const [id, n] of somados) {
+    const pr = porId.get(id);
+    if (!pr) throw new Falha(409, 'Um produto do carrinho acabou ou saiu da venda. Confira o carrinho.', { indisponivel: id });
+    if (n > maxQ) throw new Falha(400, 'Quantidade grande demais de ' + pr.nome + '.');
+    if (pr.estoque !== null && pr.estoque < n) {
+      throw new Falha(409, pr.estoque > 0 ? `Só temos ${pr.estoque} de ${pr.nome} agora.` : `${pr.nome} acabou.`, { indisponivel: id, disponivel: pr.estoque });
+    }
+    itens.push({ id, nome: pr.nome, q: n, preco: pr.preco, total: pr.preco * n });
+    total += pr.preco * n;
+  }
+  return { itens, total };
 }
 
 /* ---------------- Mercado Pago ---------------- */
@@ -300,28 +409,27 @@ function mensagemMp(j: any): string {
 function explicarErroMp(http: number, j: any): string {
   const m = mensagemMp(j);
   if (http === 401 || http === 403) return 'O Mercado Pago recusou o Access Token (' + m + '). Confira o token nos secrets do Supabase.';
-  if (/terminal/i.test(m) && /(not found|invalid|nao encontrado|não encontrado)/i.test(m)) return 'A maquininha escolhida não foi encontrada nesta conta do Mercado Pago. Escolha a maquininha de novo no portal (aba Totem K10).';
-  if (/pdv|operating.?mode|standalone/i.test(m)) return 'A maquininha não está no modo PDV (integrado). Ligue o modo PDV no portal (aba Totem K10) e reinicie a maquininha.';
+  if (/terminal/i.test(m) && /(not found|invalid|nao encontrado|não encontrado)/i.test(m)) return 'A maquininha escolhida não foi encontrada nesta conta do Mercado Pago. Escolha a maquininha de novo no portal (aba Autoatendimento).';
+  if (/pdv|operating.?mode|standalone/i.test(m)) return 'A maquininha não está no modo PDV (integrado). Ligue o modo PDV no portal (aba Autoatendimento) e reinicie a maquininha.';
   if (/(busy|in use|queued|already.*(order|queue)|pending order)/i.test(m)) return 'A maquininha já está com outra cobrança aberta. Cancele na maquininha e tente de novo.';
   return 'O Mercado Pago não aceitou a cobrança (' + m + ').';
 }
 /** erro de configuração: o cliente vê uma frase simples; o detalhe técnico fica gravado para o CEO */
 function paraCliente(msg: string): string {
-  return /Access Token|não foi encontrada|modo PDV|outra cobrança aberta/.test(msg) ? msg.replace(/ Confira o token nos secrets do Supabase\.| Escolha a maquininha de novo no portal \(aba Totem K10\)\.| Ligue o modo PDV no portal \(aba Totem K10\) e reinicie a maquininha\./, ' Peça ajuda no balcão ou pague em dinheiro.')
+  return /Access Token|não foi encontrada|modo PDV|outra cobrança aberta/.test(msg) ? msg.replace(/ Confira o token nos secrets do Supabase\.| Escolha a maquininha de novo no portal \(aba Autoatendimento\)\.| Ligue o modo PDV no portal \(aba Autoatendimento\) e reinicie a maquininha\./, ' Peça ajuda no balcão ou pague em dinheiro.')
     : 'A maquininha não aceitou a cobrança agora. Peça ajuda no balcão ou pague em dinheiro.';
 }
 
 /* ---------------- cobranças ---------------- */
 async function buscarCobranca(id: unknown) {
   if (!uuidOk(id)) throw new Falha(400, 'Cobrança inválida.');
-  const linhas = await banco('k10_totem_cobrancas?select=*&id=eq.' + q(String(id)));
-  const c = Array.isArray(linhas) ? linhas[0] : null;
+  const c = um(await banco('k10_totem_cobrancas?select=*&id=eq.' + q(String(id))));
   if (!c) throw new Falha(404, 'Cobrança não encontrada.');
   return c;
 }
 async function atualizar(id: string, campos: Record<string, unknown>) {
   const r = await banco('k10_totem_cobrancas?id=eq.' + q(id), { method: 'PATCH', prefer: 'return=representation', body: { ...campos, atualizado_em: agoraIso() } });
-  return Array.isArray(r) ? r[0] : r;
+  return um(r);
 }
 
 function paraTela(c: any) {
@@ -329,6 +437,10 @@ function paraTela(c: any) {
     id: c.id, codigo: c.codigo, status: c.status, forma: c.forma, total: c.total, itens: c.itens || [],
     mensagem: c.mensagem || '', mp_status: c.mp_status || '', criado_em: c.criado_em, pago_em: c.pago_em,
     entregue_em: c.entregue_em, entregue_por: c.entregue_por, pedido: !!c.pedido_id, recebido_por: c.recebido_por || null,
+    loja: c.loja || 'k10', canal: c.canal || 'totem', operador: c.operador_nome || null,
+    subtotal: c.subtotal ?? c.total, desconto: c.desconto || 0, desconto_autorizado_por: c.desconto_autorizado_por || null,
+    recebido: c.recebido ?? null, troco: c.recebido != null ? Math.max(0, c.recebido - c.total) : null,
+    fiado_cliente_id: c.fiado_cliente_id || null, comanda_id: c.comanda_id || null, manual: !!(c.extras && c.extras.manual),
   };
 }
 
@@ -347,6 +459,10 @@ async function conferir(c: any): Promise<any> {
     const idade = Date.now() - new Date(c.criado_em).getTime();
     return idade > DINHEIRO_EXPIRA_H * 3600000 ? await atualizar(c.id, { status: 'expirado', mensagem: 'Não foi pago no balcão.' }) : c;
   }
+  if (c.forma === 'fiado') {
+    const idade = Date.now() - new Date(c.criado_em).getTime();
+    return idade > 300000 ? await atualizar(c.id, { status: 'falhou', mensagem: 'A venda no fiado não foi confirmada.' }) : c;
+  }
   if (!c.mp_order_id) {
     const idade = Date.now() - new Date(c.criado_em).getTime();
     return idade > 180000 ? await atualizar(c.id, { status: 'falhou', mensagem: 'A cobrança não chegou na maquininha. Se o cliente pagou, confira no app do Mercado Pago.' }) : c;
@@ -360,7 +476,9 @@ async function conferir(c: any): Promise<any> {
   const det = String(pg.status_detail || j.status_detail || '');
   const base = { mp_status: st, mp_detalhe: [pg.status, det].filter(Boolean).join(' · ').slice(0, 200) || null };
   if (st === 'processed' || (st === 'action_required' && /^(processed|accredited|approved)$/.test(String(pg.status || '')))) {
-    const novo = await atualizar(c.id, { ...base, status: 'pago', pago_em: agoraIso(), mensagem: null });
+    // no balcão o próprio funcionário entrega na hora
+    const entrega = c.canal === 'balcao' ? { entregue_em: agoraIso(), entregue_por: c.operador_nome || c.criado_por } : {};
+    const novo = await atualizar(c.id, { ...base, ...entrega, status: 'pago', pago_em: agoraIso(), mensagem: null });
     return await registrarPago(novo);
   }
   if (st === 'failed') return await atualizar(c.id, { ...base, status: 'falhou', mensagem: MOTIVOS_FALHA[det] || 'Pagamento não aprovado na maquininha.' });
@@ -371,7 +489,7 @@ async function conferir(c: any): Promise<any> {
   return c;
 }
 
-/** venda paga: grava o pedido (retirada na K10) e baixa o estoque, uma vez só */
+/** venda paga: grava o pedido (retirada na loja da venda) e baixa o estoque, uma vez só */
 async function registrarPago(c: any): Promise<any> {
   let atual = c;
   try {
@@ -383,14 +501,14 @@ async function registrarPago(c: any): Promise<any> {
   }
   const extras = Object.assign({}, atual.extras || {});
   let mudou = false;
-  if (!extras.impresso) {
+  if (!extras.impresso && atual.mp_order_id) {
     const cfg = await lerConfig().catch(() => null);
     if (cfg && cfg.opcoes.imprimir_itens && cfg.terminal_id) {
       extras.impresso = await imprimirItens(atual, cfg.terminal_id);
       mudou = true;
     }
   }
-  if (CUPOM_FISCAL && !extras.cupom) { extras.cupom = emitirCupomFiscal(atual); mudou = true; }
+  if (CUPOM_FISCAL && !extras.cupom && atual.canal !== 'balcao') { extras.cupom = emitirCupomFiscal(atual); mudou = true; }
   if (mudou) atual = await atualizar(atual.id, { extras });
   return atual;
 }
@@ -411,21 +529,29 @@ async function imprimirItens(c: any, terminal: string): Promise<string> {
 }
 
 /**
- * CUPOM FISCAL DA K10 (desligado até o CNPJ da K10 ser regularizado).
- * Com TOTEM_CUPOM_FISCAL=sim cada venda paga fica marcada como "pendente" e aparece no painel.
- * Quando o CNPJ e o certificado da K10 estiverem prontos na Focus NFe, a emissão entra aqui
- * (mesma lógica da função k10-nfce, com o CNPJ e o token da K10).
+ * CUPOM FISCAL DA K10 (desligado até o CNPJ da K10 ser regularizado). Sem nota fiscal no balcão por enquanto.
+ * Com TOTEM_CUPOM_FISCAL=sim cada venda paga do totem fica marcada como "pendente" e aparece no painel.
  */
 function emitirCupomFiscal(_c: any) {
   return { status: 'pendente', em: agoraIso() };
 }
 
-async function fecharAbertas(terminal: string) {
+/**
+ * antes de mandar uma cobrança nova para a maquininha: fecha as cobranças abertas DESTE caixa
+ * (a pessoa desistiu e começou outra). Se a maquininha está com a cobrança de OUTRO caixa
+ * (o totem e o balcão usam a mesma Point), não atropela: pede para esperar.
+ */
+async function fecharAbertas(terminal: string, caixaId: string) {
   const desde = new Date(Date.now() - 30 * 60000).toISOString();
-  const abertas = await banco('k10_totem_cobrancas?select=*&forma=neq.dinheiro&status=in.(aguardando,cancelando)&terminal_id=eq.' + q(terminal) + '&criado_em=gte.' + q(desde) + '&order=criado_em.desc&limit=5');
+  const abertas = await banco('k10_totem_cobrancas?select=*&forma=in.(pix,debito,credito)&status=in.(aguardando,cancelando)&terminal_id=eq.' + q(terminal) + '&criado_em=gte.' + q(desde) + '&order=criado_em.desc&limit=8');
   for (let c of Array.isArray(abertas) ? abertas : []) {
     c = await conferir(c);
     if (FINAIS.includes(c.status)) continue;
+    if (c.caixa_id !== caixaId) {
+      if (Date.now() - new Date(c.criado_em).getTime() < 5 * 60000) {
+        throw new Falha(409, 'A maquininha está com outra cobrança (' + c.codigo + (c.canal === 'totem' ? ', do totem' : ', do balcão') + '). Espere terminar ou use outra forma de pagamento.', { maquininha_ocupada: true });
+      }
+    }
     if (c.mp_order_id) {
       const r = await mp('POST', '/v1/orders/' + encodeURIComponent(c.mp_order_id) + '/cancel', undefined,
         { 'X-Idempotency-Key': 'cancel-' + c.id, 'x-allow-cancelable-status': 'at_terminal' });
@@ -444,70 +570,144 @@ async function fecharAbertas(terminal: string) {
   }
 }
 
+/** desconto pedido no balcão: valor em centavos ou porcentagem; acima do limite só com a senha do CEO */
+async function calcularDesconto(p: Pessoa, b: any, subtotal: number, cfg: Config) {
+  const d = b.desconto && typeof b.desconto === 'object' ? b.desconto : null;
+  if (!d) return { desconto: 0, motivo: null as string | null, autorizado: null as string | null };
+  let valor = 0;
+  if (d.pct !== undefined && d.pct !== null && d.pct !== '') {
+    const pct = Number(d.pct);
+    if (!Number.isFinite(pct) || pct <= 0 || pct >= 100) throw new Falha(400, 'Desconto inválido.');
+    valor = Math.round(subtotal * pct / 100);
+  } else {
+    valor = Math.round(Number(d.valor));
+    if (!Number.isFinite(valor) || valor < 0) throw new Falha(400, 'Desconto inválido.');
+  }
+  if (!valor) return { desconto: 0, motivo: null, autorizado: null };
+  if (valor >= subtotal) throw new Falha(400, 'O desconto não pode ser igual ou maior que a venda.');
+  const motivo = texto(d.motivo, 120) || null;
+  const maxPct = cfg.opcoes.desconto_max_pct;
+  const max = Math.floor(subtotal * maxPct / 100);
+  let autorizado: string | null = null;
+  if (valor > max) {
+    if (!b.autoriza) {
+      throw new Falha(403, `Desconto acima de ${String(maxPct).replace('.', ',')}% (${brl(max)}) só com a senha do CEO.`, { precisa_ceo: true, desconto_max: max, desconto_max_pct: maxPct });
+    }
+    const ceo = await conferirCeo(p, b.autoriza, 'este desconto');
+    autorizado = ceo.nome;
+  }
+  return { desconto: valor, motivo, autorizado };
+}
+
 async function cobrar(p: Pessoa, b: any) {
   const chave = String(b.chave || '');
-  if (!uuidOk(chave)) throw new Falha(400, 'Compra inválida. Toque em Finalizar compra de novo.');
-  const ja = await banco('k10_totem_cobrancas?select=*&id=eq.' + q(chave));
-  if (Array.isArray(ja) && ja[0]) {
+  if (!uuidOk(chave)) throw new Falha(400, 'Venda inválida. Toque em Finalizar de novo.');
+  const ja = um(await banco('k10_totem_cobrancas?select=*&id=eq.' + q(chave)));
+  if (ja) {
     // mesma compra de novo (ex.: a internet caiu ao enviar): reenvia com a mesma chave, sem duplicar
-    const c = await conferir(ja[0]);
-    if (c.status === 'aguardando' && !c.mp_order_id && c.forma !== 'dinheiro') return { cobranca: paraTela(await enviarOrdem(c)) };
+    const c = await conferir(ja);
+    if (c.status === 'aguardando' && !c.mp_order_id && ['pix', 'debito', 'credito'].includes(c.forma) && c.terminal_id) return { cobranca: paraTela(await enviarOrdem(c)) };
     return { cobranca: paraTela(c) };
   }
-
   const forma = String(b.forma || '');
-  if (!FORMAS[forma]) throw new Falha(400, 'Escolha Pix, débito, crédito ou dinheiro.');
-  if (await lojaPausada()) throw new Falha(423, 'A K10 está fechada agora. Voltamos já!');
-  const caixa = await caixaAberto();
-  if (!caixa) throw new Falha(423, 'O caixa do totem está fechado. Peça ajuda no balcão.', { caixa_fechado: true });
+  if (!FORMAS[forma]) throw new Falha(400, 'Escolha Pix, débito, crédito, dinheiro ou fiado.');
   const cfg = await lerConfig();
-  if (forma !== 'dinheiro' && !cfg.terminal_id) throw new Falha(503, 'O totem ainda não tem maquininha escolhida. Pague em dinheiro ou peça ajuda no balcão.');
+  return p.papel === 'totem' ? await cobrarTotem(p, b, chave, forma, cfg) : await cobrarBalcao(p, b, chave, forma, cfg);
+}
 
-  const itensPedidos = Array.isArray(b.itens) ? b.itens : [];
-  if (!itensPedidos.length) throw new Falha(400, 'O carrinho está vazio.');
-  if (itensPedidos.length > MAX_LINHAS) throw new Falha(400, 'Muitos itens diferentes. Divida em duas compras.');
-  const lista = await produtos(cfg);
-  const porId = new Map(lista.map((x) => [x.id, x]));
-  const somados = new Map<string, number>();
-  for (const it of itensPedidos) {
-    const id = String(it && it.id || '');
-    const n = Math.floor(Number(it && it.q));
-    if (!id || !Number.isFinite(n) || n < 1 || n > MAX_QTD) throw new Falha(400, 'Quantidade inválida no carrinho.');
-    somados.set(id, (somados.get(id) || 0) + n);
-  }
-  const itens: any[] = [];
-  let total = 0;
-  for (const [id, n] of somados) {
-    const pr = porId.get(id);
-    if (!pr) throw new Falha(409, 'Um produto do carrinho acabou ou saiu do totem. Confira o carrinho.', { indisponivel: id });
-    if (n > MAX_QTD) throw new Falha(400, 'Quantidade grande demais de ' + pr.nome + '.');
-    if (pr.estoque !== null && pr.estoque < n) {
-      throw new Falha(409, pr.estoque > 0 ? `Só temos ${pr.estoque} de ${pr.nome} agora.` : `${pr.nome} acabou.`, { indisponivel: id, disponivel: pr.estoque });
-    }
-    itens.push({ id, nome: pr.nome, q: n, preco: pr.preco, total: pr.preco * n });
-    total += pr.preco * n;
-  }
+/* ---- totem (tablet de autoatendimento da K10): igual a antes ---- */
+async function cobrarTotem(p: Pessoa, b: any, chave: string, forma: string, cfg: Config) {
+  if (forma === 'fiado') throw new Falha(400, 'Fiado só no balcão.');
+  if (await lojaPausada()) throw new Falha(423, 'A K10 está fechada agora. Voltamos já!');
+  const caixa = await caixaTotem();
+  if (!caixa) throw new Falha(423, 'O caixa do totem está fechado. Peça ajuda no balcão.', { caixa_fechado: true });
+  if (forma !== 'dinheiro' && !cfg.terminal_id) throw new Falha(503, 'O totem ainda não tem maquininha escolhida. Pague em dinheiro ou peça ajuda no balcão.');
+  const { itens, total } = montarItens(await produtos(cfg, 'k10', false), b.itens, false);
   if (total <= 0) throw new Falha(400, 'O carrinho está vazio.');
   if (total > MAX_TOTAL) throw new Falha(400, 'Compra acima de ' + brl(MAX_TOTAL) + ' no totem. Finalize no balcão.');
-
+  const base = { id: chave, status: 'aguardando', forma, total, subtotal: total, itens, caixa_id: caixa.id, criado_por: p.login, loja: 'k10', canal: 'totem' };
   if (forma === 'dinheiro') {
     // dinheiro: o cliente paga no balcão; a venda só entra quando a equipe marcar "Recebi"
-    const nova = await banco('k10_totem_cobrancas', {
-      method: 'POST', prefer: 'return=representation',
-      body: { id: chave, status: 'aguardando', forma, total, itens, terminal_id: null, caixa_id: caixa.id, criado_por: p.login, mensagem: 'Pagar em dinheiro no balcão.' },
-    });
-    return { cobranca: paraTela(Array.isArray(nova) ? nova[0] : nova) };
+    const nova = await banco('k10_totem_cobrancas', { method: 'POST', prefer: 'return=representation', body: { ...base, terminal_id: null, mensagem: 'Pagar em dinheiro no balcão.' } });
+    return { cobranca: paraTela(um(nova)) };
+  }
+  await fecharAbertas(cfg.terminal_id as string, caixa.id);
+  const nova = await banco('k10_totem_cobrancas', { method: 'POST', prefer: 'return=representation', body: { ...base, terminal_id: cfg.terminal_id } });
+  return { cobranca: paraTela(await enviarOrdem(um(nova))) };
+}
+
+/* ---- balcão (funcionário no computador, celular ou tablet, na loja dele) ---- */
+async function cobrarBalcao(p: Pessoa, b: any, chave: string, forma: string, cfg: Config) {
+  if (!ehOperador(p)) throw new Falha(403, 'Este usuário não pode vender no balcão.');
+  const loja = lojaDa(p, b);
+  const caixa = await caixaBalcao(loja, p.email);
+  if (!caixa) throw new Falha(423, 'Abra o seu caixa da ' + NOME_LOJA[loja] + ' antes de vender.', { caixa_fechado: true });
+
+  // itens: da comanda (guardados no banco) ou do carrinho
+  let comanda: any = null;
+  if (b.comanda_id) {
+    comanda = await buscarComanda(b.comanda_id);
+    if (comanda.loja !== loja) throw new Falha(409, 'Esta comanda é da ' + NOME_LOJA[comanda.loja] + '.');
+    if (comanda.status !== 'aberta') throw new Falha(409, 'Esta comanda já foi ' + (comanda.status === 'fechada' ? 'fechada' : 'cancelada') + '.', { comanda_encerrada: true });
+    const pendente = um(await banco('k10_totem_cobrancas?select=id,codigo,status&comanda_id=eq.' + q(comanda.id) + '&status=in.(aguardando,cancelando)&limit=1'));
+    if (pendente) throw new Falha(409, 'Esta comanda já está sendo paga na maquininha (' + pendente.codigo + '). Espere terminar.');
+  }
+  const { itens, total: subtotal } = montarItens(await produtos(cfg, loja, true), comanda ? comanda.itens : b.itens, true);
+  if (subtotal > MAX_TOTAL_BALCAO) throw new Falha(400, 'Venda acima de ' + brl(MAX_TOTAL_BALCAO) + '. Divida em duas.');
+  const d = await calcularDesconto(p, b, subtotal, cfg);
+  const total = subtotal - d.desconto;
+
+  const base: Record<string, unknown> = {
+    id: chave, status: 'aguardando', forma, total, subtotal, itens, caixa_id: caixa.id, criado_por: p.login, loja, canal: 'balcao',
+    operador_email: p.email, operador_nome: p.nome, desconto: d.desconto, desconto_motivo: d.motivo, desconto_autorizado_por: d.autorizado,
+    comanda_id: comanda ? comanda.id : null, terminal_id: null,
+  };
+  const agora = agoraIso();
+  const pagoAgora = { status: 'pago', pago_em: agora, entregue_em: agora, entregue_por: p.nome, recebido_por: p.nome };
+
+  if (forma === 'dinheiro') {
+    let recebido: number | null = null;
+    if (b.recebido !== undefined && b.recebido !== null && b.recebido !== '') {
+      recebido = Math.round(Number(b.recebido));
+      if (!Number.isFinite(recebido) || recebido < total) throw new Falha(400, 'O valor recebido é menor que o total (' + brl(total) + ').');
+      if (recebido > total + 100000) throw new Falha(400, 'Valor recebido alto demais. Confira.');
+    }
+    const nova = um(await banco('k10_totem_cobrancas', { method: 'POST', prefer: 'return=representation', body: { ...base, ...pagoAgora, recebido } }));
+    return { cobranca: paraTela(await registrarPago(nova)) };
   }
 
-  await fecharAbertas(cfg.terminal_id as string);
+  if (forma === 'fiado') {
+    if (!uuidOk(b.fiado_cliente_id)) throw new Falha(400, 'Escolha o cliente do fiado.');
+    const cli = um(await banco('k10_fiado_saldos?select=*&id=eq.' + q(String(b.fiado_cliente_id))));
+    if (!cli) throw new Falha(404, 'Cliente do fiado não encontrado.');
+    const precisa = cli.bloqueado || cli.limite <= 0 || cli.saldo + total > cli.limite;
+    let autorizado: string | null = null;
+    if (precisa) {
+      const disp = Math.max(0, cli.limite - cli.saldo);
+      const msg = cli.bloqueado ? cli.nome + ' está bloqueado no fiado.' :
+        cli.limite <= 0 ? cli.nome + ' ainda não tem limite de fiado liberado pelo CEO.' :
+        'Passa do limite de ' + cli.nome + ': deve ' + brl(cli.saldo) + ' de ' + brl(cli.limite) + ' (disponível ' + brl(disp) + ').';
+      if (!b.autoriza_fiado) throw new Falha(403, msg + ' Só com a senha do CEO.', { precisa_ceo: true, fiado: { saldo: cli.saldo, limite: cli.limite, disponivel: disp, bloqueado: cli.bloqueado } });
+      autorizado = (await conferirCeo(p, b.autoriza_fiado, 'fiado acima do limite')).nome;
+    }
+    await banco('k10_totem_cobrancas', { method: 'POST', prefer: 'return=minimal', body: { ...base, fiado_cliente_id: cli.id, fiado_autorizado_por: autorizado } });
+    const r = await banco('rpc/k10_fiado_confirmar', { method: 'POST', body: { p_id: chave, p_liberar_acima: !!autorizado } });
+    if (!r || r.ok !== true) {
+      await atualizar(chave, { status: 'falhou', mensagem: 'Fiado recusado: limite do cliente.' });
+      throw new Falha(403, 'Passa do limite de fiado de ' + cli.nome + '. Só com a senha do CEO.', { precisa_ceo: true, fiado: r || {} });
+    }
+    return { cobranca: paraTela(await registrarPago(await buscarCobranca(chave))) };
+  }
 
-  const nova = await banco('k10_totem_cobrancas', {
-    method: 'POST', prefer: 'return=representation',
-    body: { id: chave, status: 'aguardando', forma, total, itens, terminal_id: cfg.terminal_id, caixa_id: caixa.id, criado_por: p.login },
-  });
-  const c = Array.isArray(nova) ? nova[0] : nova;
-
-  return { cobranca: paraTela(await enviarOrdem(c)) };
+  // Pix, débito ou crédito: na Point Pro 3 (só na K10, com a maquininha escolhida) ou lançado à mão
+  const naPoint = loja === 'k10' && !!cfg.terminal_id && !!MP_TOKEN && !b.manual;
+  if (!naPoint) {
+    const nova = um(await banco('k10_totem_cobrancas', { method: 'POST', prefer: 'return=representation', body: { ...base, ...pagoAgora, extras: { manual: true } } }));
+    return { cobranca: paraTela(await registrarPago(nova)) };
+  }
+  await fecharAbertas(cfg.terminal_id as string, caixa.id);
+  const nova = um(await banco('k10_totem_cobrancas', { method: 'POST', prefer: 'return=representation', body: { ...base, terminal_id: cfg.terminal_id } }));
+  return { cobranca: paraTela(await enviarOrdem(nova)) };
 }
 
 /** manda a cobrança para a maquininha (mesma chave de idempotência: reenviar não duplica) */
@@ -522,7 +722,7 @@ async function enviarOrdem(c: any): Promise<any> {
   const tipo = (FORMAS[c.forma] || FORMAS.debito).tipo;
   const corpo = {
     ...base,
-    description: 'K10 autoatendimento ' + c.codigo,
+    description: (c.canal === 'balcao' ? 'K10 balcao ' : 'K10 autoatendimento ') + c.codigo,
     config: {
       point: { terminal_id: c.terminal_id, print_on_terminal: 'seller_ticket' },
       ...(c.forma === 'pix' ? {} : { payment_method: { default_type: tipo } }),
@@ -542,7 +742,7 @@ async function enviarOrdem(c: any): Promise<any> {
     const msg = explicarErroMp(http, j);
     console.error('k10-totem: cobrança recusada', http, mensagemMp(j));
     const f = await atualizar(c.id, { status: 'falhou', mp_status: 'erro_' + http, mensagem: msg.slice(0, 300) });
-    const cli = paraCliente(msg);
+    const cli = c.canal === 'balcao' ? msg : paraCliente(msg);
     throw new Falha(502, cli, { cobranca: { ...paraTela(f), mensagem: cli } });
   }
   return await atualizar(c.id, { mp_order_id: String(j.id), mp_status: String(j.status || 'created'), mensagem: null });
@@ -556,11 +756,11 @@ async function situacao(b: any) {
 async function desistir(b: any) {
   let c = await conferir(await buscarCobranca(b.id));
   if (FINAIS.includes(c.status)) return { cobranca: paraTela(c) };
-  if (!c.mp_order_id || c.forma === 'dinheiro') return { cobranca: paraTela(await atualizar(c.id, { status: 'cancelado', mensagem: 'Compra cancelada no totem.' })) };
+  if (!c.mp_order_id || c.forma === 'dinheiro') return { cobranca: paraTela(await atualizar(c.id, { status: 'cancelado', mensagem: 'Compra cancelada.' })) };
   const r = await mp('POST', '/v1/orders/' + encodeURIComponent(c.mp_order_id) + '/cancel', undefined,
     { 'X-Idempotency-Key': 'cancel-' + c.id, 'x-allow-cancelable-status': 'at_terminal' });
   if (r.http >= 200 && r.http < 300) {
-    c = await atualizar(c.id, { status: r.http === 202 ? 'cancelando' : 'cancelado', mensagem: 'Compra cancelada no totem.' });
+    c = await atualizar(c.id, { status: r.http === 202 ? 'cancelando' : 'cancelado', mensagem: 'Compra cancelada.' });
     if (r.http === 202) { await esperar(1200); c = await conferir(await buscarCobranca(c.id)); }
     return { cobranca: paraTela(c) };
   }
@@ -568,20 +768,20 @@ async function desistir(b: any) {
   return { cobranca: paraTela(c), aviso: 'Toque no X vermelho da maquininha para cancelar.' };
 }
 
-/* ---------------- painel da equipe ---------------- */
+/* ---------------- painel da equipe (pedidos do totem) ---------------- */
 async function avisos() {
   const desde = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
-  const abertas = await banco('k10_totem_cobrancas?select=*&forma=neq.dinheiro&status=in.(aguardando,cancelando)&criado_em=gte.' + q(new Date(Date.now() - 30 * 60000).toISOString()) + '&order=criado_em.asc&limit=4');
+  const abertas = await banco('k10_totem_cobrancas?select=*&forma=in.(pix,debito,credito)&status=in.(aguardando,cancelando)&criado_em=gte.' + q(new Date(Date.now() - 30 * 60000).toISOString()) + '&order=criado_em.asc&limit=6');
   for (const c of Array.isArray(abertas) ? abertas : []) {
     if (Date.now() - new Date(c.atualizado_em).getTime() > 4000) { try { await conferir(c); } catch (_) { /* tenta depois */ } }
   }
   const semPedido = await banco('k10_totem_cobrancas?select=*&status=eq.pago&pedido_id=is.null&limit=3');
   for (const c of Array.isArray(semPedido) ? semPedido : []) { try { await registrarPago(c); } catch (_) { /* tenta depois */ } }
-  const pendentes = await banco('k10_totem_cobrancas?select=*&status=eq.pago&entregue_em=is.null&pago_em=gte.' + q(desde) + '&order=pago_em.asc&limit=30');
-  let aReceber = await banco('k10_totem_cobrancas?select=*&forma=eq.dinheiro&status=eq.aguardando&order=criado_em.asc&limit=30');
+  const pendentes = await banco('k10_totem_cobrancas?select=*&canal=eq.totem&status=eq.pago&entregue_em=is.null&pago_em=gte.' + q(desde) + '&order=pago_em.asc&limit=30');
+  let aReceber = await banco('k10_totem_cobrancas?select=*&canal=eq.totem&forma=eq.dinheiro&status=eq.aguardando&order=criado_em.asc&limit=30');
   aReceber = await Promise.all((aReceber || []).map((c: any) => conferir(c)));
-  const recentes = await banco('k10_totem_cobrancas?select=*&criado_em=gte.' + q(desde) + '&order=criado_em.desc&limit=25');
-  const caixa = await caixaAberto();
+  const recentes = await banco('k10_totem_cobrancas?select=*&canal=eq.totem&criado_em=gte.' + q(desde) + '&order=criado_em.desc&limit=25');
+  const caixa = await caixaTotem();
   return {
     agora: agoraIso(), pendentes: (pendentes || []).map(paraTela), recentes: (recentes || []).map(paraTela),
     a_receber: aReceber.filter((c: any) => c.status === 'aguardando').map(paraTela),
@@ -589,19 +789,19 @@ async function avisos() {
   };
 }
 
-/* ---------------- dinheiro no balcão ---------------- */
+/* ---------------- dinheiro no balcão (pedidos do totem) ---------------- */
 async function receber(p: Pessoa, b: any) {
   const c = await buscarCobranca(b.id);
   if (c.forma !== 'dinheiro') throw new Falha(400, 'Esta compra não é em dinheiro.');
   if (c.status === 'pago') return { cobranca: paraTela(c) };
   if (c.status !== 'aguardando') throw new Falha(409, 'Esta compra já foi ' + (c.status === 'cancelado' ? 'cancelada' : 'encerrada') + '.');
-  if (!(await caixaAberto())) throw new Falha(423, 'Abra o caixa do totem antes de receber.');
+  if (!(await caixaTotem())) throw new Falha(423, 'Abra o caixa do totem antes de receber.');
   // marca como paga só se ainda estiver aguardando (dois atendentes ao mesmo tempo não duplicam)
   const r = await banco('k10_totem_cobrancas?id=eq.' + q(c.id) + '&status=eq.aguardando', {
     method: 'PATCH', prefer: 'return=representation',
     body: { status: 'pago', pago_em: agoraIso(), recebido_por: p.nome, entregue_em: agoraIso(), entregue_por: p.nome, mensagem: null, atualizado_em: agoraIso() },
   });
-  const pago = Array.isArray(r) && r[0] ? r[0] : await buscarCobranca(c.id);
+  const pago = um(r) || await buscarCobranca(c.id);
   return { cobranca: paraTela(await registrarPago(pago)) };
 }
 async function cancelarDinheiro(p: Pessoa, b: any) {
@@ -609,11 +809,19 @@ async function cancelarDinheiro(p: Pessoa, b: any) {
   if (c.forma !== 'dinheiro' || c.status !== 'aguardando') throw new Falha(409, 'Só dá para cancelar pedido em dinheiro ainda não pago.');
   return { cobranca: paraTela(await atualizar(c.id, { status: 'cancelado', mensagem: 'Cancelado no balcão por ' + p.nome + '.' })) };
 }
+async function entregue(p: Pessoa, b: any) {
+  const c = await buscarCobranca(b.id);
+  if (c.status !== 'pago') throw new Falha(409, 'Esta compra não está paga.');
+  if (c.entregue_em) return { cobranca: paraTela(c) };
+  return { cobranca: paraTela(await atualizar(c.id, { entregue_em: agoraIso(), entregue_por: p.nome })) };
+}
 
-/* ---------------- caixa do totem ---------------- */
-async function caixaAberto(): Promise<any> {
-  const l = await banco('k10_totem_caixas?select=*&fechado_em=is.null&order=aberto_em.desc&limit=1');
-  return Array.isArray(l) && l[0] ? l[0] : null;
+/* ---------------- caixas: o do totem e o de cada funcionário ---------------- */
+async function caixaTotem(): Promise<any> {
+  return um(await banco('k10_totem_caixas?select=*&tipo=eq.totem&fechado_em=is.null&order=aberto_em.desc&limit=1'));
+}
+async function caixaBalcao(loja: string, email: string): Promise<any> {
+  return um(await banco('k10_totem_caixas?select=*&tipo=eq.balcao&loja=eq.' + q(loja) + '&operador_email=eq.' + q(email) + '&fechado_em=is.null&limit=1'));
 }
 function centavos(v: unknown, campo: string): number {
   const n = Math.round(Number(v));
@@ -621,41 +829,61 @@ function centavos(v: unknown, campo: string): number {
   return n;
 }
 async function resumoCaixa(cx: any) {
-  const l = await banco('k10_totem_cobrancas?select=forma,status,total&caixa_id=eq.' + q(cx.id));
+  const [l, movs] = await Promise.all([
+    banco('k10_totem_cobrancas?select=forma,status,total,desconto&caixa_id=eq.' + q(cx.id)),
+    banco('k10_fiado_movimentos?select=tipo,valor,forma&tipo=eq.pagamento&caixa_id=eq.' + q(cx.id)).catch(() => []),
+  ]);
   const formas: Record<string, { qtd: number; total: number }> = {};
-  for (const f of Object.keys(FORMAS)) formas[f] = { qtd: 0, total: 0 };
-  let vendas = 0, total = 0, canceladas = 0, aReceber = 0, naMaquininha = 0;
+  for (const f of FORMAS_CAIXA) formas[f] = { qtd: 0, total: 0 };
+  let vendas = 0, total = 0, canceladas = 0, aReceber = 0, naMaquininha = 0, descontos = 0;
   for (const c of Array.isArray(l) ? l : []) {
-    if (c.status === 'pago' && formas[c.forma]) { formas[c.forma].qtd++; formas[c.forma].total += c.total; vendas++; total += c.total; }
+    if (c.status === 'pago' && formas[c.forma]) { formas[c.forma].qtd++; formas[c.forma].total += c.total; vendas++; total += c.total; descontos += c.desconto || 0; }
     else if (c.status === 'aguardando' && c.forma === 'dinheiro') aReceber++;
     else if (c.status === 'aguardando' || c.status === 'cancelando') naMaquininha++;
     else canceladas++;
   }
-  const esperado = (cx.troco_inicial || 0) + formas.dinheiro.total;
-  return { formas, vendas, total, nao_concluidas: canceladas, a_receber: aReceber, na_maquininha: naMaquininha, troco_inicial: cx.troco_inicial || 0, esperado_dinheiro: esperado };
+  const fiadoRecebido: Record<string, { qtd: number; total: number }> = {};
+  for (const f of ['dinheiro', 'pix', 'debito', 'credito']) fiadoRecebido[f] = { qtd: 0, total: 0 };
+  let fiadoRecebidoTotal = 0;
+  for (const m of Array.isArray(movs) ? movs : []) {
+    const f = fiadoRecebido[m.forma] ? m.forma : 'dinheiro';
+    fiadoRecebido[f].qtd++; fiadoRecebido[f].total += m.valor; fiadoRecebidoTotal += m.valor;
+  }
+  const esperado = (cx.troco_inicial || 0) + formas.dinheiro.total + fiadoRecebido.dinheiro.total;
+  return {
+    formas, vendas, total, descontos, nao_concluidas: canceladas, a_receber: aReceber, na_maquininha: naMaquininha,
+    fiado_recebido: fiadoRecebido, fiado_recebido_total: fiadoRecebidoTotal,
+    troco_inicial: cx.troco_inicial || 0, esperado_dinheiro: esperado,
+  };
 }
 function paraCaixa(cx: any, resumo: any) {
   return {
-    id: cx.id, aberto_em: cx.aberto_em, aberto_por: cx.aberto_por, troco_inicial: cx.troco_inicial, fechado_em: cx.fechado_em, fechado_por: cx.fechado_por,
+    id: cx.id, tipo: cx.tipo || 'totem', loja: cx.loja || 'k10', operador: cx.operador_nome || null, operador_email: cx.operador_email || null,
+    aberto_em: cx.aberto_em, aberto_por: cx.aberto_por, troco_inicial: cx.troco_inicial, fechado_em: cx.fechado_em, fechado_por: cx.fechado_por,
     contado: cx.contado, observacao: cx.observacao || '', resumo,
   };
 }
-async function abrirCaixa(p: Pessoa, b: any) {
-  if (await caixaAberto()) throw new Falha(409, 'O caixa do totem já está aberto.');
+type Alvo = { tipo: 'totem' | 'balcao'; loja: string; email: string | null; nome: string | null };
+async function caixaDoAlvo(a: Alvo) { return a.tipo === 'totem' ? await caixaTotem() : await caixaBalcao(a.loja, a.email as string); }
+async function abrirCaixa(op: Pessoa, b: any, a: Alvo) {
+  const nome = a.tipo === 'totem' ? 'O caixa do totem' : 'O seu caixa da ' + NOME_LOJA[a.loja];
+  if (await caixaDoAlvo(a)) throw new Falha(409, nome + ' já está aberto.');
   const troco = centavos(b.troco ?? 0, 'Troco inicial');
   let r;
   try {
-    r = await banco('k10_totem_caixas', { method: 'POST', prefer: 'return=representation', body: { aberto_por: p.nome, troco_inicial: troco } });
+    r = await banco('k10_totem_caixas', {
+      method: 'POST', prefer: 'return=representation',
+      body: { tipo: a.tipo, loja: a.loja, operador_email: a.email, operador_nome: a.nome, aberto_por: op.nome, troco_inicial: troco },
+    });
   } catch (e) {
-    if (e instanceof Falha && e.status === 409) throw new Falha(409, 'O caixa do totem já está aberto.');
+    if (e instanceof Falha && e.status === 409) throw new Falha(409, nome + ' já está aberto.');
     throw e;
   }
-  const cx = Array.isArray(r) ? r[0] : r;
+  const cx = um(r);
   return { caixa: paraCaixa(cx, await resumoCaixa(cx)) };
 }
-async function fecharCaixa(p: Pessoa, b: any) {
-  const cx = await caixaAberto();
-  if (!cx) throw new Falha(409, 'Não há caixa do totem aberto.');
+async function fecharCaixa(op: Pessoa, b: any, cx: any) {
+  if (!cx) throw new Falha(409, 'Não há caixa aberto.');
   const contado = centavos(b.contado, 'Dinheiro contado');
   // confere quem ainda está na maquininha antes de fechar
   const abertas = await banco('k10_totem_cobrancas?select=*&caixa_id=eq.' + q(cx.id) + '&status=in.(aguardando,cancelando)');
@@ -665,31 +893,39 @@ async function fecharCaixa(p: Pessoa, b: any) {
   if (resumo.a_receber) throw new Falha(409, 'Ainda tem ' + resumo.a_receber + ' pedido(s) em dinheiro sem receber. Receba ou cancele antes de fechar.');
   const dif = contado - resumo.esperado_dinheiro;
   const final = { ...resumo, contado, diferenca: dif, conferencia: dif === 0 ? 'bateu' : dif < 0 ? 'faltou' : 'sobrou' };
-  const obs = String(b.obs || '').replace(/\s+/g, ' ').trim().slice(0, 300) || null;
+  const obs = texto(b.obs, 300) || null;
   const r = await banco('k10_totem_caixas?id=eq.' + q(cx.id) + '&fechado_em=is.null', {
-    method: 'PATCH', prefer: 'return=representation', body: { fechado_em: agoraIso(), fechado_por: p.nome, contado, resumo: final, observacao: obs },
+    method: 'PATCH', prefer: 'return=representation', body: { fechado_em: agoraIso(), fechado_por: op.nome, contado, resumo: final, observacao: obs },
   });
-  const fechado = Array.isArray(r) && r[0] ? r[0] : cx;
+  const fechado = um(r) || cx;
   return { caixa: paraCaixa(fechado, final) };
 }
-async function verCaixa(op: Pessoa) {
-  const caixa = await caixaAberto();
-  let aReceber = await banco('k10_totem_cobrancas?select=*&forma=eq.dinheiro&status=eq.aguardando&order=criado_em.asc&limit=30');
-  aReceber = await Promise.all((aReceber || []).map((c: any) => conferir(c)));
-  const desde = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
-  const pendentes = await banco('k10_totem_cobrancas?select=*&status=eq.pago&entregue_em=is.null&pago_em=gte.' + q(desde) + '&order=pago_em.asc&limit=30');
+async function verCaixa(op: Pessoa, a: Alvo) {
+  const caixa = await caixaDoAlvo(a);
+  let aReceber: any[] = [], pendentes: any[] = [];
+  if (a.tipo === 'totem') {
+    aReceber = await banco('k10_totem_cobrancas?select=*&canal=eq.totem&forma=eq.dinheiro&status=eq.aguardando&order=criado_em.asc&limit=30') || [];
+    aReceber = await Promise.all(aReceber.map((c: any) => conferir(c)));
+    const desde = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+    pendentes = await banco('k10_totem_cobrancas?select=*&canal=eq.totem&status=eq.pago&entregue_em=is.null&pago_em=gte.' + q(desde) + '&order=pago_em.asc&limit=30') || [];
+  }
+  let ultimas: any[] = [];
+  if (caixa) ultimas = await banco('k10_totem_cobrancas?select=*&caixa_id=eq.' + q(caixa.id) + '&status=eq.pago&order=criado_em.desc&limit=15') || [];
   return {
     operador: { nome: op.nome, papel: op.papel },
+    tipo: a.tipo, loja: a.loja,
     caixa: caixa ? paraCaixa(caixa, await resumoCaixa(caixa)) : null,
     a_receber: aReceber.filter((c: any) => c.status === 'aguardando').map(paraTela),
-    pendentes: (pendentes || []).map(paraTela),
+    pendentes: pendentes.map(paraTela),
+    ultimas: ultimas.map(paraTela),
   };
 }
 async function relatorioCaixas(b: any) {
-  const mes = /^\d{4}-\d{2}$/.test(String(b.mes || '')) ? String(b.mes) : new Date(Date.now() - 4 * 3600000).toISOString().slice(0, 7);
-  const [a, m] = mes.split('-').map(Number);
-  const ini = new Date(Date.UTC(a, m - 1, 1, 4)).toISOString(), fim = new Date(Date.UTC(a, m, 1, 4)).toISOString();   // meia-noite em Cuiabá
-  const l = await banco('k10_totem_caixas?select=*&aberto_em=gte.' + q(ini) + '&aberto_em=lt.' + q(fim) + '&order=aberto_em.desc&limit=200');
+  const { mes, ini, fim } = limitesDoMes(b.mes);
+  let filtro = '';
+  if (LOJAS.includes(String(b.loja || ''))) filtro += '&loja=eq.' + q(String(b.loja));
+  if (b.tipo === 'totem' || b.tipo === 'balcao') filtro += '&tipo=eq.' + q(String(b.tipo));
+  const l = await banco('k10_totem_caixas?select=*&aberto_em=gte.' + q(ini) + '&aberto_em=lt.' + q(fim) + filtro + '&order=aberto_em.desc&limit=300');
   const caixas = [];
   for (const cx of Array.isArray(l) ? l : []) caixas.push(paraCaixa(cx, cx.fechado_em && cx.resumo ? cx.resumo : await resumoCaixa(cx)));
   return { mes, caixas };
@@ -700,11 +936,346 @@ async function vendasDoCaixa(b: any) {
   return { vendas: (Array.isArray(l) ? l : []).map(paraTela) };
 }
 
-async function entregue(p: Pessoa, b: any) {
-  const c = await buscarCobranca(b.id);
-  if (c.status !== 'pago') throw new Falha(409, 'Esta compra não está paga.');
-  if (c.entregue_em) return { cobranca: paraTela(c) };
-  return { cobranca: paraTela(await atualizar(c.id, { entregue_em: agoraIso(), entregue_por: p.nome })) };
+/* ---------------- comandas e mesas ---------------- */
+async function buscarComanda(id: unknown) {
+  if (!uuidOk(id)) throw new Falha(400, 'Comanda inválida.');
+  const c = um(await banco('k10_comandas?select=*&id=eq.' + q(String(id))));
+  if (!c) throw new Falha(404, 'Comanda não encontrada.');
+  return c;
+}
+function comandaParaTela(c: any, lista?: Produto[]) {
+  const porId = new Map((lista || []).map((x) => [x.id, x]));
+  const itens = (Array.isArray(c.itens) ? c.itens : []).map((i: any) => {
+    const p = porId.get(String(i.id));
+    return { id: String(i.id), q: Number(i.q) || 0, nome: p ? p.nome : String(i.id), preco: p ? p.preco : 0, total: p ? p.preco * (Number(i.q) || 0) : 0 };
+  });
+  return {
+    id: c.id, codigo: c.codigo, loja: c.loja, nome: c.nome, status: c.status, versao: c.versao, itens,
+    qtd: itens.reduce((a: number, i: any) => a + i.q, 0), total: itens.reduce((a: number, i: any) => a + i.total, 0),
+    aberta_por: c.aberta_por, aberta_em: c.aberta_em, atualizado_por: c.atualizado_por, atualizado_em: c.atualizado_em,
+  };
+}
+function nomeComanda(v: unknown) {
+  const n = texto(v, 40);
+  if (!n) throw new Falha(400, 'Informe a mesa ou o nome do cliente.');
+  return n;
+}
+async function listarComandas(p: Pessoa, b: any) {
+  const loja = lojaDa(p, b);
+  const [l, lista] = await Promise.all([
+    banco('k10_comandas?select=*&loja=eq.' + q(loja) + '&status=eq.aberta&order=aberta_em.asc&limit=200'),
+    produtos(await lerConfig(), loja, true),
+  ]);
+  return { loja, comandas: (Array.isArray(l) ? l : []).map((c: any) => comandaParaTela(c, lista)) };
+}
+async function abrirComanda(p: Pessoa, b: any) {
+  const loja = lojaDa(p, b);
+  const nome = nomeComanda(b.nome);
+  const ja = um(await banco('k10_comandas?select=*&loja=eq.' + q(loja) + '&status=eq.aberta&nome=ilike.' + q(nome.replace(/[%_*]/g, '')) + '&limit=1'));
+  if (ja) return { comanda: comandaParaTela(ja, await produtos(await lerConfig(), loja, true)), ja_aberta: true };
+  try {
+    const r = await banco('k10_comandas', { method: 'POST', prefer: 'return=representation', body: { loja, nome, itens: [], aberta_por: p.nome, atualizado_por: p.nome } });
+    return { comanda: comandaParaTela(um(r), []) };
+  } catch (e) {
+    if (e instanceof Falha && e.status === 409) throw new Falha(409, 'Já existe uma comanda aberta com o nome ' + nome + '.');
+    throw e;
+  }
+}
+async function itensComanda(p: Pessoa, b: any) {
+  const c = await buscarComanda(b.id);
+  if (!lojasDe(p).includes(c.loja)) throw new Falha(403, 'Esta comanda é de outra loja.');
+  const lista = await produtos(await lerConfig(), c.loja, true);
+  if (c.status !== 'aberta') throw new Falha(409, 'Esta comanda já foi ' + (c.status === 'fechada' ? 'fechada' : 'cancelada') + '.', { comanda: comandaParaTela(c, lista), comanda_encerrada: true });
+  const versao = Math.floor(Number(b.versao));
+  if (versao !== c.versao) throw new Falha(409, 'A comanda ' + c.nome + ' foi mudada em outro aparelho. Carreguei a versão nova.', { comanda: comandaParaTela(c, lista), conflito: true });
+  const arr = Array.isArray(b.itens) ? b.itens : [];
+  if (arr.length > MAX_LINHAS_BALCAO) throw new Falha(400, 'Muitos itens diferentes na comanda.');
+  const porId = new Map(lista.map((x) => [x.id, x]));
+  const somados = new Map<string, number>();
+  for (const it of arr) {
+    const id = String(it && it.id || '');
+    const n = Math.floor(Number(it && it.q));
+    if (!id || !Number.isFinite(n) || n < 0 || n > MAX_QTD_BALCAO) throw new Falha(400, 'Quantidade inválida na comanda.');
+    if (!n) continue;
+    if (!porId.has(id) && !(c.itens || []).some((x: any) => String(x.id) === id)) throw new Falha(409, 'Produto não encontrado na ' + NOME_LOJA[c.loja] + '.', { indisponivel: id });
+    somados.set(id, Math.min(MAX_QTD_BALCAO, (somados.get(id) || 0) + n));
+  }
+  const itens = [...somados].map(([id, n]) => ({ id, q: n }));
+  const r = await banco('k10_comandas?id=eq.' + q(c.id) + '&versao=eq.' + versao + '&status=eq.aberta', {
+    method: 'PATCH', prefer: 'return=representation', body: { itens, versao: versao + 1, atualizado_por: p.nome, atualizado_em: agoraIso() },
+  });
+  const nova = um(r);
+  if (!nova) {
+    const atual = await buscarComanda(c.id);
+    throw new Falha(409, 'A comanda ' + c.nome + ' foi mudada em outro aparelho. Carreguei a versão nova.', { comanda: comandaParaTela(atual, lista), conflito: true });
+  }
+  return { comanda: comandaParaTela(nova, lista) };
+}
+async function renomearComanda(p: Pessoa, b: any) {
+  const c = await buscarComanda(b.id);
+  if (!lojasDe(p).includes(c.loja)) throw new Falha(403, 'Esta comanda é de outra loja.');
+  if (c.status !== 'aberta') throw new Falha(409, 'Esta comanda já foi encerrada.');
+  const nome = nomeComanda(b.nome);
+  try {
+    const r = await banco('k10_comandas?id=eq.' + q(c.id), { method: 'PATCH', prefer: 'return=representation', body: { nome, versao: c.versao + 1, atualizado_por: p.nome, atualizado_em: agoraIso() } });
+    return { comanda: comandaParaTela(um(r), await produtos(await lerConfig(), c.loja, true)) };
+  } catch (e) {
+    if (e instanceof Falha && e.status === 409) throw new Falha(409, 'Já existe uma comanda aberta com o nome ' + nome + '.');
+    throw e;
+  }
+}
+async function cancelarComanda(p: Pessoa, b: any) {
+  const c = await buscarComanda(b.id);
+  if (!lojasDe(p).includes(c.loja)) throw new Falha(403, 'Esta comanda é de outra loja.');
+  if (c.status !== 'aberta') throw new Falha(409, 'Esta comanda já foi encerrada.');
+  const temItens = (c.itens || []).some((i: any) => Number(i.q) > 0);
+  let autorizado: string | null = null;
+  // comanda com itens só some com a senha do CEO (evita sumir com consumo sem pagar)
+  if (temItens) autorizado = (await conferirCeo(p, b.autoriza, 'cancelar uma comanda com itens')).nome;
+  const motivo = texto(b.motivo, 200) || null;
+  await banco('k10_comandas?id=eq.' + q(c.id) + '&status=eq.aberta', {
+    method: 'PATCH', prefer: 'return=minimal',
+    body: { status: 'cancelada', motivo: [motivo, autorizado ? 'autorizado por ' + autorizado : null].filter(Boolean).join(' · ') || null, fechada_por: p.nome, fechada_em: agoraIso(), versao: c.versao + 1 },
+  });
+  return { ok: true };
+}
+
+/* ---------------- fiado ---------------- */
+function clienteParaTela(c: any) {
+  return {
+    id: c.id, nome: c.nome, telefone: c.telefone || '', obs: c.obs || '', limite: c.limite || 0, bloqueado: !!c.bloqueado,
+    saldo: c.saldo || 0, disponivel: Math.max(0, (c.limite || 0) - (c.saldo || 0)), comprado: c.comprado || 0, pago: c.pago || 0,
+    liberado_por: c.liberado_por || null, liberado_em: c.liberado_em || null, criado_por: c.criado_por || null, criado_em: c.criado_em,
+    ultimo_movimento: c.ultimo_movimento || null,
+    situacao: c.bloqueado ? 'bloqueado' : (c.limite || 0) <= 0 ? 'aguardando' : 'liberado',
+  };
+}
+async function clientesFiado(b: any) {
+  const busca = texto(b.busca, 40).replace(/[%_*(),.]/g, ' ').trim();
+  let f = '';
+  if (busca) {
+    const dig = busca.replace(/\D/g, '');
+    f = '&or=(' + ['nome.ilike.*' + busca.replace(/\s+/g, '*') + '*'].concat(dig.length >= 3 ? ['telefone.like.*' + dig + '*'] : []).map(q).join(',') + ')';
+  }
+  const l = await banco('k10_fiado_saldos?select=*' + f + '&order=nome.asc&limit=300');
+  return { clientes: (Array.isArray(l) ? l : []).map(clienteParaTela) };
+}
+function telefone(v: unknown) {
+  const d = String(v || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+  if (!d) return null;
+  if (d.length < 10 || d.length > 11) throw new Falha(400, 'Telefone inválido. Use DDD + número (ex.: 65 99999-0000).');
+  return d;
+}
+async function salvarClienteFiado(p: Pessoa, b: any) {
+  const nome = texto(b.nome, 60);
+  if (nome.length < 2) throw new Falha(400, 'Informe o nome do cliente.');
+  const tel = telefone(b.telefone);
+  const obs = texto(b.obs, 200) || null;
+  const ceo = p.papel === 'admin';
+  const campos: Record<string, unknown> = { nome, telefone: tel, obs, atualizado_em: agoraIso() };
+  if (ceo && b.limite !== undefined && b.limite !== null && b.limite !== '') {
+    campos.limite = centavos(b.limite, 'Limite');
+    campos.liberado_por = p.nome; campos.liberado_em = agoraIso();
+  }
+  try {
+    if (b.id) {
+      if (!uuidOk(b.id)) throw new Falha(400, 'Cliente inválido.');
+      await banco('k10_fiado_clientes?id=eq.' + q(String(b.id)), { method: 'PATCH', prefer: 'return=minimal', body: campos });
+      return { cliente: clienteParaTela(um(await banco('k10_fiado_saldos?select=*&id=eq.' + q(String(b.id))))) };
+    }
+    const r = um(await banco('k10_fiado_clientes', { method: 'POST', prefer: 'return=representation', body: { ...campos, criado_por: p.nome } }));
+    return { cliente: clienteParaTela(um(await banco('k10_fiado_saldos?select=*&id=eq.' + q(r.id)))), novo: true };
+  } catch (e) {
+    if (e instanceof Falha && e.status === 409) throw new Falha(409, 'Já existe um cliente do fiado com este telefone.');
+    throw e;
+  }
+}
+async function limiteFiado(p: Pessoa, b: any) {
+  if (!uuidOk(b.id)) throw new Falha(400, 'Cliente inválido.');
+  const campos: Record<string, unknown> = { atualizado_em: agoraIso() };
+  if (b.limite !== undefined) { campos.limite = centavos(b.limite, 'Limite'); campos.liberado_por = p.nome; campos.liberado_em = agoraIso(); }
+  if (b.bloqueado !== undefined) campos.bloqueado = !!b.bloqueado;
+  await banco('k10_fiado_clientes?id=eq.' + q(String(b.id)), { method: 'PATCH', prefer: 'return=minimal', body: campos });
+  return { cliente: clienteParaTela(um(await banco('k10_fiado_saldos?select=*&id=eq.' + q(String(b.id))))) };
+}
+async function extratoFiado(b: any) {
+  if (!uuidOk(b.id)) throw new Falha(400, 'Cliente inválido.');
+  const [cli, movs] = await Promise.all([
+    banco('k10_fiado_saldos?select=*&id=eq.' + q(String(b.id))),
+    banco('k10_fiado_movimentos?select=*&cliente_id=eq.' + q(String(b.id)) + '&order=criado_em.desc&limit=300'),
+  ]);
+  if (!um(cli)) throw new Falha(404, 'Cliente não encontrado.');
+  const ids = (Array.isArray(movs) ? movs : []).filter((m: any) => m.cobranca_id).map((m: any) => m.cobranca_id);
+  const cobs = ids.length ? await banco('k10_totem_cobrancas?select=id,codigo,itens,loja&id=in.(' + ids.map(q).join(',') + ')') : [];
+  const porId = new Map((Array.isArray(cobs) ? cobs : []).map((c: any) => [c.id, c]));
+  return {
+    cliente: clienteParaTela(um(cli)),
+    movimentos: (Array.isArray(movs) ? movs : []).map((m: any) => {
+      const c: any = porId.get(m.cobranca_id);
+      return { id: m.id, tipo: m.tipo, valor: m.valor, forma: m.forma, loja: m.loja, por: m.por, autorizado_por: m.autorizado_por, obs: m.obs, em: m.criado_em, codigo: c ? c.codigo : null, itens: c ? c.itens : null };
+    }),
+  };
+}
+async function pagarFiado(p: Pessoa, b: any) {
+  if (!uuidOk(b.id)) throw new Falha(400, 'Cliente inválido.');
+  const valor = centavos(b.valor, 'Valor');
+  if (!valor) throw new Falha(400, 'Informe o valor recebido.');
+  const forma = String(b.forma || 'dinheiro');
+  if (!['dinheiro', 'pix', 'debito', 'credito'].includes(forma)) throw new Falha(400, 'Forma de pagamento inválida.');
+  const cli = um(await banco('k10_fiado_saldos?select=*&id=eq.' + q(String(b.id))));
+  if (!cli) throw new Falha(404, 'Cliente não encontrado.');
+  if (valor > cli.saldo) throw new Falha(400, cli.nome + ' deve ' + brl(cli.saldo) + '. O pagamento não pode ser maior.');
+  // o recebimento entra no caixa de quem recebeu (o CEO pelo portal pode receber sem caixa)
+  let caixaId: string | null = null, loja: string | null = null;
+  if (b.loja || p.papel !== 'admin') {
+    loja = lojaDa(p, b);
+    const cx = await caixaBalcao(loja, p.email);
+    if (!cx && p.papel !== 'admin') throw new Falha(423, 'Abra o seu caixa da ' + NOME_LOJA[loja] + ' antes de receber.', { caixa_fechado: true });
+    caixaId = cx ? cx.id : null;
+  }
+  await banco('k10_fiado_movimentos', {
+    method: 'POST', prefer: 'return=minimal',
+    body: { cliente_id: cli.id, tipo: 'pagamento', valor, forma, loja, caixa_id: caixaId, por: p.nome, obs: texto(b.obs, 200) || null },
+  });
+  return { cliente: clienteParaTela(um(await banco('k10_fiado_saldos?select=*&id=eq.' + q(cli.id)))), no_caixa: !!caixaId };
+}
+
+/* ---------------- painel do CEO ---------------- */
+function vazioLoja() {
+  const formas: Record<string, { qtd: number; total: number }> = {};
+  for (const f of FORMAS_CAIXA) formas[f] = { qtd: 0, total: 0 };
+  return { vendas: 0, total: 0, subtotal: 0, descontos: 0, qtd_descontos: 0, fiado_vendido: 0, fiado_recebido: 0, totem: 0, balcao: 0, formas, ticket: 0 };
+}
+function somar(alvo: any, c: any) {
+  alvo.vendas++; alvo.total += c.total; alvo.subtotal += c.subtotal ?? c.total; alvo.descontos += c.desconto || 0;
+  if (c.desconto) alvo.qtd_descontos++;
+  if (c.forma === 'fiado') alvo.fiado_vendido += c.total;
+  if (alvo.formas[c.forma]) { alvo.formas[c.forma].qtd++; alvo.formas[c.forma].total += c.total; }
+  if (c.canal === 'balcao') alvo.balcao += c.total; else alvo.totem += c.total;
+}
+async function painel(b: any) {
+  const { mes, ini, fim } = limitesDoMes(b.mes);
+  const [cobs, movs, abertos, saldos, comandas] = await Promise.all([
+    banco('k10_totem_cobrancas?select=id,codigo,loja,canal,forma,total,subtotal,desconto,desconto_motivo,desconto_autorizado_por,operador_nome,operador_email,criado_por,pago_em,criado_em&status=eq.pago&pago_em=gte.' + q(ini) + '&pago_em=lt.' + q(fim) + '&order=pago_em.desc&limit=20000'),
+    banco('k10_fiado_movimentos?select=tipo,valor,forma,loja,por,criado_em&tipo=eq.pagamento&criado_em=gte.' + q(ini) + '&criado_em=lt.' + q(fim) + '&limit=20000'),
+    banco('k10_totem_caixas?select=*&fechado_em=is.null&order=aberto_em.asc&limit=100'),
+    banco('k10_fiado_saldos?select=*&limit=2000'),
+    banco('k10_comandas?select=id,loja,nome,itens,aberta_em,aberta_por&status=eq.aberta&limit=500'),
+  ]);
+  const hoje = diaCuiaba(new Date());
+  const lojas: Record<string, any> = { k10: vazioLoja(), k11: vazioLoja() };
+  const lojasHoje: Record<string, any> = { k10: vazioLoja(), k11: vazioLoja() };
+  const porDia: Record<string, Record<string, number>> = {};
+  const pessoas: Record<string, any> = {};
+  const descontos: any[] = [];
+  for (const c of Array.isArray(cobs) ? cobs : []) {
+    const loja = c.loja === 'k11' ? 'k11' : 'k10';
+    somar(lojas[loja], c);
+    const dia = diaCuiaba(c.pago_em || c.criado_em);
+    if (dia === hoje) somar(lojasHoje[loja], c);
+    porDia[dia] = porDia[dia] || { k10: 0, k11: 0 };
+    porDia[dia][loja] += c.total;
+    const quem = c.canal === 'balcao' ? (c.operador_nome || c.criado_por || '—') : 'Totem (autoatendimento)';
+    const k = loja + '|' + quem;
+    pessoas[k] = pessoas[k] || { nome: quem, loja, canal: c.canal || 'totem', vendas: 0, total: 0, descontos: 0, fiado: 0 };
+    pessoas[k].vendas++; pessoas[k].total += c.total; pessoas[k].descontos += c.desconto || 0; if (c.forma === 'fiado') pessoas[k].fiado += c.total;
+    if (c.desconto) descontos.push({ codigo: c.codigo, loja, em: c.pago_em, por: c.operador_nome || c.criado_por, subtotal: c.subtotal ?? (c.total + c.desconto), desconto: c.desconto, total: c.total, motivo: c.desconto_motivo || '', autorizado_por: c.desconto_autorizado_por || null });
+  }
+  for (const m of Array.isArray(movs) ? movs : []) {
+    const loja = m.loja === 'k11' ? 'k11' : 'k10';
+    lojas[loja].fiado_recebido += m.valor;
+    if (diaCuiaba(m.criado_em) === hoje) lojasHoje[loja].fiado_recebido += m.valor;
+  }
+  for (const o of [lojas, lojasHoje]) for (const l of LOJAS) o[l].ticket = o[l].vendas ? Math.round(o[l].total / o[l].vendas) : 0;
+  const caixasAbertos = [];
+  for (const cx of Array.isArray(abertos) ? abertos : []) caixasAbertos.push(paraCaixa(cx, await resumoCaixa(cx)));
+  const cl = (Array.isArray(saldos) ? saldos : []).map(clienteParaTela);
+  const fiado = {
+    clientes: cl.length,
+    em_aberto: cl.reduce((a: number, c: any) => a + Math.max(0, c.saldo), 0),
+    devendo: cl.filter((c: any) => c.saldo > 0).length,
+    acima_do_limite: cl.filter((c: any) => c.saldo > c.limite).length,
+    aguardando: cl.filter((c: any) => c.situacao === 'aguardando').length,
+    maiores: cl.filter((c: any) => c.saldo > 0).sort((a: any, b2: any) => b2.saldo - a.saldo).slice(0, 8),
+  };
+  const comandasAbertas = (Array.isArray(comandas) ? comandas : []).map((c: any) => ({ id: c.id, loja: c.loja, nome: c.nome, aberta_em: c.aberta_em, aberta_por: c.aberta_por, itens: (c.itens || []).reduce((a: number, i: any) => a + (Number(i.q) || 0), 0) }));
+  return {
+    mes, hoje, lojas, hoje_lojas: lojasHoje,
+    dias: Object.keys(porDia).sort().map((d) => ({ dia: d, k10: porDia[d].k10, k11: porDia[d].k11 })),
+    pessoas: Object.values(pessoas).sort((a: any, b2: any) => b2.total - a.total),
+    descontos: descontos.slice(0, 200), caixas_abertos: caixasAbertos, fiado, comandas: comandasAbertas,
+  };
+}
+
+/* ---------------- CEO: funcionários ---------------- */
+function cabAdmin(): Record<string, string> {
+  const h: Record<string, string> = { apikey: SB_KEY, 'Content-Type': 'application/json' };
+  if (SB_KEY.startsWith('eyJ')) h.Authorization = 'Bearer ' + SB_KEY;
+  return h;
+}
+async function idDoUsuario(email: string): Promise<string | null> {
+  for (let pagina = 1; pagina <= 10; pagina++) {
+    const r = await fetch(SB_URL + '/auth/v1/admin/users?page=' + pagina + '&per_page=200', { headers: cabAdmin() });
+    if (!r.ok) return null;
+    const j = await r.json().catch(() => ({}));
+    const l = Array.isArray(j.users) ? j.users : Array.isArray(j) ? j : [];
+    const u = l.find((x: any) => String(x.email || '').toLowerCase() === email);
+    if (u) return String(u.id);
+    if (l.length < 200) return null;
+  }
+  return null;
+}
+/** cria o login (ou troca a senha de quem já existe) */
+async function garantirLogin(email: string, senha: string): Promise<'criada' | 'senha_trocada'> {
+  const r = await fetch(SB_URL + '/auth/v1/admin/users', { method: 'POST', headers: cabAdmin(), body: JSON.stringify({ email, password: senha, email_confirm: true }) });
+  if (r.ok) return 'criada';
+  const j = await r.json().catch(() => ({}));
+  const msg = String(j?.msg || j?.message || j?.error_description || r.status);
+  if (!/already|registered|exists/i.test(msg)) throw new Falha(400, 'Não consegui criar o login: ' + msg);
+  const id = await idDoUsuario(email);
+  if (!id) throw new Falha(400, 'O login já existe, mas não consegui trocar a senha. Troque no Supabase (Authentication › Users).');
+  const t = await fetch(SB_URL + '/auth/v1/admin/users/' + id, { method: 'PUT', headers: cabAdmin(), body: JSON.stringify({ password: senha }) });
+  if (!t.ok) throw new Falha(400, 'Não consegui trocar a senha deste login.');
+  return 'senha_trocada';
+}
+async function listarEquipe() {
+  const l = await banco('k10_equipe?select=email,login,nome,papel,ativo,loja&order=nome.asc');
+  return { equipe: (Array.isArray(l) ? l : []).map((e: any) => ({ ...e, loja: lojaPadrao(String(e.papel || ''), e.loja) })) };
+}
+async function salvarFuncionario(p: Pessoa, b: any) {
+  const login = String(b.login || '').trim().toLowerCase();
+  if (!/^[a-z0-9._-]{3,30}$/.test(login)) throw new Falha(400, 'Usuário inválido (3 a 30 letras minúsculas, números, ponto ou traço).');
+  const nome = texto(b.nome, 60) || login;
+  const loja = String(b.loja || '');
+  if (!['k10', 'k11', 'ambas'].includes(loja)) throw new Falha(400, 'Escolha a loja: K10, K11 ou as duas.');
+  const email = login + '@' + (p.email.split('@')[1] || 'k10delivery.app');
+  if (email === p.email) throw new Falha(400, 'Esse é o seu próprio acesso de CEO.');
+  const senha = typeof b.senha === 'string' ? b.senha : '';
+  const ja = um(await banco('k10_equipe?select=email,papel&email=eq.' + q(email)));
+  if (ja && ja.papel === 'admin') throw new Falha(400, 'Esse usuário é CEO.');
+  if (ja && ja.papel === 'totem') throw new Falha(400, 'Esse usuário é o login do tablet do totem. Use outro nome de usuário.');
+  if (!ja && !senha) throw new Falha(400, 'Crie uma senha para o funcionário (mínimo 8 caracteres).');
+  let conta = 'existente';
+  if (senha) {
+    if (senha.length < 8 || senha.length > 72) throw new Falha(400, 'A senha precisa ter de 8 a 72 caracteres.');
+    conta = await garantirLogin(email, senha);
+  }
+  if (ja) {
+    // motorista e gerente continuam com o papel deles; só muda a loja e o nome
+    await banco('k10_equipe?email=eq.' + q(email), { method: 'PATCH', prefer: 'return=minimal', body: { login, nome, loja, ativo: true } });
+  } else {
+    await banco('k10_equipe', { method: 'POST', prefer: 'return=minimal', body: { email, login, nome, papel: 'caixa', loja, ativo: true } });
+  }
+  return { ok: true, login, conta };
+}
+async function ativarFuncionario(p: Pessoa, b: any) {
+  const email = String(b.email || '').trim().toLowerCase();
+  if (!email || email === p.email) throw new Falha(400, 'Funcionário inválido.');
+  const ja = um(await banco('k10_equipe?select=email,papel&email=eq.' + q(email)));
+  if (!ja) throw new Falha(404, 'Funcionário não encontrado.');
+  if (ja.papel === 'admin') throw new Falha(400, 'Não dá para desativar um CEO por aqui.');
+  await banco('k10_equipe?email=eq.' + q(email), { method: 'PATCH', prefer: 'return=minimal', body: { ativo: !!b.ativo } });
+  return { ok: true };
 }
 
 /* ---------------- CEO: maquininha, opções e login do tablet ---------------- */
@@ -738,7 +1309,7 @@ async function configurar(p: Pessoa, b: any) {
     const id = String(b.terminal_id || '').trim();
     if (id && !/^[A-Za-z0-9_\-]{6,80}$/.test(id)) throw new Falha(400, 'Maquininha inválida.');
     campos.terminal_id = id || null;
-    campos.terminal_nome = String(b.terminal_nome || '').replace(/\s+/g, ' ').trim().slice(0, 60) || null;
+    campos.terminal_nome = texto(b.terminal_nome, 60) || null;
   }
   if (b.opcoes && typeof b.opcoes === 'object') {
     const o: any = Object.assign({}, atual.opcoes);
@@ -746,6 +1317,11 @@ async function configurar(p: Pessoa, b: any) {
     if ('mostrar_sem_estoque' in b.opcoes) o.mostrar_sem_estoque = !!b.opcoes.mostrar_sem_estoque;
     if ('imprimir_itens' in b.opcoes) o.imprimir_itens = !!b.opcoes.imprimir_itens;
     if ('inatividade_s' in b.opcoes) o.inatividade_s = Math.min(Math.max(Math.round(Number(b.opcoes.inatividade_s) || 60), 20), 600);
+    if ('desconto_max_pct' in b.opcoes) {
+      const pct = Number(b.opcoes.desconto_max_pct);
+      if (!Number.isFinite(pct) || pct < 0 || pct > 100) throw new Falha(400, 'Desconto máximo inválido (0 a 100%).');
+      o.desconto_max_pct = Math.round(pct * 10) / 10;
+    }
     if (Array.isArray(b.opcoes.ocultar)) o.ocultar = b.opcoes.ocultar.map(String).filter((x: string) => /^[a-z0-9._-]{1,60}$/i.test(x)).slice(0, 200);
     campos.opcoes = o;
   }
@@ -755,7 +1331,7 @@ async function configurar(p: Pessoa, b: any) {
 
 async function liberarTotem(p: Pessoa, b: any) {
   const login = String(b.login || '').trim().toLowerCase();
-  const nome = String(b.nome || 'Totem K10').replace(/\s+/g, ' ').trim().slice(0, 60);
+  const nome = texto(b.nome || 'Totem K10', 60);
   if (!/^[a-z0-9._-]{3,30}$/.test(login)) throw new Falha(400, 'Usuário inválido (3 a 30 letras minúsculas, números, ponto ou traço).');
   const dominio = p.email.split('@')[1] || 'k10delivery.app';
   const email = login + '@' + dominio;
@@ -764,9 +1340,7 @@ async function liberarTotem(p: Pessoa, b: any) {
   const senha = typeof b.senha === 'string' ? b.senha : '';
   if (senha) {
     if (senha.length < 10 || senha.length > 72) throw new Falha(400, 'A senha do totem precisa ter de 10 a 72 caracteres.');
-    const h: Record<string, string> = { apikey: SB_KEY, 'Content-Type': 'application/json' };
-    if (SB_KEY.startsWith('eyJ')) h.Authorization = 'Bearer ' + SB_KEY;
-    const r = await fetch(SB_URL + '/auth/v1/admin/users', { method: 'POST', headers: h, body: JSON.stringify({ email, password: senha, email_confirm: true }) });
+    const r = await fetch(SB_URL + '/auth/v1/admin/users', { method: 'POST', headers: cabAdmin(), body: JSON.stringify({ email, password: senha, email_confirm: true }) });
     if (r.ok) conta = 'criada';
     else {
       const j = await r.json().catch(() => ({}));
@@ -774,18 +1348,18 @@ async function liberarTotem(p: Pessoa, b: any) {
       if (!/already|registered|exists/i.test(msg)) throw new Falha(400, 'Não consegui criar o login do totem: ' + msg);
     }
   }
-  const ja = await banco('k10_equipe?select=email,papel&email=eq.' + q(email));
-  if (Array.isArray(ja) && ja[0]) {
-    if (ja[0].papel === 'admin') throw new Falha(400, 'Esse usuário é CEO. Use outro usuário para o totem.');
-    await banco('k10_equipe?email=eq.' + q(email), { method: 'PATCH', prefer: 'return=minimal', body: { login, nome, papel: 'totem', ativo: true } });
+  const ja = um(await banco('k10_equipe?select=email,papel&email=eq.' + q(email)));
+  if (ja) {
+    if (ja.papel === 'admin') throw new Falha(400, 'Esse usuário é CEO. Use outro usuário para o totem.');
+    await banco('k10_equipe?email=eq.' + q(email), { method: 'PATCH', prefer: 'return=minimal', body: { login, nome, papel: 'totem', ativo: true, loja: 'k10' } });
   } else {
-    await banco('k10_equipe', { method: 'POST', prefer: 'return=minimal', body: { email, login, nome, papel: 'totem', ativo: true } });
+    await banco('k10_equipe', { method: 'POST', prefer: 'return=minimal', body: { email, login, nome, papel: 'totem', ativo: true, loja: 'k10' } });
   }
   return { ok: true, login, conta };
 }
 
 /* ---------------- entrada ---------------- */
-Deno.serve(async (req: Request) => {
+async function tratar(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cabecalhos(req) });
   if (req.method !== 'POST') return responder(req, 405, { erro: 'Use POST.' });
   try {
@@ -794,57 +1368,111 @@ Deno.serve(async (req: Request) => {
     const acao = String(b?.acao || '');
     const p = await quemChama(req);
     const equipe = p.papel === 'admin' || p.papel === 'driver';
-    const totem = p.papel === 'totem' || equipe;          // o totem abre com o usuário do totem ou da equipe
+    const operador = ehOperador(p);
+    const podeTela = p.papel === 'totem' || operador;
+    const ok = (corpo: unknown) => responder(req, 200, corpo);
 
-    if (acao === 'papel') return responder(req, 200, { papel: p.papel, nome: p.nome });
+    if (acao === 'papel') {
+      if (!podeTela && p.papel !== 'admin') throw new Falha(403, 'Este usuário não tem acesso ao autoatendimento.');
+      const cfg = await lerConfig();
+      return ok({ papel: p.papel, nome: p.nome, login: p.login, loja: p.loja, lojas: lojasDe(p), modo: p.papel === 'totem' ? 'totem' : 'balcao', desconto_max_pct: cfg.opcoes.desconto_max_pct });
+    }
     if (['inicio', 'cobrar', 'situacao', 'desistir'].includes(acao)) {
-      if (!totem) throw new Falha(403, 'Este acesso não é do totem.');
+      if (!podeTela) throw new Falha(403, 'Este acesso não é do autoatendimento.');
       if (acao === 'inicio') {
         const cfg = await lerConfig();
-        const [lista, vendidos, pausada, caixa] = await Promise.all([produtos(cfg), maisVendidos(), lojaPausada(), caixaAberto()]);
-        return responder(req, 200, {
-          loja_pausada: pausada,
+        const balcao = p.papel !== 'totem';
+        const loja = balcao ? lojaDa(p, b) : 'k10';
+        const [lista, vendidos, pausada, caixa] = await Promise.all([
+          produtos(cfg, loja, balcao), maisVendidos(loja), lojaPausada(), balcao ? caixaBalcao(loja, p.email) : caixaTotem(),
+        ]);
+        return ok({
+          modo: balcao ? 'balcao' : 'totem', loja, lojas: lojasDe(p), papel: p.papel, nome: p.nome,
+          loja_pausada: pausada && !balcao,
           caixa_aberto: !!caixa,
-          pronto: !!cfg.terminal_id && !!MP_TOKEN,
+          caixa: balcao && caixa ? { id: caixa.id, aberto_em: caixa.aberto_em, troco_inicial: caixa.troco_inicial } : null,
+          pronto: !!cfg.terminal_id && !!MP_TOKEN && loja === 'k10',
+          maquininha: loja === 'k10' && !!cfg.terminal_id ? (cfg.terminal_nome || 'Point Pro 3') : null,
+          desconto_max_pct: cfg.opcoes.desconto_max_pct,
           inatividade_s: cfg.opcoes.inatividade_s,
           produtos: lista,
           mais_vendidos: vendidos.filter((id) => lista.some((x) => x.id === id)),
           agora: agoraIso(),
         });
       }
-      if (acao === 'cobrar') return responder(req, 200, await cobrar(p, b));
-      if (acao === 'situacao') return responder(req, 200, await situacao(b));
-      return responder(req, 200, await desistir(b));
+      if (acao === 'cobrar') return ok(await cobrar(p, b));
+      if (acao === 'situacao') return ok(await situacao(b));
+      return ok(await desistir(b));
     }
     if (acao === 'avisos') {
       if (!equipe) throw new Falha(403, 'Somente a equipe da K10.');
-      return responder(req, 200, await avisos());
+      return ok(await avisos());
     }
     if (['caixa_ver', 'entregue', 'receber', 'cancelar_dinheiro', 'caixa_abrir', 'caixa_fechar'].includes(acao)) {
-      // no tablet (usuário totem) tudo do caixa pede usuário e senha; fechar o caixa pede senha sempre
+      // balcão: o caixa do próprio funcionário na loja dele
+      if (b.modo === 'balcao' && p.papel !== 'totem') {
+        if (!operador) throw new Falha(403, 'Este usuário não tem caixa.');
+        const loja = lojaDa(p, b);
+        const alvo: Alvo = { tipo: 'balcao', loja, email: p.email, nome: p.nome };
+        if (acao === 'caixa_ver') return ok(await verCaixa(p, alvo));
+        if (acao === 'caixa_abrir') return ok(await abrirCaixa(p, b, alvo));
+        if (acao === 'caixa_fechar') {
+          const op = await conferirOperador(p, { senha: b.senha });     // fechar pede a própria senha
+          return ok(await fecharCaixa(op, b, await caixaBalcao(loja, p.email)));
+        }
+        throw new Falha(400, 'Ação desconhecida.');
+      }
+      // CEO fechando o caixa de outra pessoa (pelo painel), com a senha dele
+      if (acao === 'caixa_fechar' && b.id && p.papel === 'admin') {
+        const op = await conferirOperador(p, { senha: b.senha });
+        if (!uuidOk(b.id)) throw new Falha(400, 'Caixa inválido.');
+        const cx = um(await banco('k10_totem_caixas?select=*&id=eq.' + q(String(b.id)) + '&fechado_em=is.null'));
+        return ok(await fecharCaixa(op, b, cx));
+      }
+      // totem: no tablet tudo do caixa pede usuário e senha; fechar o caixa pede senha sempre
       let op = p;
       if (p.papel === 'totem' || acao === 'caixa_fechar' || acao === 'caixa_ver' || (typeof b.senha === 'string' && b.senha)) op = await conferirOperador(p, b);
-      else if (!equipe) throw new Falha(403, 'Somente a equipe da K10.');
-      if (acao === 'caixa_ver') return responder(req, 200, await verCaixa(op));
-      if (acao === 'entregue') return responder(req, 200, await entregue(op, b));
-      if (acao === 'receber') return responder(req, 200, await receber(op, b));
-      if (acao === 'cancelar_dinheiro') return responder(req, 200, await cancelarDinheiro(op, b));
-      if (acao === 'caixa_abrir') return responder(req, 200, await abrirCaixa(op, b));
-      return responder(req, 200, await fecharCaixa(op, b));
+      else if (!equipe && !(operador && lojasDe(p).includes('k10'))) throw new Falha(403, 'Somente a equipe da K10.');
+      const alvo: Alvo = { tipo: 'totem', loja: 'k10', email: null, nome: 'Totem' };
+      if (acao === 'caixa_ver') return ok(await verCaixa(op, alvo));
+      if (acao === 'entregue') return ok(await entregue(op, b));
+      if (acao === 'receber') return ok(await receber(op, b));
+      if (acao === 'cancelar_dinheiro') return ok(await cancelarDinheiro(op, b));
+      if (acao === 'caixa_abrir') return ok(await abrirCaixa(op, b, alvo));
+      return ok(await fecharCaixa(op, b, await caixaTotem()));
+    }
+    // comandas e fiado: quem vende no balcão
+    if (['comandas', 'comanda_abrir', 'comanda_itens', 'comanda_renomear', 'comanda_cancelar', 'fiado_clientes', 'fiado_cliente_salvar', 'fiado_extrato', 'fiado_pagar'].includes(acao)) {
+      if (!operador) throw new Falha(403, 'Somente os funcionários do balcão.');
+      if (acao === 'comandas') return ok(await listarComandas(p, b));
+      if (acao === 'comanda_abrir') return ok(await abrirComanda(p, b));
+      if (acao === 'comanda_itens') return ok(await itensComanda(p, b));
+      if (acao === 'comanda_renomear') return ok(await renomearComanda(p, b));
+      if (acao === 'comanda_cancelar') return ok(await cancelarComanda(p, b));
+      if (acao === 'fiado_clientes') return ok(await clientesFiado(b));
+      if (acao === 'fiado_cliente_salvar') return ok(await salvarClienteFiado(p, b));
+      if (acao === 'fiado_extrato') return ok(await extratoFiado(b));
+      return ok(await pagarFiado(p, b));
     }
     if (p.papel !== 'admin') throw new Falha(403, 'Somente o CEO.');
-    if (acao === 'caixa_relatorio') return responder(req, 200, await relatorioCaixas(b));
-    if (acao === 'caixa_vendas') return responder(req, 200, await vendasDoCaixa(b));
-    if (acao === 'config_ver') return responder(req, 200, { config: await lerConfig(), conta: CONTA_MP, token_ok: !!MP_TOKEN, cupom_fiscal: CUPOM_FISCAL });
-    if (acao === 'terminais') return responder(req, 200, await terminais());
-    if (acao === 'modo_pdv') return responder(req, 200, await modoPdv(b, 'PDV'));
-    if (acao === 'modo_normal') return responder(req, 200, await modoPdv(b, 'STANDALONE'));
-    if (acao === 'configurar') return responder(req, 200, await configurar(p, b));
-    if (acao === 'equipe_totem') return responder(req, 200, await liberarTotem(p, b));
+    if (acao === 'painel') return ok(await painel(b));
+    if (acao === 'fiado_limite') return ok(await limiteFiado(p, b));
+    if (acao === 'equipe_lista') return ok(await listarEquipe());
+    if (acao === 'funcionario_salvar') return ok(await salvarFuncionario(p, b));
+    if (acao === 'funcionario_ativo') return ok(await ativarFuncionario(p, b));
+    if (acao === 'caixa_relatorio') return ok(await relatorioCaixas(b));
+    if (acao === 'caixa_vendas') return ok(await vendasDoCaixa(b));
+    if (acao === 'config_ver') return ok({ config: await lerConfig(), conta: CONTA_MP, token_ok: !!MP_TOKEN, cupom_fiscal: CUPOM_FISCAL });
+    if (acao === 'terminais') return ok(await terminais());
+    if (acao === 'modo_pdv') return ok(await modoPdv(b, 'PDV'));
+    if (acao === 'modo_normal') return ok(await modoPdv(b, 'STANDALONE'));
+    if (acao === 'configurar') return ok(await configurar(p, b));
+    if (acao === 'equipe_totem') return ok(await liberarTotem(p, b));
     throw new Falha(400, 'Ação desconhecida.');
   } catch (e) {
     if (e instanceof Falha) return responder(req, e.status, { erro: e.message, ...e.extra });
     console.error('k10-totem', e instanceof Error ? e.message : e);
-    return responder(req, 500, { erro: 'Erro inesperado no totem. Tente de novo.' });
+    return responder(req, 500, { erro: 'Erro inesperado no autoatendimento. Tente de novo.' });
   }
-});
+}
+Deno.serve(tratar);
