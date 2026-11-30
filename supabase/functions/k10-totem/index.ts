@@ -89,7 +89,7 @@ const FORMAS: Record<string, { tipo: string; nome: string }> = {
 };
 const FORMAS_CAIXA = ['pix', 'debito', 'credito', 'dinheiro', 'fiado'];
 const DINHEIRO_EXPIRA_H = 4;       // pedido em dinheiro do totem não pago no balcão some depois de 4 horas
-// mostrar_todos: todas as mercadorias ativas aparecem no totem (inclusive tabacaria), sem conferir estoque.
+// mostrar_todos: todo o catálogo aparece no totem (inclusive tabacaria e produto desativado no site), sem conferir estoque.
 // desconto_max_pct: desconto que o funcionário dá sozinho; acima disso, só com a senha do CEO.
 const OPCOES_PADRAO = { mostrar_todos: true, mostrar_sem_estoque: false, inatividade_s: 60, imprimir_itens: false, ocultar: [] as string[], desconto_max_pct: 10 };
 const MAX_FALHAS_SENHA = 5;
@@ -319,18 +319,19 @@ async function produtos(cfg: Config, loja = 'k10', balcao = false): Promise<Prod
   const fiscal = (um(est) && um(est).dados) || {};
   const fp = (fiscal && typeof fiscal.produtos === 'object' && fiscal.produtos) || {};
   const fora = new Set(cfg.opcoes.ocultar);
-  // no balcão a equipe vende tudo o que está ativo (inclusive tabacaria), sem travar pelo estoque
+  // 30/11/2026: no autoatendimento aparece TODO o catálogo, na K10 e na K11, sem travar pelo estoque:
+  // inclusive produto desativado no site e tabacaria (cigarro, essência e isqueiro) também na K11.
+  // Isso vale só aqui: o site dos clientes continua escondendo desativado e estoque zerado, e o cupom
+  // fiscal da K11 (função k10-nfce) continua sem tabacaria.
   const todos = balcao || !!cfg.opcoes.mostrar_todos;
   const lista: Produto[] = [];
   for (const l of Array.isArray(linhas) ? linhas : []) {
     const p = l.publico || {}, pv = l.privado || {};
-    if (p.active === false) continue;
+    if (!todos && p.active === false) continue;
     const categoria = String(p.category || '');
     if ((!todos && CATEGORIAS_FORA.includes(semAcento(categoria))) || (!balcao && fora.has(String(l.id)))) continue;
     const nome = String(p.name || '').trim();
     if (!nome || (!todos && /cigarr|tabaco|narguil|essencia/.test(semAcento(nome)))) continue;
-    // a K11 não vende cigarro nem isqueiro (as notas desses itens são do CNPJ da K10): tabacaria fica fora da K11
-    if (loja === 'k11' && (CATEGORIAS_FORA.includes(semAcento(categoria)) || /cigarr|isqueiro/.test(semAcento(nome)) || /^bic-/.test(String(l.id)))) continue;
     const preco10 = Math.round(numero(p.price10) ?? numero(p.price) ?? 0);
     const preco = loja === 'k11' ? Math.round(numero(pv.price11) ?? preco10) : preco10;
     if (!(preco > 0)) continue;

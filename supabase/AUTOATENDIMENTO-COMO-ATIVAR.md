@@ -9,7 +9,8 @@
 | Pedido | Como ficou |
 |---|---|
 | Usar no computador e no celular | A página do autoatendimento (`totem-4cfcdb9833.html`) abre em qualquer aparelho. Com o usuário do **funcionário**, ela vira o **balcão**: busca por nome ou código de barras, categorias, carrinho e receber. O tablet com o usuário **totem** continua igual (anúncios, cliente compra sozinho). |
-| Também na K11 | Cada funcionário é da **K10**, da **K11** ou das duas. Na K11 valem o **preço K11** e o **estoque K11** (a venda baixa o estoque da K11). Tabacaria (cigarro e isqueiro) não aparece na K11. |
+| Também na K11 | Cada funcionário é da **K10**, da **K11** ou das duas. Na K11 valem o **preço K11** e o **estoque K11** (a venda baixa o estoque da K11). |
+| Todo o catálogo (30/11/2026) | No autoatendimento (balcão K10, balcão K11 e totem) aparecem **todos os produtos do catálogo**, sem travar pelo estoque: inclusive produto **desativado no site** e a **tabacaria (cigarro, essência e isqueiro) também na K11**. Só no autoatendimento: o site dos clientes continua escondendo produto desativado ou com estoque zerado, e o cupom fiscal da K11 continua sem tabacaria. |
 | Funcionário K10 ou K11 | O CEO cria no portal, aba **🖥️ Autoatendimento › Funcionários**: usuário, nome, loja e senha. |
 | Caixa por loja e por funcionário | Cada funcionário abre e fecha **o próprio caixa** na loja dele. O caixa do tablet do totem continua separado. Fechar pede a senha. O CEO vê todos os caixas abertos e pode fechar o de quem esqueceu (com a senha dele). |
 | Mesas e comandas | Botão **🍽️ Comandas**: Mesa 1 a 12 ou o nome do cliente. A comanda fica guardada no banco: abre em qualquer aparelho e salva sozinha. **Fechar conta** recebe do jeito normal. Cancelar comanda com itens pede a senha do CEO. |
