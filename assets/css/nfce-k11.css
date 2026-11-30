@@ -1,0 +1,89 @@
+/* K10 Delivery · Cupom fiscal K11 (NFC-e) · 28/11/2026 · só no Portal da Equipe */
+.nf{display:grid;gap:14px}
+.nf-titulo{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.nf-titulo p{max-width:720px}
+.nf-amb{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;font-size:12px;font-weight:900;white-space:nowrap}
+.nf-amb.prod{background:#123d29;color:#a7ffcd;border:1px solid #2a7a52}
+.nf-amb.teste{background:#4a3712;color:#ffe29f;border:1px solid #8a6a22}
+
+.nf-abas{display:flex;gap:8px;flex-wrap:wrap}
+.nf-abas button{min-height:44px;padding:10px 16px;border-radius:12px;border:1px solid #3b4158;background:#161c33;color:#e5e4e2;font-weight:900;font-size:14px}
+.nf-abas button.on{background:var(--gold);border-color:var(--gold);color:#0d1224}
+
+.nf-grid{align-items:start}
+.nf-cab{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.nf-cab h3{margin:0}
+.nf-bip{font-size:18px!important;letter-spacing:1px;border:2px dashed #2ec0ff!important}
+.nf-lista{max-height:420px;overflow:auto;display:grid;gap:2px;padding-right:4px}
+.nf-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 4px;border-bottom:1px solid #232a45}
+.nf-item.off{opacity:.62}
+.nf-nome{display:grid;gap:2px;min-width:0}
+.nf-nome b{font-size:14px;overflow-wrap:anywhere}
+.nf-nome small{font-size:11px;color:var(--muted)}
+.nf-falta{color:#ffb86b;font-weight:800}
+.nf-qtd{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.nf-qtd b{min-width:22px;text-align:center}
+.nf-qtd .mini-btn,.nf-linha-d .mini-btn{min-width:36px;min-height:36px;font-size:16px}
+
+.nf-cupom{position:sticky;top:96px}
+.nf-linha{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px dashed #2c3352}
+.nf-linha span{display:grid;gap:2px;min-width:0}
+.nf-linha small{font-size:11px;color:var(--muted)}
+.nf-linha-d{display:flex!important;grid-auto-flow:column;align-items:center;gap:6px}
+.nf-total{display:flex;align-items:baseline;justify-content:space-between;padding:10px 0 4px;font-weight:900}
+.nf-total b{font-size:26px;color:#fff}
+.nf-pags{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.nf-pags button{min-height:46px;border-radius:10px;border:1px solid #3b4158;background:#161c33;color:#e5e4e2;font-weight:900;font-size:13px}
+.nf-pags button.on{background:#123d29;border-color:#2ec38b;color:#a7ffcd;box-shadow:inset 0 0 0 1px #2ec38b}
+.nf-troco{margin:0;font-size:15px;color:#a7ffcd}
+.nf-troco.bad{color:#ffb4bd}
+.nf-ok{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:2px solid #2ec38b!important;background:#0f2b20!important}
+.nf-ok h3{margin:4px 0}
+.nf-acoes{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.nf-acoes a.mini-btn,.nf-acoes a.button{display:inline-flex;align-items:center;text-decoration:none}
+
+.nf-chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.nf-chips button{min-height:38px;padding:7px 12px;border-radius:999px;border:1px solid #3b4158;background:#161c33;color:#e5e4e2;font-weight:800;font-size:12px}
+.nf-chips button.on{background:var(--gold);border-color:var(--gold);color:#0d1224}
+.nf-chips button small{opacity:.75;margin-left:2px}
+.nf-chips input[type=month]{min-height:38px;border-radius:10px;border:1px solid #3b4158;background:#0f1428;color:#fff;padding:6px 10px}
+.nf-kpis{margin:0}
+.nf-porpag{margin:-4px 0 0}
+.nf-dia{display:grid;gap:8px}
+.nf-dia-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:8px 0 0;padding:8px 0;border-bottom:2px solid #2c3352;font-size:16px;position:sticky;top:86px;background:#090d1c;z-index:2}
+.nf-dia-h small{font-size:12px;color:var(--muted);font-weight:700}
+.nf-nota{display:grid;gap:6px;padding:12px 14px;border-radius:14px;background:#13192f;border:1px solid #232a45;border-left:5px solid #3b4158}
+.nf-nota.st-autorizada{border-left-color:#2ec38b}
+.nf-nota.st-cancelada{border-left-color:#ef4444;opacity:.85}
+.nf-nota.st-recusada,.nf-nota.st-erro,.nf-nota.st-processando{border-left-color:#f59e0b}
+.nf-nota-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.nf-nota-top small{font-weight:600}
+.nf-itens{margin:0;font-size:13px;color:#dad8df;overflow-wrap:anywhere}
+.nf-motivo{margin:0;font-size:12px;color:#ffcf8a}
+.nf-nota-pe{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:12px;color:var(--muted)}
+.nf-nota-pe b{font-size:17px;color:#fff}
+.nf-cancelar{border-color:#ef4444!important;color:#ffb4bd!important}
+.nf-det{display:grid;gap:6px;margin-top:4px;padding-top:8px;border-top:1px dashed #2c3352}
+.nf-det p{margin:0}
+.nf-chave{font-size:11px;word-break:break-all;background:#0b1022;padding:2px 6px;border-radius:6px}
+.nf-motivos{display:grid;gap:8px;border:1px solid #2c3352;border-radius:12px;padding:10px 12px;margin:0}
+.nf-motivos legend{font-weight:800;padding:0 6px}
+.nf-motivos label{display:flex;align-items:center;gap:8px;min-height:32px}
+.nf-motivos textarea{width:100%;border-radius:10px;border:1px solid #3b4158;background:#0f1428;color:#fff;padding:8px}
+.nf-resumo{display:grid;gap:2px}
+@media (max-width:760px){
+  .nf-cupom{position:static}
+  .nf-pags{grid-template-columns:repeat(2,1fr)}
+  .nf-dia-h{top:0}
+}
+/* produtos sem código de barras (29/11) */
+.nf-semcod{border:1px dashed #3b4158;border-radius:12px;padding:10px 12px}
+.nf-semcod summary{cursor:pointer;list-style:none;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.nf-semcod summary::-webkit-details-marker{display:none}
+.nf-semcod-lista{display:grid;gap:4px;max-height:360px;overflow:auto;margin-top:8px}
+.nf-semcod-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 2px;border-bottom:1px solid #232a45}
+.nf-semcod-item span{display:grid;min-width:0;font-size:13px}
+.nf-semcod-item small{color:var(--muted);font-size:11px}
+.nf-semcod-ean{width:170px;min-height:38px;border-radius:10px;border:1px dashed #2ec0ff;background:#0f1428;color:#fff;padding:6px 10px;font-size:14px;letter-spacing:.5px}
+.nf-mes{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap}
+.nf-mes .field{max-width:220px}
