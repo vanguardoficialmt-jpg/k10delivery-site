@@ -1,4 +1,8 @@
 /* K10 Delivery · Autoatendimento K10 e K11 · 30/11/2026
+   Ajustes (30/11/2026, madrugada): busca por foto (Gemini), quantidade digitada, acréscimo com a senha de quem lança,
+   fiado com cobrança pelo WhatsApp (valor + chave Pix), data do pagamento, pagamento combinado/parcelado e baixa só com a
+   senha de quem recebeu; cadastro de cliente com limite até R$ 50,00; troca da senha provisória no primeiro acesso;
+   escolha da loja a cada entrada; até 2 caixas de funcionário abertos por loja.
    - Usuário "totem" (tablet da K10): autoatendimento do cliente, como antes (descrito abaixo).
    - Usuário do funcionário (K10 ou K11), no computador, no celular ou no tablet: modo BALCÃO, na loja dele,
      no caixa dele, com busca, comandas e mesas, fiado com limite e desconto (acima do limite, só com a senha do CEO).
@@ -19,7 +23,7 @@
   var ANUNCIOS = Array.isArray(window.K10_TOTEM_ANUNCIOS) ? window.K10_TOTEM_ANUNCIOS : [];
   var LOGO = 'assets/img/ui/logo-neon.webp';
   var SKEY = 'k10-totem-sess', CKEY = 'k10-totem-cobranca';
-  var MAX_QTD = 50, AVISO_S = 15, PAGO_S = 45, FALHA_S = 40, RECARREGA_MIN = 3;
+  var MAX_QTD = 50, MAX_QTD_BALCAO = 500, AVISO_S = 15, PAGO_S = 45, FALHA_S = 40, RECARREGA_MIN = 3;
   var root = document.getElementById('totem');
 
   var CATS = [
@@ -180,7 +184,7 @@
     if (S.prods.some(function (p) { return catDe(p) === OUTROS; })) l.push(OUTROS);
     return l;
   }
-  function limite(p) { return Math.min(MAX_QTD, p.estoque == null ? MAX_QTD : p.estoque); }
+  function limite(p) { var mx = balcao() ? MAX_QTD_BALCAO : MAX_QTD; return Math.min(mx, p.estoque == null ? mx : p.estoque); }
   function qtd(id) { return S.cart[id] || 0; }
   function linhas() {
     return Object.keys(S.cart).filter(function (id) { return S.cart[id] > 0 && S.porId[id]; }).map(function (id) {
@@ -395,10 +399,12 @@
     var n = qtd(p.id);
     if (!n) return '<button type="button" class="tt-add" data-a="mais" data-id="' + esc(p.id) + '"><span>+</span> Adicionar</button>';
     var max = n >= limite(p);
-    return '<div class="tt-step"><button type="button" data-a="menos" data-id="' + esc(p.id) + '" aria-label="Tirar um">−</button><b>' + n + '</b>' +
+    return '<div class="tt-step"><button type="button" data-a="menos" data-id="' + esc(p.id) + '" aria-label="Tirar um">−</button>' + qtdHtml(p.id, n) +
       '<button type="button" data-a="mais" data-id="' + esc(p.id) + '" aria-label="Pôr mais um"' + (max ? ' disabled' : '') + '>+</button></div>' +
       (max && p.estoque != null ? '<small class="tt-max">só temos ' + p.estoque + '</small>' : '');
   }
+  // no balcão, tocar no número abre o teclado para digitar a quantidade
+  function qtdHtml(id, n) { return balcao() ? '<button type="button" class="tb-qtd" data-a="b-qtd" data-id="' + esc(id) + '" aria-label="Digitar a quantidade">' + n + '</button>' : '<b>' + n + '</b>'; }
   function telaInicio() {
     var cats = catsComProduto();
     if (!cats.length) return '<div class="tt-vazio"><img src="' + LOGO + '" alt=""><h2>Estamos repondo o estoque</h2><p>Peça no balcão, por favor.</p></div>';
@@ -489,7 +495,7 @@
       (n ? n + (n === 1 ? ' item' : ' itens') : 'vazio') + (S.comanda ? ' · <span id="tbCmSt">' + statusComanda() + '</span>' : '') + '</small></div><span class="tt-cart-seta">' + (S.cartAberto ? '▾' : '▴') + '</span></div>' +
       '<div class="tt-cart-lista">' + (ls.length ? ls.map(function (l) {
         return '<div class="tt-cl" data-linha="' + esc(l.p.id) + '"><img src="' + foto(l.p.id) + '" alt="" onerror="this.onerror=null;this.src=\'' + LOGO + '\'"><div class="tt-cl-t"><b>' + esc(l.p.nome) + '</b><small>' + money(l.p.preco) + ' cada</small></div>' +
-          '<div class="tt-step tt-step-p"><button type="button" data-a="menos" data-id="' + esc(l.p.id) + '" aria-label="Tirar um">−</button><b>' + l.q + '</b><button type="button" data-a="mais" data-id="' + esc(l.p.id) + '" aria-label="Pôr mais um"' + (l.q >= limite(l.p) ? ' disabled' : '') + '>+</button></div>' +
+          '<div class="tt-step tt-step-p"><button type="button" data-a="menos" data-id="' + esc(l.p.id) + '" aria-label="Tirar um">−</button>' + qtdHtml(l.p.id, l.q) + '<button type="button" data-a="mais" data-id="' + esc(l.p.id) + '" aria-label="Pôr mais um"' + (l.q >= limite(l.p) ? ' disabled' : '') + '>+</button></div>' +
           '<span class="tt-cl-v">' + money(l.total) + '</span></div>';
       }).join('') + (S.comanda ? '' : '<button type="button" class="tt-limpar" data-a="limpar">Esvaziar carrinho</button>') :
         '<div class="tt-cart-vazio"><span>' + (S.comanda ? '🍽️' : '🛒') + '</span><p>Toque em <b>+ Adicionar</b> nos produtos<br>ou <b>passe o código de barras</b> no leitor.</p></div>') + '</div>' +
@@ -583,6 +589,7 @@
         '<p class="tt-ov-sub tt-mini">' + S.prods.length + ' produtos' + (S.dados && S.dados.maquininha ? ' · maquininha ' + esc(S.dados.maquininha) : '') + '</p>' +
         '<div class="tt-ov-acoes tt-col"><button type="button" class="tt-btn tt-btn-go" data-a="b-caixa">💰 Meu caixa · abrir, conferir e fechar</button>' +
         (S.lojas.length > 1 ? '<button type="button" class="tt-btn" data-a="b-trocar-loja">🏪 Trocar de loja (agora: ' + esc(nomeLoja()) + ')</button>' : '') +
+        '<button type="button" class="tt-btn" data-a="b-senha">🔑 Trocar minha senha</button>' +
         '<button type="button" class="tt-btn" data-a="m-trocar">' + (S.confirmaTrocar ? 'Toque de novo para trocar de usuário' : '👤 Trocar de usuário') + '</button>' +
         '<div class="tt-menu-lin"><button type="button" class="tt-btn tt-btn-sec" data-a="m-recarregar">🔄 Recarregar</button>' +
         '<button type="button" class="tt-btn tt-btn-sec" data-a="m-cheia">⛶ Tela cheia</button></div>' +
@@ -706,6 +713,39 @@
   }
   function caixaAbertoB() { return !!(S.dados && S.dados.caixa_aberto); }
   function naPoint() { return !!(S.dados && S.dados.pronto && S.loja === 'k10'); }
+  function hojeTxt() { return new Date(Date.now() - 4 * 3600000).toISOString().slice(0, 10); }    // data de hoje em Cuiabá
+  function diasDepois(dia, n) { var d = new Date(dia + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+  function mesesDepois(dia, n) {
+    var p = dia.split('-').map(Number), ult = new Date(Date.UTC(p[0], p[1] - 1 + n + 1, 0)).getUTCDate();
+    return new Date(Date.UTC(p[0], p[1] - 1 + n, Math.min(p[2], ult), 12)).toISOString().slice(0, 10);
+  }
+  function diaMes(dia) { var p = String(dia || '').split('-'); return p.length === 3 ? p[2] + '/' + p[1] : ''; }
+  function dataBr(dia) { var p = String(dia || '').split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : ''; }
+  function parcelasPrevia(valor, n, primeiro, intervalo) {
+    var l = [], base = Math.floor(valor / n), sobra = valor - base * n;
+    for (var i = 0; i < n; i++) l.push({ n: i + 1, valor: base + (i === n - 1 ? sobra : 0), vencimento: intervalo === 'mensal' ? mesesDepois(primeiro, i) : diasDepois(primeiro, i * (intervalo === 'quinzenal' ? 15 : 7)) });
+    return l;
+  }
+  function msgCobranca(c, ac) {
+    var pix = (S.dados && S.dados.pix) || {}, nome = String(c.nome || '').trim().split(/\s+/)[0] || '';
+    var l = ['Olá, ' + nome + '! Aqui é da ' + nomeLoja() + '.', '', 'O seu saldo no fiado está em *' + money(c.saldo) + '*.'];
+    var px = ac && ac.proxima;
+    if (px) l.push('Parcela ' + px.n + ' de ' + ac.total_parcelas + ': *' + money(px.falta) + '*, ' + (px.vencida ? 'venceu em ' : 'vence em ') + dataBr(px.vencimento) + '.');
+    if (pix.chave) {
+      l.push('', 'Para pagar no Pix:', 'Chave' + (pix.tipo ? ' (' + pix.tipo + ')' : '') + ': ' + pix.chave);
+      if (pix.nome) l.push('Nome: ' + pix.nome);
+      l.push('Depois é só mandar o comprovante por aqui.');
+    }
+    l.push('', 'Obrigado!');
+    return l.join('\n').replace(/\u00a0/g, ' ');
+  }
+  async function cobrarWhats() {
+    var F = S.fd, c = F && F.sel; if (!c || !c.telefone) return;
+    var url = 'https://wa.me/55' + String(c.telefone).replace(/\D/g, '') + '?text=' + encodeURIComponent(msgCobranca(c, F.acordoRes || c.acordo));
+    var w = window.open(url, '_blank', 'noopener');
+    if (!w) location.href = url;
+    try { await api('fiado_cobrado', { id: c.id }); c.cobrado_em = new Date().toISOString(); c.cobrado_por = S.usuario.nome; ovRender(); } catch (e) { /* o WhatsApp já abriu */ }
+  }
   function telefoneFmt(t) { var d = String(t || ''); return d.length === 11 ? '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7) : d.length === 10 ? '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6) : d; }
   function trocarNo(id, html) {
     var a = document.activeElement, foco = a && a.id, pos = null;
@@ -760,8 +800,10 @@
   }
   function telaInicioBalcao() {
     var cats = catsComProduto();
-    return '<div class="tb-buscar"><span>🔎</span><input id="tbBusca" type="search" placeholder="Buscar produto pelo nome ou código" value="' + esc(S.busca || '') + '" autocomplete="off" spellcheck="false" enterkeyhint="search">' +
-      (S.busca ? '<button type="button" data-a="b-limpa-busca" aria-label="Limpar busca">✕</button>' : '') + '</div>' +
+    return '<div class="tb-buscar"><span>🔎</span><input id="tbBusca" type="search" placeholder="Buscar pelo nome, código ou foto 📷" value="' + esc(S.busca || '') + '" autocomplete="off" spellcheck="false" enterkeyhint="search">' +
+      (S.busca ? '<button type="button" data-a="b-limpa-busca" aria-label="Limpar busca">✕</button>' : '') +
+      '<button type="button" class="tb-foto-bt" data-a="b-foto" title="Buscar por foto" aria-label="Buscar por foto">📷<span class="tb-tx">Foto</span></button>' +
+      '<input type="file" id="tbFotoIn" accept="image/*" capture="environment" hidden></div>' +
       '<div id="tbRes">' + resultadoBusca() + '</div>' +
       (cats.length ? '<section class="tt-cats-g tb-cats"' + (S.busca ? ' hidden' : '') + '>' + cats.map(tileCat).join('') + '</section>' :
         '<div class="tt-vazio"><h2>Sem produtos</h2><p>Nenhum produto com preço na ' + esc(nomeLoja()) + '.</p></div>');
@@ -879,7 +921,7 @@
   }
 
   /* ---------- pagamento no balcão ---------- */
-  function novoPg() { return { forma: null, dTipo: 'valor', dVal: '', dMotivo: '', desc: false, recebido: '', manual: false, fBusca: '', fLista: null, fCli: null, ceo: false, erro: '', enviando: false }; }
+  function novoPg() { return { forma: null, dTipo: 'valor', dVal: '', dMotivo: '', desc: false, ac: false, aVal: '', aMotivo: '', aSenha: '', recebido: '', manual: false, fBusca: '', fLista: null, fCli: null, ceo: false, erro: '', enviando: false }; }
   function pgCalc() {
     var pg = S.pg || novoPg(), sub = totalCarrinho(), d = 0, invalido = false;
     if (pg.desc && String(pg.dVal || '').trim()) {
@@ -887,10 +929,14 @@
       else { var v = centavosDe(pg.dVal); if (v !== null && !isNaN(v)) d = v; else invalido = true; }
     }
     if (d >= sub && d > 0) invalido = true;
+    var a = 0, aInvalido = false;
+    if (pg.ac && String(pg.aVal || '').trim()) { var av = centavosDe(pg.aVal); if (av !== null && !isNaN(av)) a = av; else aInvalido = true; }
+    if (a > sub) aInvalido = true;
+    if (aInvalido) a = 0;
     var maxPct = (S.dados && S.dados.desconto_max_pct) || 0, maxSem = Math.floor(sub * maxPct / 100);
-    var total = Math.max(0, sub - (invalido ? 0 : d)), rec = centavosDe(pg.recebido);
+    var total = Math.max(0, sub - (invalido ? 0 : d) + a), rec = centavosDe(pg.recebido);
     var cli = pg.fCli, fiadoCeo = pg.forma === 'fiado' && !!cli && (cli.bloqueado || cli.limite <= 0 || cli.saldo + total > cli.limite);
-    return { sub: sub, d: invalido ? 0 : d, total: total, maxPct: maxPct, maxSem: maxSem, invalido: invalido, descCeo: !invalido && d > maxSem, fiadoCeo: fiadoCeo,
+    return { sub: sub, d: invalido ? 0 : d, a: a, aInvalido: aInvalido, total: total, maxPct: maxPct, maxSem: maxSem, invalido: invalido, descCeo: !invalido && d > maxSem, fiadoCeo: fiadoCeo,
       troco: pg.forma === 'dinheiro' && rec !== null && !isNaN(rec) ? rec - total : null };
   }
   function rotuloConfirma(k) {
@@ -919,6 +965,8 @@
     if (!l.length) return '<p class="tb-nota">Nenhum cliente encontrado.</p>';
     return l.slice(0, compacta ? 8 : 300).map(function (c) {
       var chip = c.situacao === 'bloqueado' ? '<em class="tb-chip mal">bloqueado</em>' : c.situacao === 'aguardando' ? '<em class="tb-chip esp">aguardando o CEO</em>' : c.saldo > c.limite ? '<em class="tb-chip mal">acima do limite</em>' : '';
+      var ac = c.acordo && c.acordo.proxima;
+      if (ac) chip += ac.vencida ? '<em class="tb-chip mal">parcela vencida</em>' : '<em class="tb-chip">📅 ' + ac.n + '/' + c.acordo.total_parcelas + ' · ' + esc(diaMes(ac.vencimento)) + '</em>';
       return '<button type="button" class="tb-cli" data-a="' + acao + '" data-id="' + esc(c.id) + '"><span><b>' + esc(c.nome) + '</b><small>' + esc(telefoneFmt(c.telefone)) + '</small></span>' +
         '<span class="tb-cli-v"><small>deve</small><b>' + money(c.saldo) + '</b></span>' + chip + '</button>';
     }).join('');
@@ -929,15 +977,25 @@
       '<div class="tb-box-cab"><h1>Receber</h1><span class="tb-pg-de">' + (S.comanda ? '🍽️ ' + esc(S.comanda.nome) : contaItens() + (contaItens() === 1 ? ' item' : ' itens')) + '</span></div>' +
       '<div class="tb-pg-tot"><div><small>Subtotal</small><b id="tbSub">' + money(k.sub) + '</b></div>' +
       '<div id="tbDescL"' + (k.d ? '' : ' hidden') + '><small>Desconto</small><b class="tb-menos" id="tbDescV">− ' + money(k.d) + '</b></div>' +
+      '<div id="tbAcL"' + (k.a ? '' : ' hidden') + '><small>Acréscimo</small><b class="tb-mais" id="tbAcV">+ ' + money(k.a) + '</b></div>' +
       '<div class="tb-pg-total"><small>Total</small><b id="tbTot">' + money(k.total) + '</b></div></div>';
-    if (!pg.desc) h += '<button type="button" class="tb-link" data-a="b-desc">🏷️ Dar desconto</button>';
-    else {
+    if (!pg.desc || !pg.ac) h += '<div class="tb-links">' + (pg.desc ? '' : '<button type="button" class="tb-link" data-a="b-desc">🏷️ Dar desconto</button>') +
+      (pg.ac ? '' : '<button type="button" class="tb-link" data-a="b-ac">➕ Acréscimo (valor a mais)</button>') + '</div>';
+    if (pg.desc) {
       h += '<fieldset class="tb-desc"><legend>🏷️ Desconto</legend><div class="tb-desc-l"><div class="tb-seg" role="group">' +
         '<button type="button" class="' + (pg.dTipo === 'valor' ? 'on' : '') + '" data-a="b-dtipo" data-id="valor">R$</button><button type="button" class="' + (pg.dTipo === 'pct' ? 'on' : '') + '" data-a="b-dtipo" data-id="pct">%</button></div>' +
         '<input id="tbDVal" data-pg="dVal" inputmode="decimal" value="' + esc(pg.dVal) + '" placeholder="' + (pg.dTipo === 'pct' ? 'Ex.: 5' : 'Ex.: 2,00') + '">' +
         '<button type="button" class="tb-mini" data-a="b-desc-tirar">Tirar</button></div>' +
         '<label class="tb-campo">Motivo (opcional)<input id="tbDMot" data-pg="dMotivo" maxlength="120" value="' + esc(pg.dMotivo) + '" placeholder="Ex.: cliente fiel, produto amassado"></label>' +
-        '<p class="tb-nota tb-mini-nota" id="tbMax">Até ' + String(k.maxPct).replace('.', ',') + '% (' + money(k.maxSem) + ') sem senha. Acima disso, só com a senha do CEO.</p></fieldset>';
+        '<p class="tb-nota tb-mini-nota" id="tbMax">Até ' + String(k.maxPct).replace('.', ',') + '% (' + money(k.maxSem) + ') sem senha. Acima disso, só com a senha do CEO. O CEO é avisado de todo desconto.</p></fieldset>';
+    }
+    if (pg.ac) {
+      h += '<fieldset class="tb-desc tb-ac"><legend>➕ Acréscimo (valor a mais)</legend><div class="tb-desc-l"><span class="tb-rs">R$</span>' +
+        '<input id="tbAVal" data-pg="aVal" inputmode="decimal" value="' + esc(pg.aVal) + '" placeholder="Ex.: 5,00">' +
+        '<button type="button" class="tb-mini" data-a="b-ac-tirar">Tirar</button></div>' +
+        '<label class="tb-campo">Motivo<input id="tbAMot" data-pg="aMotivo" maxlength="120" value="' + esc(pg.aMotivo) + '" placeholder="Ex.: taxa de entrega, juros do fiado, gelo à parte"></label>' +
+        '<label class="tb-campo">Sua senha (' + esc(S.usuario.nome || '') + ') para lançar o acréscimo<span class="tt-pw"><input id="tbASenha" data-pg="aSenha" type="password" autocomplete="off" value="' + esc(pg.aSenha) + '"><button type="button" class="tt-olho" data-a="olho" aria-label="Mostrar senha">👁</button></span></label>' +
+        '<p class="tb-nota tb-mini-nota">Fica registrado quem lançou. O CEO é avisado de todo acréscimo.</p></fieldset>';
     }
     h += '<div class="tt-formas tb-formas">' + ['pix', 'debito', 'credito', 'dinheiro', 'fiado'].map(function (x) {
       return '<button type="button" class="tt-forma f-' + x + (f === x ? ' on' : '') + '" data-a="b-forma" data-id="' + x + '"' + (pg.enviando ? ' disabled' : '') + '><span class="tt-forma-ico">' + FORMAS[x].ico + '</span><b>' + FORMAS[x].nome + '</b></button>';
@@ -968,6 +1026,7 @@
     var k = pgCalc(), pg = S.pg, $ = function (id) { return document.getElementById(id); };
     if ($('tbSub')) $('tbSub').textContent = money(k.sub);
     if ($('tbDescL')) { $('tbDescL').hidden = !k.d; $('tbDescV').textContent = '− ' + money(k.d); }
+    if ($('tbAcL')) { $('tbAcL').hidden = !k.a; $('tbAcV').textContent = '+ ' + money(k.a); }
     if ($('tbTot')) $('tbTot').textContent = money(k.total);
     if ($('tbTroco')) $('tbTroco').innerHTML = trocoTxt(k);
     if ($('tbCeo')) $('tbCeo').hidden = !(pg.ceo || k.descCeo || k.fiadoCeo);
@@ -988,6 +1047,8 @@
     if (!pg || !pg.forma || pg.enviando) return;
     if (!caixaAbertoB()) { pg.erro = 'Abra o seu caixa antes de receber (botão 💰 Caixa).'; pgRender(); return; }
     if (k.invalido) { pg.erro = 'Confira o desconto: ele não pode ser igual ou maior que a venda.'; pgRender(); return; }
+    if (k.aInvalido) { pg.erro = 'Confira o acréscimo: digite o valor em reais (até o valor da venda). Ex.: 5,00'; pgRender(); return; }
+    if (k.a && !pg.aSenha) { pg.erro = 'Digite a sua senha para lançar o acréscimo.'; pgRender(); var as = document.getElementById('tbASenha'); if (as) as.focus(); return; }
     var corpo = { loja: S.loja, forma: pg.forma };
     if (S.comanda) {
       await salvarComandaAgora();
@@ -996,6 +1057,7 @@
     } else corpo.itens = linhas().map(function (l) { return { id: l.p.id, q: l.q }; });
     if (!S.comanda && !corpo.itens.length) { irPara('loja'); return; }
     if (k.d) corpo.desconto = pg.dTipo === 'pct' ? { pct: Number(String(pg.dVal).replace(',', '.')), motivo: pg.dMotivo } : { valor: k.d, motivo: pg.dMotivo };
+    if (k.a) corpo.acrescimo = { valor: k.a, motivo: pg.aMotivo, senha: pg.aSenha };
     if (pg.forma === 'dinheiro' && String(pg.recebido || '').trim()) {
       var r = centavosDe(pg.recebido);
       if (r === null || isNaN(r) || r < k.total) { pg.erro = 'O valor recebido é menor que o total (' + money(k.total) + ').'; pgRender(); return; }
@@ -1023,6 +1085,7 @@
       if (d.cobranca) { S.cob = d.cobranca; S.chave = null; irPara('falha'); return; }
       if (d.precisa_ceo) { pg.ceo = true; pg.ceoMsg = e.message; pg.erro = d.senha === false ? e.message : ''; }
       else pg.erro = e.message;
+      if (d.precisa_senha_acrescimo) pg.aSenha = '';
       if (d.caixa_fechado && S.dados) { S.dados.caixa_aberto = false; S.dados.caixa = null; }
       if (d.comanda_encerrada) { S.comanda = null; S.cart = {}; irPara('loja'); toast(e.message); return; }
       if (d.indisponivel) { try { await carregar(); } catch (_) { /* segue */ } }
@@ -1041,6 +1104,7 @@
     return '<div class="tt-ov tt-pago tb-pago"><div class="tt-ov-box"><div class="tt-ok" aria-hidden="true">✓</div><h1>Venda concluída</h1>' +
       '<div class="tt-ticket"><span class="tt-ticket-l">Pedido</span><div class="tt-ticket-n">' + esc(c.codigo || '') + '</div>' + resumoItens(c.itens || []) +
       (c.desconto ? '<div class="tt-ticket-tot tb-tk-l"><span>Desconto' + (c.desconto_autorizado_por ? ' (autorizado por ' + esc(c.desconto_autorizado_por) + ')' : '') + '</span><b>− ' + money(c.desconto) + '</b></div>' : '') +
+      (c.acrescimo ? '<div class="tt-ticket-tot tb-tk-l"><span>Acréscimo' + (c.acrescimo_motivo ? ' (' + esc(c.acrescimo_motivo) + ')' : '') + '</span><b>+ ' + money(c.acrescimo) + '</b></div>' : '') +
       '<div class="tt-ticket-tot"><span>Total · ' + esc(f.nome) + (c.manual ? ' (à mão)' : '') + '</span><b>' + money(c.total) + '</b></div>' +
       (c.troco ? '<div class="tt-ticket-tot tb-tk-l"><span>Recebido ' + money(c.recebido) + '</span><b>Troco ' + money(c.troco) + '</b></div>' : '') +
       (V.fiado ? '<p class="tb-tk-obs">📒 No fiado de <b>' + esc(V.fiado) + '</b></p>' : '') +
@@ -1050,6 +1114,11 @@
   }
 
   /* ---------- fiado (consultar, cadastrar, receber) ---------- */
+  function guardarPagto() {
+    var F = S.fd, f = document.getElementById('ttBFPagar'); if (!F || !f) return;
+    F.valor = f.valor.value; F.data = f.data.value;
+  }
+  function limiteFunc() { return S.dados && S.dados.fiado_limite_func != null ? S.dados.fiado_limite_func : 5000; }
   function abrirFiado() { S.fd = { busca: '', lista: null, sel: null, extrato: null, novo: false, erro: '', msg: '', forma: 'dinheiro' }; S.ov = 'fiado'; render(); carregarClientes(); }
   var cTimer = 0;
   function carregarClientes(espera) {
@@ -1062,11 +1131,35 @@
     }, espera || 0);
   }
   async function verCliente(id, manterMsg) {
-    var F = S.fd; F.sel = (F.lista || []).filter(function (c) { return c.id === id; })[0] || (F.sel && F.sel.id === id ? F.sel : { id: id, nome: '…', saldo: 0, limite: 0 });
+    var F = S.fd; F.acordo = null; F.acordoRes = null; F.acForm = null; F.sel = (F.lista || []).filter(function (c) { return c.id === id; })[0] || (F.sel && F.sel.id === id ? F.sel : { id: id, nome: '…', saldo: 0, limite: 0 });
     F.extrato = null; F.erro = ''; if (!manterMsg) F.msg = ''; ovRender();
-    try { var j = await api('fiado_extrato', { id: id }); if (S.fd !== F) return; F.sel = j.cliente; F.extrato = j.movimentos || []; }
+    try { var j = await api('fiado_extrato', { id: id }); if (S.fd !== F) return; F.sel = j.cliente; F.extrato = j.movimentos || []; F.acordo = j.acordo || null; F.acordoRes = j.cliente.acordo || null; }
     catch (e) { F.erro = e.message; F.extrato = []; }
     ovRender();
+  }
+  function blocoAcordo(A) {
+    return '<div class="tb-acordo"><div class="tb-acordo-cab"><b>📅 Combinado: ' + money(A.valor) + ' em ' + A.total_parcelas + 'x</b>' +
+      '<button type="button" class="tb-link tb-link-p" data-a="b-facordo-cancelar">' + (S.fd && S.fd.cancAcordo ? 'Toque de novo para cancelar' : 'cancelar') + '</button></div>' +
+      '<ul class="tb-parc">' + A.parcelas.map(function (x) {
+        var st = x.situacao === 'paga' ? '<em class="tb-chip ok">paga</em>' : x.vencida ? '<em class="tb-chip mal">vencida' + (x.pago ? ' · falta ' + money(x.falta) : '') + '</em>' :
+          x.situacao === 'parcial' ? '<em class="tb-chip esp">falta ' + money(x.falta) + '</em>' : '<em class="tb-chip">a vencer</em>';
+        return '<li class="' + (x.situacao === 'paga' ? 'paga' : x.vencida ? 'venc' : '') + '"><span><b>' + x.n + 'ª</b> · ' + esc(dataBr(x.vencimento)) + '</span><span>' + money(x.valor) + '</span>' + st + '</li>';
+      }).join('') + '</ul><small>Combinado por ' + esc(A.criado_por || '—') + ' em ' + esc(dataHora(A.criado_em)) + '. Os pagamentos quitam as parcelas na ordem.</small></div>';
+  }
+  function formAcordo(c, A) {
+    var valor = centavosDe(A.valor), v = valor === null || isNaN(valor) ? c.saldo : valor, n = Math.max(1, Math.min(12, Number(A.n) || 1));
+    var prev = A.primeiro && /^\d{4}-\d{2}-\d{2}$/.test(A.primeiro) && v > 0 ? parcelasPrevia(v, n, A.primeiro, A.intervalo) : [];
+    var opt = '';
+    for (var i = 1; i <= 12; i++) opt += '<option value="' + i + '"' + (i === n ? ' selected' : '') + '>' + i + 'x</option>';
+    return '<form id="ttBFAcordo" class="tb-form tb-acordo" autocomplete="off"><h3 class="tb-h">📅 Combinar o pagamento</h3>' +
+      '<div class="tb-g2"><label class="tb-campo">Valor combinado<input name="valor" data-fac="valor" inputmode="decimal" value="' + esc(A.valor) + '" placeholder="' + money(c.saldo) + '"></label>' +
+      '<label class="tb-campo">Parcelas<select name="n" data-fac="n">' + opt + '</select></label>' +
+      '<label class="tb-campo">' + (n > 1 ? '1ª parcela em' : 'Paga em') + '<input name="primeiro" data-fac="primeiro" type="date" min="' + hojeTxt() + '" value="' + esc(A.primeiro) + '" required></label>' +
+      '<label class="tb-campo">De quanto em quanto<select name="intervalo" data-fac="intervalo"' + (n > 1 ? '' : ' disabled') + '>' +
+      [['mensal', 'Todo mês'], ['quinzenal', 'A cada 15 dias'], ['semanal', 'Toda semana']].map(function (o) { return '<option value="' + o[0] + '"' + (A.intervalo === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label></div>' +
+      '<div id="tbFacPrev">' + (prev.length ? '<ul class="tb-parc">' + prev.map(function (x) { return '<li><span><b>' + x.n + 'ª</b> · ' + esc(dataBr(x.vencimento)) + '</span><span>' + money(x.valor) + '</span></li>'; }).join('') + '</ul>' : '') + '</div>' +
+      (A.erro ? '<p class="tt-erro">' + esc(A.erro) + '</p>' : '') +
+      '<div class="tt-ov-acoes"><button class="tt-btn tt-btn-go" type="submit"' + (A.ocupado ? ' disabled' : '') + '>Salvar o combinado</button><button type="button" class="tt-btn tt-btn-sec" data-a="b-facordo-sair">Voltar</button></div></form>';
   }
   function telaFiado() {
     var F = S.fd || {}, h = '<div class="tt-ov tb-ov" id="tbOv"><div class="tt-ov-box tb-box"><div class="tb-box-cab"><h1>📒 Fiado</h1><button type="button" class="tb-x" data-a="b-fechar" aria-label="Fechar">✕</button></div>';
@@ -1077,7 +1170,9 @@
         '<label class="tb-campo">Nome<input name="nome" maxlength="60" required placeholder="Nome e sobrenome ou apelido conhecido"></label>' +
         '<label class="tb-campo">Telefone (WhatsApp)<input name="telefone" inputmode="tel" placeholder="(65) 99999-0000"></label>' +
         '<label class="tb-campo">Observação<input name="obs" maxlength="200" placeholder="Ex.: mora na rua D, vizinho do bar"></label>' +
-        '<p class="tb-nota">O cliente fica <b>aguardando o CEO</b> liberar o limite no portal. Até lá, fiado só com a senha do CEO.</p>' +
+        (S.dados && S.dados.ceo ? '<label class="tb-campo">Limite do fiado (R$)<input name="limite" inputmode="decimal" placeholder="Ex.: 100,00"></label>' :
+          '<label class="tb-campo">Limite do fiado (até ' + money(limiteFunc()) + ')<input name="limite" inputmode="decimal" placeholder="' + money(limiteFunc()) + '"></label>' +
+          '<p class="tb-nota">Você libera até <b>' + money(limiteFunc()) + '</b>. Limite maior, só o CEO no portal. Em branco, o cliente fica <b>aguardando o CEO</b>.</p>') +
         '<div class="tt-ov-acoes"><button class="tt-btn tt-btn-go" type="submit">Cadastrar</button><button type="button" class="tt-btn tt-btn-sec" data-a="b-fvoltar">Voltar</button></div></form></div></div>';
     }
     if (F.sel) {
@@ -1086,18 +1181,32 @@
         '<div class="tb-fcli on"><div><b>' + esc(c.nome) + '</b><small>' + esc(telefoneFmt(c.telefone)) + (c.obs ? ' · ' + esc(c.obs) : '') + '</small></div>' +
         '<dl><div><dt>Deve</dt><dd>' + money(c.saldo) + '</dd></div><div><dt>Limite</dt><dd>' + (c.limite ? money(c.limite) : '—') + '</dd></div><div><dt>Disponível</dt><dd>' + money(disp) + '</dd></div></dl>' +
         (c.situacao === 'aguardando' ? '<p class="tb-alerta-t">Aguardando o CEO liberar o limite.</p>' : c.situacao === 'bloqueado' ? '<p class="tb-alerta-t">Bloqueado no fiado pelo CEO.</p>' : '') + '</div>';
+      // ações: cobrar no WhatsApp e combinar / parcelar
       if (c.saldo > 0) {
+        h += '<div class="tb-f-acoes"><button type="button" class="tb-mini tb-zap" data-a="b-fzap"' + (c.telefone ? '' : ' disabled title="Cadastre o telefone do cliente"') + '>💬 Cobrar no WhatsApp</button>' +
+          '<button type="button" class="tb-mini" data-a="b-facordo">📅 ' + (F.acordo && !F.acordo.concluido ? 'Refazer o combinado' : 'Combinar / parcelar') + '</button></div>' +
+          (c.telefone ? '' : '<p class="tb-nota tb-mini-nota">Sem telefone cadastrado: peça ao cliente e atualize o cadastro para cobrar pelo WhatsApp.</p>') +
+          (c.cobrado_em ? '<p class="tb-nota tb-mini-nota">Última cobrança pelo WhatsApp: ' + esc(dataHora(c.cobrado_em)) + (c.cobrado_por ? ' por ' + esc(c.cobrado_por) : '') + '</p>' : '');
+      }
+      if (F.acForm) h += formAcordo(c, F.acForm);
+      else if (F.acordo && !F.acordo.concluido && c.saldo > 0) h += blocoAcordo(F.acordo);
+      if (c.saldo > 0) {
+        var px = F.acordo && !F.acordo.concluido && F.acordo.proxima, hj = hojeTxt();
         h += '<form id="ttBFPagar" class="tb-form" autocomplete="off"><h3 class="tb-h">Receber pagamento</h3>' +
-          '<label class="tb-campo">Valor<input name="valor" inputmode="decimal" placeholder="' + money(c.saldo) + '" required></label>' +
+          '<label class="tb-campo">Valor<input name="valor" id="tbFVal" inputmode="decimal" placeholder="' + money(px ? px.falta : c.saldo) + '" value="' + esc(F.valor || '') + '" required></label>' +
+          '<div class="tb-sug">' + (px && px.falta < c.saldo ? '<button type="button" class="tb-mini" data-a="b-fval" data-id="' + px.falta + '">Parcela ' + px.n + ': ' + money(px.falta) + '</button>' : '') +
+          '<button type="button" class="tb-mini" data-a="b-fval" data-id="' + c.saldo + '">Tudo: ' + money(c.saldo) + '</button></div>' +
           '<div class="tb-seg tb-seg-l" role="group">' + ['dinheiro', 'pix', 'debito', 'credito'].map(function (x) { return '<button type="button" class="' + (F.forma === x ? 'on' : '') + '" data-a="b-fforma" data-id="' + x + '">' + FORMAS[x].ico + ' ' + FORMAS[x].nome + '</button>'; }).join('') + '</div>' +
-          '<p class="tb-nota tb-mini-nota">O valor entra no seu caixa da ' + esc(nomeLoja()) + '.</p>' +
-          '<button class="tt-btn tt-btn-go" type="submit"' + (caixaAbertoB() ? '' : ' disabled') + '>Receber</button>' + (caixaAbertoB() ? '' : '<p class="tb-alerta-t">Abra o seu caixa para receber.</p>') + '</form>';
+          '<label class="tb-campo">Data em que o cliente pagou<input name="data" type="date" value="' + esc(F.data || hj) + '" max="' + hj + '" min="' + diasDepois(hj, -60) + '" required></label>' +
+          '<label class="tb-campo">Senha de quem recebeu (' + esc(S.usuario.nome || 'você') + ')<span class="tt-pw"><input name="senha" type="password" autocomplete="off" required><button type="button" class="tt-olho" data-a="olho" aria-label="Mostrar senha">👁</button></span></label>' +
+          '<p class="tb-nota tb-mini-nota">Sem a senha o pagamento não entra. O valor entra no seu caixa da ' + esc(nomeLoja()) + '.</p>' +
+          '<button class="tt-btn tt-btn-go" type="submit"' + (caixaAbertoB() && !F.pagando ? '' : ' disabled') + '>' + (F.pagando ? 'Conferindo…' : 'Confirmar o recebimento') + '</button>' + (caixaAbertoB() ? '' : '<p class="tb-alerta-t">Abra o seu caixa para receber.</p>') + '</form>';
       }
       h += '<h3 class="tb-h">Extrato</h3>' + (F.extrato === null ? '<p class="tb-nota"><span class="tt-spin"></span> Carregando…</p>' : !F.extrato.length ? '<p class="tb-nota">Sem movimentos.</p>' :
         '<ul class="tb-ext">' + F.extrato.slice(0, 30).map(function (m) {
-          var compra = m.tipo === 'compra';
-          return '<li class="' + (compra ? 'c' : 'p') + '"><span><b>' + (compra ? '🛒 Compra' + (m.codigo ? ' ' + esc(m.codigo) : '') : '💵 Pagamento · ' + esc((FORMAS[m.forma] || {}).nome || m.forma || '')) + '</b>' +
-            '<small>' + esc(dataHora(m.em)) + (m.loja ? ' · ' + nomeLoja(m.loja) : '') + (m.por ? ' · ' + esc(m.por) : '') + (m.autorizado_por ? ' · liberado por ' + esc(m.autorizado_por) : '') + '</small>' +
+          var compra = m.tipo === 'compra', difData = m.pago_em && m.pago_em !== new Date(new Date(m.em).getTime() - 4 * 3600000).toISOString().slice(0, 10);
+          return '<li class="' + (compra ? 'c' : 'p') + '"><span><b>' + (compra ? '🛒 Compra' + (m.codigo ? ' ' + esc(m.codigo) : '') : '💵 Pagamento · ' + esc((FORMAS[m.forma] || {}).nome || m.forma || '') + (m.pago_em ? ' · pago em ' + esc(dataBr(m.pago_em)) : '')) + '</b>' +
+            '<small>' + (compra ? '' : difData ? 'lançado ' : '') + esc(dataHora(m.em)) + (m.loja ? ' · ' + nomeLoja(m.loja) : '') + (m.por ? ' · ' + (compra ? '' : 'recebeu: ') + esc(m.por) + (m.senha_conferida ? ' 🔐' : '') : '') + (m.autorizado_por ? ' · liberado por ' + esc(m.autorizado_por) : '') + '</small>' +
             (m.itens ? '<small>' + esc(m.itens.map(function (i) { return i.q + '× ' + i.nome; }).join(', ')) + '</small>' : '') + '</span><em>' + (compra ? '+' : '−') + money(m.valor) + '</em></li>';
         }).join('') + '</ul>');
       return h + '</div></div>';
@@ -1165,6 +1274,41 @@
     return h + '<div class="tt-ov-acoes"><button type="button" class="tt-btn tt-btn-sec" data-a="b-cx-atualizar">🔄 Atualizar</button><button type="button" class="tt-btn tt-btn-sec" data-a="b-fechar">Voltar</button></div></div></div>';
   }
 
+  /* ---------- trocar a senha (obrigatório quando a senha é provisória) ---------- */
+  function telaSenha() {
+    var Z = S.senha || {}, nome = (S.usuario && S.usuario.nome) || '';
+    var olho = '<button type="button" class="tt-olho" data-a="olho" aria-label="Mostrar senha">👁</button>';
+    return '<div class="tt-login tb-senha"><form id="ttBSenha" class="tt-login-box" autocomplete="off"><img src="' + LOGO + '" alt="K10"><h1>' + (Z.forcada ? 'Crie a sua senha' : 'Trocar minha senha') + '</h1>' +
+      '<p>' + (Z.forcada ? esc(nome) + ', a senha que você recebeu é provisória. Crie agora uma senha só sua.' : 'Escolha uma senha nova só sua.') +
+      '<br>Pelo menos <b>8 caracteres</b>, misturando letras e números. Não use 12345678, datas ou o seu nome.</p>' +
+      '<label>Senha atual' + (Z.forcada ? ' (a que você recebeu)' : '') + '<span class="tt-pw"><input name="atual" type="password" autocomplete="current-password" required>' + olho + '</span></label>' +
+      '<label>Senha nova<span class="tt-pw"><input name="nova" type="password" autocomplete="new-password" minlength="8" required>' + olho + '</span></label>' +
+      '<label>Repita a senha nova<span class="tt-pw"><input name="nova2" type="password" autocomplete="new-password" minlength="8" required>' + olho + '</span></label>' +
+      '<p class="tt-erro" id="tbSenhaErro"' + (Z.erro ? '' : ' hidden') + '>' + esc(Z.erro || '') + '</p>' +
+      '<button class="tt-btn tt-btn-go" type="submit" id="tbSenhaBt">Salvar a senha nova</button>' +
+      (Z.forcada ? '<button type="button" class="tt-btn tt-btn-sec" data-a="b-sair">Sair</button>' : '<button type="button" class="tt-btn tt-btn-sec" data-a="b-senha-voltar">Voltar</button>') + '</form></div>';
+  }
+  async function trocarSenha(f) {
+    var Z = S.senha || (S.senha = {}), er = document.getElementById('tbSenhaErro'), bt = document.getElementById('tbSenhaBt');
+    var msg = function (t) { Z.erro = t; if (er) { er.textContent = t; er.hidden = !t; } };
+    var at = String(f.atual.value || ''), nv = String(f.nova.value || ''), n2 = String(f.nova2.value || '');
+    if (nv.length < 8) { msg('A senha nova precisa ter pelo menos 8 caracteres.'); f.nova.focus(); return; }
+    if (nv !== n2) { msg('A senha nova e a repetição estão diferentes.'); f.nova2.focus(); return; }
+    msg(''); if (bt) { bt.disabled = true; bt.textContent = 'Salvando…'; }
+    try {
+      await api('minha_senha', { atual: at, nova: nv });
+      var forcada = Z.forcada; S.senha = null;
+      toast('🔑 Senha trocada');
+      if (forcada) { await iniciar(); return; }
+      irPara('loja'); toast('🔑 Senha trocada. Use a nova na próxima entrada.');
+    } catch (e) {
+      if (e.status === 401) { sairParaLogin('Sessão expirada. Entre de novo.'); return; }
+      msg(e.message || 'Não deu para trocar a senha.');
+      var campo = e.dados && e.dados.campo; if (campo && f[campo]) { f[campo].value = ''; f[campo].focus(); }
+      if (bt) { bt.disabled = false; bt.textContent = 'Salvar a senha nova'; }
+    }
+  }
+
   /* ---------- escolher a loja (CEO ou quem trabalha nas duas) ---------- */
   function telaLojas() {
     return '<div class="tt-login tb-lojas"><div class="tt-login-box"><img src="' + LOGO + '" alt="K10"><h1>Onde você está?</h1><p>' + esc(S.usuario.nome || '') + ', escolha a loja desta venda. Dá para trocar depois no menu ☰.</p>' +
@@ -1187,7 +1331,123 @@
     if (S.ov === 'cmcancelar') return telaCancelarComanda();
     if (S.ov === 'fiado') return telaFiado();
     if (S.ov === 'caixa') return telaCaixaB();
+    if (S.ov === 'qtd') return telaQtd();
+    if (S.ov === 'foto') return telaFoto();
     return '';
+  }
+
+  /* ---------- quantidade digitada ---------- */
+  function abrirQtd(id) {
+    var p = S.porId[id]; if (!p) return;
+    S.qt = { id: id, erro: '' }; S.ov = 'qtd'; ovRender();
+    setTimeout(function () { var i = document.getElementById('tbQtdN'); if (i) { i.focus(); i.select(); } }, 40);
+  }
+  function telaQtd() {
+    var Q = S.qt || {}, p = S.porId[Q.id] || { nome: '', preco: 0 }, n = qtd(Q.id);
+    return '<div class="tt-ov tb-ov" id="tbOv"><form class="tt-ov-box tb-box tb-box-p" id="ttBQtd" autocomplete="off"><div class="tb-box-cab"><h1>Quantidade</h1><button type="button" class="tb-x" data-a="b-fechar" aria-label="Fechar">✕</button></div>' +
+      '<p class="tb-nota"><b>' + esc(p.nome) + '</b> · ' + money(p.preco) + ' cada</p>' +
+      '<label class="tb-campo">Quantas unidades?<input id="tbQtdN" name="q" type="number" inputmode="numeric" min="0" max="' + limite(p) + '" step="1" value="' + n + '"></label>' +
+      '<p class="tb-nota" id="tbQtdTot">Total: <b>' + money(p.preco * n) + '</b></p>' +
+      (Q.erro ? '<p class="tt-erro">' + esc(Q.erro) + '</p>' : '') +
+      '<div class="tt-ov-acoes"><button class="tt-btn tt-btn-go" type="submit">OK</button><button type="button" class="tt-btn tt-btn-sec" data-a="b-fechar">Cancelar</button></div></form></div>';
+  }
+  function salvarQtd(f) {
+    var Q = S.qt, p = Q && S.porId[Q.id]; if (!p) { S.ov = null; render(); return; }
+    var t = String(f.q.value || '').trim(), n = t === '' ? 0 : Number(t);
+    if (!isFinite(n) || n < 0 || Math.floor(n) !== n) { Q.erro = 'Digite um número inteiro. Ex.: 12'; ovRender(); return; }
+    if (n > limite(p)) { Q.erro = p.estoque != null && p.estoque < MAX_QTD_BALCAO ? 'Só temos ' + p.estoque + ' de ' + p.nome + '.' : 'O máximo por item é ' + limite(p) + '.'; ovRender(); return; }
+    var novo = n > 0 && !qtd(p.id);
+    if (n) S.cart[p.id] = n; else delete S.cart[p.id];
+    S.ov = null; S.qt = null;
+    var o = document.getElementById('tbOv'); if (o) o.remove();
+    atualizarCard(p.id); atualizarCarrinho(novo ? p.id : null);
+    if (S.comanda) agendarComanda();
+    toast(n ? n + '× ' + p.nome : p.nome + ' saiu da venda');
+  }
+
+  /* ---------- busca por foto: tira a foto, o Gemini reconhece e já põe no carrinho ---------- */
+  function pedirFoto() {
+    if (S.dados && S.dados.foto === false) {
+      S.ft = { etapa: 'erro', msg: 'A busca por foto ainda não foi ligada. O CEO precisa colocar a chave do Gemini no Supabase (veja o guia).' }; S.ov = 'foto'; render(); return;
+    }
+    var i = document.getElementById('tbFotoIn'); if (i) { i.value = ''; i.click(); }
+  }
+  function fotoParaBase64(arquivo) {
+    return new Promise(function (ok, falha) {
+      var url = URL.createObjectURL(arquivo), img = new Image();
+      img.onload = function () {
+        try {
+          var max = 1600, w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, max / Math.max(w, h));
+          var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          var d = c.toDataURL('image/jpeg', .82); URL.revokeObjectURL(url); ok(d.slice(d.indexOf(',') + 1));
+        } catch (e) { URL.revokeObjectURL(url); falha(new Error('Não consegui preparar a foto.')); }
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); falha(new Error('Não consegui abrir a foto. Tire de novo.')); };
+      img.src = url;
+    });
+  }
+  async function buscarPorFoto(arquivo) {
+    if (!arquivo) return;
+    if (S.ft && S.ft.previa) { try { URL.revokeObjectURL(S.ft.previa); } catch (e) { /* segue */ } }
+    var F = S.ft = { etapa: 'lendo', previa: URL.createObjectURL(arquivo) };
+    S.ov = 'foto'; render();
+    try {
+      var b64 = await fotoParaBase64(arquivo);
+      var j = await api('foto', { loja: S.loja, imagem: b64, tipo: 'image/jpeg' });
+      if (S.ft !== F) return;
+      var postos = {};
+      (j.itens || []).forEach(function (it) {
+        var p = S.porId[it.id]; if (!p) return;
+        var antes = qtd(p.id), n = Math.min(limite(p), antes + it.q);
+        if (n > antes) { S.cart[p.id] = n; postos[p.id] = n - antes; }
+      });
+      F.etapa = 'ok'; F.itens = j.itens || []; F.nao = j.nao_reconhecidos || []; F.postos = postos;
+      if (Object.keys(postos).length) { bip(true); if (S.comanda) agendarComanda(); } else bip(false);
+    } catch (e) {
+      if (S.ft !== F) return;
+      F.etapa = 'erro'; F.msg = e.message || 'Não deu para reconhecer a foto.';
+      if (e.status === 401) { sairParaLogin('Sessão expirada. Entre de novo.'); return; }
+      bip(false);
+    }
+    if (S.ov === 'foto') { ovRender(); atualizarCarrinho(); }
+  }
+  function telaFoto() {
+    var F = S.ft || {}, h = '<div class="tt-ov tb-ov" id="tbOv"><div class="tt-ov-box tb-box"><div class="tb-box-cab"><h1>📷 Busca por foto</h1>' +
+      (F.etapa === 'lendo' ? '' : '<button type="button" class="tb-x" data-a="b-foto-ok" aria-label="Fechar">✕</button>') + '</div>';
+    h += '<div class="tb-foto">' + (F.previa ? '<img src="' + esc(F.previa) + '" alt="Foto tirada">' : '') + '<div class="tb-foto-r">';
+    if (F.etapa === 'lendo') h += '<p class="tb-nota"><span class="tt-spin"></span> Reconhecendo os produtos da foto…</p><p class="tb-nota tb-mini-nota">Leva alguns segundos.</p>';
+    else if (F.etapa === 'erro') h += '<p class="tt-erro">' + esc(F.msg || '') + '</p>';
+    else {
+      var l = (F.itens || []).filter(function (it) { return S.porId[it.id]; });
+      h += l.length ? '<p class="tb-ok-t">✅ Coloquei no carrinho:</p><ul class="tb-foto-l">' + l.map(function (it) {
+        var p = S.porId[it.id], pos = F.postos[it.id] || 0;
+        return '<li><b>' + it.q + '×</b> <span>' + esc(p.nome) + '</span>' + (it.certeza === 'baixa' ? ' <em class="tb-chip esp">confira</em>' : '') +
+          (pos < it.q ? ' <em class="tb-chip mal">entrou ' + pos + '</em>' : '') + '<em class="tb-foto-v">' + money(p.preco * it.q) + '</em></li>';
+      }).join('') + '</ul>' : '<p class="tb-alerta-t">Não reconheci nenhum produto da lista nesta foto.</p>';
+      if ((F.nao || []).length) h += '<p class="tb-nota tb-mini-nota">Não está no catálogo ou não reconheci: ' + esc(F.nao.join('; ')) + '</p>';
+      h += '<p class="tb-nota tb-mini-nota">Confira o carrinho: dá para corrigir, tirar ou pôr mais antes de receber.</p>';
+    }
+    h += '</div></div>';
+    if (F.etapa !== 'lendo') {
+      h += '<div class="tt-ov-acoes">' + (F.etapa === 'ok' ? '<button type="button" class="tt-btn tt-btn-go" data-a="b-foto-ok">Conferir o carrinho</button>' : '') +
+        '<button type="button" class="tt-btn' + (F.etapa === 'ok' ? ' tt-btn-sec' : ' tt-btn-go') + '" data-a="b-foto">📷 Tirar outra foto</button>' +
+        (F.etapa === 'ok' && Object.keys(F.postos || {}).length ? '<button type="button" class="tt-btn tt-btn-sec" data-a="b-foto-desfaz">Desfazer</button>' : '') +
+        (F.etapa === 'erro' ? '<button type="button" class="tt-btn tt-btn-sec" data-a="b-foto-ok">Fechar</button>' : '') + '</div>';
+    }
+    return h + '</div></div>';
+  }
+  function fecharFoto(desfazer) {
+    var F = S.ft;
+    if (desfazer && F && F.postos) {
+      Object.keys(F.postos).forEach(function (id) { var n = qtd(id) - F.postos[id]; if (n > 0) S.cart[id] = n; else delete S.cart[id]; });
+      if (S.comanda) agendarComanda();
+      toast('Desfeito');
+    }
+    if (F && F.previa) { try { URL.revokeObjectURL(F.previa); } catch (e) { /* segue */ } }
+    S.ft = null; S.ov = null;
+    S.cartAberto = !desfazer && !!(F && F.etapa === 'ok' && contaItens());
+    render();
   }
   function ovRender() { if (S.ov) trocarNo('tbOv', telaOv()); }
 
@@ -1198,6 +1458,12 @@
       S.ov = null; S.cm = null; S.fd = null; S.cb = null; S.cmCancErro = ''; render(); return;
     }
     if (a === 'b-comandas') { S.menu = false; abrirComandas(); return; }
+    if (a === 'b-qtd') { if (S.tela === 'loja') abrirQtd(id); return; }
+    if (a === 'b-foto') { pedirFoto(); return; }
+    if (a === 'b-foto-ok') { fecharFoto(false); return; }
+    if (a === 'b-foto-desfaz') { fecharFoto(true); return; }
+    if (a === 'b-senha') { S.menu = false; S.senha = { forcada: false }; irPara('senha'); return; }
+    if (a === 'b-senha-voltar') { S.senha = null; irPara('loja'); return; }
     if (a === 'b-fiado') { S.menu = false; abrirFiado(); return; }
     if (a === 'b-caixa') { S.menu = false; abrirCaixaB(); return; }
     if (a === 'b-loja') { escolherLoja(id); return; }
@@ -1218,6 +1484,8 @@
       var pg = S.pg;
       if (a === 'b-desc') { pg.desc = true; pgRender(); setTimeout(function () { var i = document.getElementById('tbDVal'); if (i) i.focus(); }, 30); return; }
       if (a === 'b-desc-tirar') { pg.desc = false; pg.dVal = ''; pg.dMotivo = ''; pgRender(); return; }
+      if (a === 'b-ac') { pg.ac = true; pgRender(); setTimeout(function () { var i = document.getElementById('tbAVal'); if (i) i.focus(); }, 30); return; }
+      if (a === 'b-ac-tirar') { pg.ac = false; pg.aVal = ''; pg.aMotivo = ''; pg.aSenha = ''; pgRender(); return; }
       if (a === 'b-dtipo') { pg.dTipo = id; pgRender(); var dv = document.getElementById('tbDVal'); if (dv) dv.focus(); return; }
       if (a === 'b-forma') {
         pg.forma = id; pg.erro = ''; S.chave = null; pgRender();
@@ -1234,13 +1502,45 @@
       if (a === 'b-fnovo') { F.novo = true; F.erro = ''; F.msg = ''; ovRender(); setTimeout(function () { var i = document.querySelector('#ttBFNovo [name=nome]'); if (i) i.focus(); }, 30); return; }
       if (a === 'b-fvoltar') { F.novo = false; F.sel = null; F.erro = ''; F.msg = ''; ovRender(); carregarClientes(); return; }
       if (a === 'b-fver') { await verCliente(id); return; }
-      if (a === 'b-fforma') { F.forma = id; ovRender(); return; }
+      if (a === 'b-fforma') { guardarPagto(); F.forma = id; ovRender(); return; }
+      if (a === 'b-fval') { var fv = document.getElementById('tbFVal'); if (fv) { fv.value = (Number(id) / 100).toFixed(2).replace('.', ','); F.valor = fv.value; fv.focus(); } return; }
+      if (a === 'b-fzap') { await cobrarWhats(); return; }
+      if (a === 'b-facordo') {
+        var c0 = F.sel || {}, px0 = F.acordo && F.acordo.proxima;
+        F.acForm = { valor: '', n: 2, primeiro: px0 && !px0.vencida ? px0.vencimento : mesesDepois(hojeTxt(), 1), intervalo: 'mensal', erro: '' };
+        if (!c0.saldo) F.acForm = null;
+        ovRender(); return;
+      }
+      if (a === 'b-facordo-sair') { F.acForm = null; ovRender(); return; }
+      if (a === 'b-facordo-cancelar') {
+        if (!F.cancAcordo) { F.cancAcordo = true; ovRender(); return; }
+        F.cancAcordo = false;
+        try { var jc = await api('fiado_acordo_cancelar', { id: F.sel.id }); F.sel = jc.cliente; F.extrato = jc.movimentos || []; F.acordo = jc.acordo || null; F.acordoRes = null; F.msg = 'Combinado cancelado.'; F.erro = ''; }
+        catch (e) { F.erro = e.message; }
+        ovRender(); carregarClientes(); return;
+      }
     }
     if (a === 'b-cx-atualizar' && S.cb) { await carregarCaixaB(); return; }
   }
   async function enviarFormBalcao(f) {
     var g = function (n) { return f[n] ? String(f[n].value || '').trim() : ''; };
     if (f.id === 'ttBPagar') { await pagarBalcao(f); return; }
+    if (f.id === 'ttBQtd') { salvarQtd(f); return; }
+    if (f.id === 'ttBSenha') { await trocarSenha(f); return; }
+    if (f.id === 'ttBFAcordo') {
+      var Fa = S.fd, A = Fa && Fa.acForm; if (!A) return;
+      var va = String(A.valor || '').trim() ? centavosDe(A.valor) : null;
+      if (va !== null && (isNaN(va) || !va)) { A.erro = 'Valor inválido. Ex.: 200,00'; ovRender(); return; }
+      if (!A.primeiro) { A.erro = 'Escolha a data.'; ovRender(); return; }
+      A.ocupado = true; A.erro = ''; ovRender();
+      try {
+        var ja = await api('fiado_acordo', { id: Fa.sel.id, valor: va === null ? undefined : va, parcelas: Number(A.n) || 1, primeiro: A.primeiro, intervalo: A.intervalo });
+        Fa.sel = ja.cliente; Fa.extrato = ja.movimentos || []; Fa.acordo = ja.acordo || null; Fa.acordoRes = ja.cliente.acordo || null; Fa.acForm = null;
+        Fa.msg = '✅ Combinado salvo: ' + (Fa.acordo ? Fa.acordo.total_parcelas + 'x, 1ª em ' + dataBr(Fa.acordo.parcelas[0].vencimento) : '') + '. Dá para mandar no WhatsApp.'; Fa.erro = '';
+        carregarClientes();
+      } catch (e) { A.ocupado = false; A.erro = e.message; }
+      ovRender(); return;
+    }
     if (f.id === 'ttBComNova') { var nm = g('nome'); if (!nm) return; await abrirComandaNome(nm); return; }
     if (f.id === 'ttBComCancelar') {
       var tem = contaItens() > 0, ceo = ceoDoForm(f);
@@ -1253,21 +1553,28 @@
     }
     if (f.id === 'ttBFNovo') {
       var F = S.fd;
+      var lim = g('limite') ? centavosDe(g('limite')) : null;
+      if (lim !== null && isNaN(lim)) { F.erro = 'Limite inválido. Ex.: 50,00'; ovRender(); return; }
+      if (lim && !(S.dados && S.dados.ceo) && lim > limiteFunc()) { F.erro = 'Você libera até ' + money(limiteFunc()) + '. Limite maior, só o CEO.'; ovRender(); return; }
       try {
-        var j = await api('fiado_cliente_salvar', { nome: g('nome'), telefone: g('telefone'), obs: g('obs') });
-        F.novo = false; F.msg = '✅ ' + j.cliente.nome + ' cadastrado. Aguardando o CEO liberar o limite.'; F.lista = null; F.sel = null;
+        var j = await api('fiado_cliente_salvar', { nome: g('nome'), telefone: g('telefone'), obs: g('obs'), limite: lim || undefined });
+        F.novo = false; F.msg = '✅ ' + j.cliente.nome + ' cadastrado' + (j.cliente.limite ? ' com limite de ' + money(j.cliente.limite) + '.' : '. Aguardando o CEO liberar o limite.'); F.lista = null; F.sel = null;
         ovRender(); carregarClientes(); if (S.pg) S.pg.fLista = null;
       } catch (e) { F.erro = e.message; ovRender(); }
       return;
     }
     if (f.id === 'ttBFPagar') {
-      var F2 = S.fd, v = centavosDe(g('valor'));
+      var F2 = S.fd, v = centavosDe(g('valor')), dt = g('data'), sn = f.senha ? String(f.senha.value || '') : '';
+      guardarPagto();
       if (v === null || isNaN(v) || !v) { F2.erro = 'Digite o valor recebido. Ex.: 20,00'; ovRender(); return; }
+      if (!sn) { F2.erro = 'Digite a sua senha para confirmar que você recebeu.'; ovRender(); var si0 = document.querySelector('#ttBFPagar [name=senha]'); if (si0) si0.focus(); return; }
+      F2.pagando = true; F2.erro = ''; ovRender();
       try {
-        var r = await api('fiado_pagar', { id: F2.sel.id, valor: v, forma: F2.forma, loja: S.loja });
-        F2.msg = '✅ Recebido ' + money(v) + ' de ' + r.cliente.nome + '. Agora deve ' + money(r.cliente.saldo) + '.'; F2.erro = '';
+        var r = await api('fiado_pagar', { id: F2.sel.id, valor: v, forma: F2.forma, loja: S.loja, data: dt || undefined, senha: sn });
+        F2.pagando = false; F2.valor = ''; F2.data = '';
+        F2.msg = '✅ Recebido ' + money(v) + ' de ' + r.cliente.nome + (r.pago_em && r.pago_em !== hojeTxt() ? ' (pago em ' + dataBr(r.pago_em) + ')' : '') + '. Agora deve ' + money(r.cliente.saldo) + '.'; F2.erro = '';
         plim(); F2.sel = r.cliente; await verCliente(F2.sel.id, true);
-      } catch (e) { F2.erro = e.message; ovRender(); }
+      } catch (e) { F2.pagando = false; F2.erro = e.message; ovRender(); }
       return;
     }
     var X = S.cb;
@@ -1299,6 +1606,14 @@
     }
     if (t.id === 'tbBusca') { S.busca = t.value; var r = document.getElementById('tbRes'); if (r) r.innerHTML = resultadoBusca(); var cs = document.querySelector('.tb-cats'); if (cs) cs.hidden = !!S.busca.trim(); return; }
     if (t.id === 'tbFBusca' && S.fd) { S.fd.busca = t.value; carregarClientes(300); return; }
+    if (t.dataset && t.dataset.fac && S.fd && S.fd.acForm) {
+      var A = S.fd.acForm; A[t.dataset.fac] = t.value; A.erro = '';
+      if (t.dataset.fac === 'n') { ovRender(); return; }
+      var el0 = document.getElementById('tbFacPrev'), c = S.fd.sel || {}, va = centavosDe(A.valor), v0 = va === null || isNaN(va) ? c.saldo : va;
+      if (el0) el0.innerHTML = A.primeiro && v0 > 0 ? '<ul class="tb-parc">' + parcelasPrevia(v0, Math.max(1, Number(A.n) || 1), A.primeiro, A.intervalo).map(function (x) { return '<li><span><b>' + x.n + 'ª</b> · ' + esc(dataBr(x.vencimento)) + '</span><span>' + money(x.valor) + '</span></li>'; }).join('') + '</ul>' : '';
+      return;
+    }
+    if (t.id === 'tbQtdN' && S.qt) { var pq = S.porId[S.qt.id], nq = Number(t.value) || 0, tq = document.getElementById('tbQtdTot'); if (pq && tq) tq.innerHTML = 'Total: <b>' + money(pq.preco * Math.max(0, nq)) + '</b>'; return; }
     if (t.id === 'tbCxContado' && S.cb) {
       S.cb.contado = t.value; S.cb.confirma = false;
       var r2 = S.cb.dados && S.cb.dados.caixa && S.cb.dados.caixa.resumo, v = centavosDe(t.value);
@@ -1315,6 +1630,7 @@
     if (S.tela === 'boot') h = telaBoot();
     else if (S.tela === 'login') h = telaLogin();
     else if (S.tela === 'lojas') h = telaLojas();
+    else if (S.tela === 'senha') h = telaSenha();
     else if (S.tela === 'atrair') h = telaAtrair();
     else {
       h = telaLoja();
@@ -1494,6 +1810,8 @@
       S.usuario = { nome: pp.nome || '', papel: pp.papel, login: (S.ultimoLogin || '') };
       S.modo = pp.modo === 'balcao' ? 'balcao' : 'totem';
       S.lojas = Array.isArray(pp.lojas) && pp.lojas.length ? pp.lojas : ['k10'];
+      // senha provisória (criada pelo CEO): antes de trabalhar, o funcionário cria a senha dele
+      if (pp.trocar_senha) { S.senha = { forcada: true }; irPara('senha'); return; }
       if (S.modo === 'balcao') {
         var salva = LS.get(LKEY, '');
         if (S.lojas.length > 1 && S.lojas.indexOf(salva) < 0) { irPara('lojas'); return; }
@@ -1682,6 +2000,7 @@
       var email = lg.indexOf('@') >= 0 ? lg : lg + '@' + DOMAIN;
       setSess(sessOf(await authReq('token?grant_type=password', { email: email, password: pw })));
       S.ultimoLogin = lg; LS.set('k10-totem-ultimo', lg);
+      LS.set(LKEY, null);              // quem trabalha nas duas lojas escolhe a loja a cada entrada
       S.loginErro = ''; telaCheia(); manterAcesa(); await iniciar();
     } catch (err) {
       S.loginErro = err.status === 400 ? 'Usuário ou senha incorretos.' : (err.message || 'Não foi possível entrar.');
@@ -1736,7 +2055,10 @@
     somar(l[0].id, 1, null); bip(true);
     S.busca = ''; t.value = ''; var r = document.getElementById('tbRes'); if (r) r.innerHTML = ''; var cs = document.querySelector('.tb-cats'); if (cs) cs.hidden = false;
   });
-  root.addEventListener('change', function (e) { if (balcao() && e.target && e.target.type === 'checkbox' && e.target.dataset.pg) inputBalcao(e.target); }, true);
+  root.addEventListener('change', function (e) {
+    if (balcao() && e.target && e.target.type === 'checkbox' && e.target.dataset.pg) inputBalcao(e.target);
+    if (e.target && e.target.id === 'tbFotoIn' && e.target.files && e.target.files[0]) buscarPorFoto(e.target.files[0]);
+  }, true);
   document.addEventListener('contextmenu', function (e) { if (!e.target.closest('input')) e.preventDefault(); });
   document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
   document.addEventListener('dblclick', function (e) { e.preventDefault(); }, { passive: false });

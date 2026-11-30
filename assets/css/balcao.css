@@ -257,3 +257,64 @@
   .tt-cx-form input{height:52px;font-size:19px}
   .tt-cx-res li{font-size:16px}
 }
+
+/* ---------- ajustes 30/11/2026: foto, quantidade, acréscimo, fiado (WhatsApp, data, parcelas) e senha ---------- */
+/* número da quantidade: toque para digitar */
+.modo-balcao .tt-step button.tb-qtd{flex:1;width:auto;min-width:44px;height:100%;border:0;border-radius:10px;background:transparent;box-shadow:none;color:var(--navy);font:900 22px/1 Inter,sans-serif;text-decoration:underline dotted 2px;text-underline-offset:5px;cursor:pointer;transform:none}
+.modo-balcao .tt-step button.tb-qtd:active{background:#dde7fb}
+.modo-balcao .tt-step button.tb-qtd:focus-visible{outline:3px solid var(--azul);outline-offset:-3px}
+.modo-balcao .tt-step-p button.tb-qtd{font-size:19px;min-width:34px}
+.tb-box-p{width:min(460px,100%)}
+.tb-box-p input[type=number]{font-size:30px;height:64px;text-align:center}
+
+/* busca: botão da câmera */
+.tb-buscar .tb-foto-bt{width:auto;display:inline-flex;align-items:center;gap:6px;padding:0 14px;height:44px;border-radius:12px;background:var(--azul);color:#fff;font:800 16px Inter,sans-serif;box-shadow:0 3px 0 var(--azul2)}
+.tb-buscar .tb-foto-bt:active{transform:translateY(2px);box-shadow:0 1px 0 var(--azul2)}
+.tb-foto{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:16px;align-items:start}
+.tb-foto img{width:100%;max-height:260px;object-fit:cover;border-radius:16px;box-shadow:0 0 0 1px var(--linha)}
+.tb-foto-r{min-width:0}
+.tb-foto-l{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.tb-foto-l li{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border-radius:12px;background:var(--bg2);font-weight:700;color:var(--navy)}
+.tb-foto-l li>span{flex:1;min-width:0}
+.tb-foto-v{font-style:normal;font-weight:900;margin-left:auto}
+
+/* receber: desconto e acréscimo */
+.tb-links{display:flex;gap:18px;flex-wrap:wrap}
+.tb-mais{color:#0d7a3a!important}
+.tb-ac{margin-top:10px;background:#f2fbf5;box-shadow:inset 0 0 0 1px #b8e6c8}
+.tb-rs{flex:none;font-weight:900;font-size:18px;color:var(--navy)}
+.tb-campo select{width:100%;height:54px;border-radius:14px;border:2px solid #cdd7ea;background:#f7f9fd;color:var(--txt);font:700 18px Inter,sans-serif;padding:0 10px;outline:0}
+.tb-campo select:focus{border-color:var(--azul);background:#fff}
+.tb-campo .tt-pw .tt-olho{top:4px}
+
+/* fiado: ações, sugestões de valor e parcelas */
+.tb-f-acoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.tb-f-acoes .tb-mini{flex:1;min-height:50px;font-size:16px}
+.tb-zap{background:#e7f9ee!important;color:#0b6b33!important;box-shadow:inset 0 0 0 2px #9fe3b9!important}
+.tb-mini:disabled{opacity:.5}
+.tb-sug{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.tb-sug .tb-mini{flex:none;min-height:40px;font-size:14px}
+.tb-acordo{margin-top:12px;padding:12px 14px;border-radius:16px;background:#f5f8ff;box-shadow:inset 0 0 0 2px #c9d9fb}
+.tb-acordo small{display:block;margin-top:8px;color:var(--mut);font-weight:600;font-size:13px}
+.tb-acordo-cab{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.tb-acordo-cab b{font-size:18px;color:var(--navy)}
+.tb-link-p{font-size:14px;color:#b3142b;padding:4px 0}
+.tb-parc{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.tb-parc li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:8px 12px;border-radius:12px;background:#fff;font-weight:700;color:var(--navy);box-shadow:inset 0 0 0 1px var(--linha)}
+.tb-parc li.paga{opacity:.65}
+.tb-parc li.venc{box-shadow:inset 0 0 0 2px #f6c3ca}
+.tb-chip.ok{background:#e9fbf0;color:#0d7a3a}
+.tb-g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+
+/* trocar a senha */
+.tb-senha .tt-login-box{width:min(520px,100%)}
+.tb-senha p{margin:0;color:var(--mut);font-weight:600;line-height:1.45}
+.tb-senha .tt-erro[hidden]{display:none}
+
+@media (max-width:600px){
+  .tb-buscar .tb-foto-bt .tb-tx{display:none}
+  .tb-foto{grid-template-columns:1fr}
+  .tb-foto img{max-height:180px}
+  .tb-g2{grid-template-columns:1fr}
+  .tb-f-acoes .tb-mini{flex-basis:100%}
+}
