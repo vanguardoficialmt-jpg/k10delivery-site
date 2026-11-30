@@ -629,7 +629,7 @@
         var cz = (T.fc || []).filter(function (x) { return x.id === id; })[0];
         if (!cz || !cz.telefone) return;
         var url = 'https://wa.me/55' + String(cz.telefone).replace(/\D/g, '') + '?text=' + encodeURIComponent(msgCobrancaPortal(cz));
-        if (!window.open(url, '_blank', 'noopener')) location.href = url;
+        var lk = document.createElement('a'); lk.href = url; lk.target = '_blank'; lk.rel = 'noopener noreferrer'; document.body.appendChild(lk); lk.click(); lk.remove();
         api('fiado_cobrado', { id: id }).then(function () { carregarFiado(); }).catch(function () { });
         return;
       }

@@ -739,11 +739,12 @@
     l.push('', 'Obrigado!');
     return l.join('\n').replace(/\u00a0/g, ' ');
   }
+  // abre o WhatsApp em outra aba sem sair do autoatendimento (window.open com 'noopener' devolve null e fazia a página sair)
+  function abrirFora(url) { var lk = document.createElement('a'); lk.href = url; lk.target = '_blank'; lk.rel = 'noopener noreferrer'; document.body.appendChild(lk); lk.click(); lk.remove(); }
   async function cobrarWhats() {
     var F = S.fd, c = F && F.sel; if (!c || !c.telefone) return;
     var url = 'https://wa.me/55' + String(c.telefone).replace(/\D/g, '') + '?text=' + encodeURIComponent(msgCobranca(c, F.acordoRes || c.acordo));
-    var w = window.open(url, '_blank', 'noopener');
-    if (!w) location.href = url;
+    abrirFora(url);
     try { await api('fiado_cobrado', { id: c.id }); c.cobrado_em = new Date().toISOString(); c.cobrado_por = S.usuario.nome; ovRender(); } catch (e) { /* o WhatsApp já abriu */ }
   }
   function telefoneFmt(t) { var d = String(t || ''); return d.length === 11 ? '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7) : d.length === 10 ? '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6) : d; }
