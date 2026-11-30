@@ -63,3 +63,17 @@ html.k10-light .tp-term{background:#f5f8fc;border-color:#d9e1ec}html.k10-light .
 @media (max-width:900px){.tp-duas{grid-template-columns:1fr}}
 .tp-conf{margin:0;padding:8px 10px;border-radius:10px;font-weight:800;font-size:14px;background:#0a1430;color:#b9c8ea}
 .tp-conf.ok{background:#0d3a24;color:#6ff0a6}.tp-conf.falta{background:#3a0f18;color:#ff9aa8}.tp-conf.sobra{background:#0d2350;color:#8fc0ff}
+
+/* ---------- painel do CEO: autoatendimento K10 e K11 (30/11/2026) ---------- */
+.tp-aba .tp-kpis4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.tp-resumo-t td:not(:first-child),.tp-resumo-t th:not(:first-child){text-align:right;white-space:nowrap}
+.tp-resumo-t .tp-tot-l td{font-weight:900;font-size:16px}
+.tp-inline{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}
+.tp-inline .field{min-width:150px;flex:1}
+.tp-lim{flex-wrap:nowrap;gap:6px}.tp-lim input{width:110px;min-width:0;height:38px;border-radius:10px;padding:0 10px}
+.tp-acoes-t{white-space:nowrap}
+.tp-com{display:grid;gap:2px;padding:12px;border-radius:14px;background:#12224f;box-shadow:inset 0 0 0 1px #3d9bff55}
+.tp-com small{color:#b9c8ea}
+.tp-pct{display:flex;align-items:center;gap:8px;font-weight:800}.tp-pct input{max-width:120px}
+html.k10-light .tp-com{background:#f5f8fc;box-shadow:inset 0 0 0 1px #d9e1ec}html.k10-light .tp-com small{color:#5b6478}
+@media (max-width:640px){.tp-aba .tp-kpis4{grid-template-columns:repeat(2,minmax(0,1fr))}}

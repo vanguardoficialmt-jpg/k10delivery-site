@@ -1,4 +1,7 @@
-/* K10 Delivery · Totem no Portal da Equipe · 29/11/2026
+/* K10 Delivery · Autoatendimento no Portal da Equipe · 30/11/2026
+   - CEO: aba "🖥️ Autoatendimento" com o painel do CEO (K10 e K11: vendas, formas, descontos, fiado, caixas abertos,
+     vendas por funcionário e comandas), os funcionários (loja K10/K11), os limites do fiado e o desconto máximo.
+   Totem no Portal da Equipe · 29/11/2026
    Carregado só no Portal da Equipe, depois do app.js.
    - Equipe da K10 (CEO e motoristas logados): painel do totem no canto da tela, com "plim" quando o cliente
      paga na maquininha ou pede para pagar em dinheiro. Mostra o número do pedido e os itens, com os botões
@@ -204,23 +207,23 @@
     var soma = { pix: 0, debito: 0, credito: 0, dinheiro: 0, total: 0, dif: 0 };
     l.forEach(function (cx) { var r = cx.resumo || {}, f = r.formas || {}; ['pix', 'debito', 'credito', 'dinheiro'].forEach(function (k) { soma[k] += (f[k] || {}).total || 0; }); soma.total += r.total || 0; if (cx.fechado_em) soma.dif += r.diferenca || 0; });
     var dif = function (v, aberto) { return aberto ? '<span class="muted">aberto</span>' : '<b class="tp-dif-v ' + (v === 0 ? 'zero' : v > 0 ? 'mais' : 'menos') + '">' + (v === 0 ? '✅ bateu' : (v > 0 ? 'sobrou +' : 'faltou ') + brl(v)) + '</b>'; };
-    return '<section class="panel stack"><div class="tp-rel-cab"><h3>📊 Relatório dos caixas do totem</h3><label class="field tp-mes">Mês<input type="month" id="tpMes" value="' + esc(T.mes) + '"></label>' +
+    return '<section class="panel stack"><div class="tp-rel-cab"><h3>🧾 Relatório dos caixas · ' + esc(mesNome(T.mes)) + '</h3><label class="field tp-mes">Loja<select id="tpRelLoja">' + [['', 'K10 e K11'], ['k10', 'K10'], ['k11', 'K11']].map(function (o) { return '<option value="' + o[0] + '"' + (T.relLoja === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
       '<button type="button" class="button small dark" data-tp="rel-excel"' + (l.length ? '' : ' disabled') + '>⬇️ Excel</button></div>' +
       (T.relErro ? '<div class="notice">⚠️ ' + esc(T.relErro) + '</div>' : '') +
-      (T.relCarregando && !T.rel ? '<p class="muted">Carregando…</p>' : !l.length ? '<p class="muted tiny">Nenhum caixa do totem neste mês.</p>' :
-        '<div class="kpi-grid tp-kpis"><div class="kpi"><small>Caixas no mês</small><b>' + l.length + '</b></div><div class="kpi"><small>Vendido no totem</small><b>' + brl(soma.total) + '</b></div>' +
+      (T.relCarregando && !T.rel ? '<p class="muted">Carregando…</p>' : !l.length ? '<p class="muted tiny">Nenhum caixa neste mês.</p>' :
+        '<div class="kpi-grid tp-kpis"><div class="kpi"><small>Caixas no mês</small><b>' + l.length + '</b></div><div class="kpi"><small>Vendido nos caixas</small><b>' + brl(soma.total) + '</b></div>' +
         '<div class="kpi"><small>Diferença no dinheiro</small><b class="tp-dif-v ' + (soma.dif === 0 ? 'zero' : soma.dif > 0 ? 'mais' : 'menos') + '">' + (soma.dif > 0 ? '+' : '') + brl(soma.dif) + '</b></div></div>' +
-        '<div class="table-wrap"><table class="data-table tp-rel"><tr><th>Abertura</th><th>Fechamento</th><th>Pix</th><th>Débito</th><th>Crédito</th><th>Dinheiro</th><th>Total</th><th>Troco inicial</th><th>Devia ter</th><th>Contado</th><th>Diferença</th><th></th></tr>' +
+        '<div class="table-wrap"><table class="data-table tp-rel"><tr><th>Caixa</th><th>Abertura</th><th>Fechamento</th><th>Pix</th><th>Débito</th><th>Crédito</th><th>Dinheiro</th><th>Total</th><th>Troco inicial</th><th>Devia ter</th><th>Contado</th><th>Diferença</th><th></th></tr>' +
         l.map(function (cx) {
           var r = cx.resumo || {}, f = r.formas || {}, aberto = !cx.fechado_em;
-          var linha = '<tr><td>' + dataHora(cx.aberto_em) + '<br><small class="muted">' + esc(cx.aberto_por || '') + '</small></td><td>' + (aberto ? '<span class="pill warning">Aberto</span>' : dataHora(cx.fechado_em) + '<br><small class="muted">' + esc(cx.fechado_por || '') + '</small>') + '</td>' +
+          var linha = '<tr><td><b>' + esc(NOME_LOJA[cx.loja] || 'K10') + '</b><br><small class="muted">' + esc(quemCaixa(cx)) + '</small></td><td>' + dataHora(cx.aberto_em) + '<br><small class="muted">' + esc(cx.aberto_por || '') + '</small></td><td>' + (aberto ? '<span class="pill warning">Aberto</span>' : dataHora(cx.fechado_em) + '<br><small class="muted">' + esc(cx.fechado_por || '') + '</small>') + '</td>' +
             ['pix', 'debito', 'credito', 'dinheiro'].map(function (k) { return '<td>' + brl((f[k] || {}).total || 0) + '</td>'; }).join('') +
             '<td><b>' + brl(r.total) + '</b></td><td>' + brl(r.troco_inicial) + '</td><td>' + brl(r.esperado_dinheiro) + '</td><td>' + (aberto ? '—' : brl(r.contado)) + '</td><td>' + dif(r.diferenca || 0, aberto) + '</td>' +
             '<td><button type="button" class="link-btn" data-tp="vendas" data-id="' + esc(cx.id) + '">' + (T.abertos[cx.id] ? 'ocultar' : 'vendas') + '</button></td></tr>';
-          if (cx.observacao) linha += '<tr class="tp-obs"><td colspan="12">📝 ' + esc(cx.observacao) + '</td></tr>';
+          if (cx.observacao) linha += '<tr class="tp-obs"><td colspan="13">📝 ' + esc(cx.observacao) + '</td></tr>';
           if (T.abertos[cx.id]) {
             var v = T.vendas[cx.id];
-            linha += '<tr class="tp-vendas"><td colspan="12">' + (!v ? 'Carregando…' : !v.length ? 'Nenhuma venda.' : '<table class="data-table"><tr><th>Pedido</th><th>Hora</th><th>Pagamento</th><th>Itens</th><th>Total</th><th>Situação</th><th>Recebeu / entregou</th></tr>' + v.map(function (c) {
+            linha += '<tr class="tp-vendas"><td colspan="13">' + (!v ? 'Carregando…' : !v.length ? 'Nenhuma venda.' : '<table class="data-table"><tr><th>Pedido</th><th>Hora</th><th>Pagamento</th><th>Itens</th><th>Total</th><th>Situação</th><th>Recebeu / entregou</th></tr>' + v.map(function (c) {
               var s = SIT[c.status] || [c.status, 'warning'];
               return '<tr><td><b>' + esc(c.codigo) + '</b></td><td>' + hora(c.criado_em) + '</td><td>' + esc(FORMA[c.forma] || c.forma) + '</td><td>' + esc((c.itens || []).map(function (i) { return i.q + '× ' + i.nome; }).join(', ')) + '</td><td>' + brl(c.total) + '</td><td><span class="pill ' + s[1] + '">' + esc(s[0]) + '</span></td><td>' + esc(c.recebido_por || c.entregue_por || '—') + '</td></tr>';
             }).join('') + '</table>') + '</td></tr>';
@@ -230,20 +233,20 @@
   }
   async function carregarRelatorio() {
     T.relCarregando = true; T.relErro = ''; var mes = T.mes;
-    try { T.rel = await api('caixa_relatorio', { mes: mes }); T.relMes = mes; } catch (e) { T.relErro = e.message; T.relMes = mes; }
+    try { T.rel = await api('caixa_relatorio', { mes: mes, loja: T.relLoja || undefined }); T.relMes = mes; } catch (e) { T.relErro = e.message; T.relMes = mes; }
     T.relCarregando = false; redesenhar();
   }
   async function excelRelatorio() {
     var l = (T.rel && T.rel.caixas) || [];
     if (!l.length) throw new Error('Nenhum caixa para exportar.');
-    var cab = ['Abertura', 'Aberto por', 'Fechamento', 'Fechado por', 'Pix', 'Débito', 'Crédito', 'Dinheiro', 'Total vendido', 'Vendas', 'Troco inicial', 'Devia ter em dinheiro', 'Contado', 'Diferença', 'Observação'];
+    var cab = ['Loja', 'Caixa de', 'Abertura', 'Aberto por', 'Fechamento', 'Fechado por', 'Pix', 'Débito', 'Crédito', 'Dinheiro', 'Total vendido', 'Vendas', 'Troco inicial', 'Devia ter em dinheiro', 'Contado', 'Diferença', 'Observação'];
     var rows = [cab.map(function (t) { return H(t); })].concat(l.slice().reverse().map(function (cx) {
       var r = cx.resumo || {}, f = r.formas || {};
-      return [dataHora(cx.aberto_em), cx.aberto_por || '', cx.fechado_em ? dataHora(cx.fechado_em) : 'aberto', cx.fechado_por || '',
+      return [NOME_LOJA[cx.loja] || 'K10', quemCaixa(cx), dataHora(cx.aberto_em), cx.aberto_por || '', cx.fechado_em ? dataHora(cx.fechado_em) : 'aberto', cx.fechado_por || '',
         M((f.pix || {}).total || 0), M((f.debito || {}).total || 0), M((f.credito || {}).total || 0), M((f.dinheiro || {}).total || 0), M(r.total || 0), r.vendas || 0,
         M(r.troco_inicial || 0), M(r.esperado_dinheiro || 0), cx.fechado_em ? M(r.contado || 0) : '', cx.fechado_em ? M(r.diferenca || 0) : '', cx.observacao || ''];
     }));
-    await buildXlsx([{ name: 'Caixas do totem', rows: rows, freeze: 1, widths: [15, 16, 15, 16, 11, 11, 11, 11, 13, 8, 12, 16, 11, 11, 40] }], 'K10-totem-caixas-' + T.mes + '.xlsx');
+    await buildXlsx([{ name: 'Caixas do totem', rows: rows, freeze: 1, widths: [8, 22, 15, 16, 15, 16, 11, 11, 11, 11, 13, 8, 12, 16, 11, 11, 40] }], 'K10-caixas-' + T.mes + (T.relLoja ? '-' + T.relLoja : '') + '.xlsx');
   }
   function secMaquininha() {
     var c = T.cfg;
@@ -266,7 +269,8 @@
   function secOpcoes() {
     var o = (T.cfg && T.cfg.opcoes) || {};
     var ina = [30, 45, 60, 90, 120, 180];
-    return '<section class="panel stack"><h3>⚙️ Opções do totem</h3><form id="tpOpcoes" class="stack">' +
+    return '<section class="panel stack"><h3>⚙️ Opções do autoatendimento</h3><form id="tpOpcoes" class="stack">' +
+      '<label class="field">Desconto que o funcionário dá sozinho (acima disso, só com a sua senha)<span class="tp-pct"><input name="desc_max" type="number" min="0" max="100" step="0.5" value="' + esc(o.desconto_max_pct != null ? o.desconto_max_pct : 10) + '"> %</span></label>' +
       '<label class="field">Voltar para os anúncios depois de parado por<select name="inatividade">' + ina.map(function (s) { return '<option value="' + s + '"' + (Number(o.inatividade_s || 60) === s ? ' selected' : '') + '>' + s + ' segundos</option>'; }).join('') + '</select></label>' +
       '<label class="check-row"><input type="checkbox" name="todos"' + (o.mostrar_todos !== false ? ' checked' : '') + '> <span><b>Todas as mercadorias</b> no totem (inclusive tabacaria), sem conferir o estoque. Use quando a equipe passa as vendas.</span></label>' +
       '<label class="check-row"><input type="checkbox" name="sem_estoque"' + (o.mostrar_sem_estoque ? ' checked' : '') + '> Se a opção acima estiver desligada: mostrar também produtos <b>sem estoque lançado</b> (estoque em branco).</label>' +
@@ -281,15 +285,196 @@
       '<label class="field">Senha (mínimo 10 caracteres)<input name="senha" type="password" autocomplete="new-password" minlength="10" placeholder="deixe vazio para só reativar um login que já existe"></label>' +
       '<div class="form-actions"><button class="button small" type="submit">Criar / liberar login do totem</button></div></form></section>';
   }
+  /* ======================= PAINEL DO CEO (K10 e K11) ======================= */
+  var PAGINA_AUTO = PAGINA_TOTEM;
+  var NOME_LOJA = { k10: 'K10', k11: 'K11', ambas: 'K10 e K11' };
+  var PAPEL = { admin: 'CEO', driver: 'Motorista K10', gerente: 'Gerente K11', totem: 'Tablet do totem', caixa: 'Funcionário' };
+  Object.assign(T, { pn: null, pnMes: '', pnCarregando: false, pnErro: '', relLoja: '', eq: null, eqCarregando: false, eqErro: '', eqEdita: null,
+    fc: null, fcBusca: '', fcCarregando: false, fcErro: '', fcExt: {}, cxFechar: {}, secAberta: { painel: true } });
+  FORMA.fiado = '📒 Fiado';
+  SIT.pago = ['Pago', 'ok'];
+  function mesNome(m) { try { var p = m.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, 15)).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' }); } catch (e) { return m; } }
+  function urlAuto() { return location.origin + location.pathname.replace(/[^/]*$/, '') + PAGINA_AUTO; }
+  function telFmt(t) { var d = String(t || ''); return d.length === 11 ? '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7) : d.length === 10 ? '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6) : d; }
+  function quemCaixa(cx) { return cx.tipo === 'totem' ? 'Totem (autoatendimento)' : (cx.operador || cx.aberto_por || '—'); }
+
+  async function carregarPainel() {
+    T.pnCarregando = true; T.pnErro = ''; var mes = T.mes;
+    try { T.pn = await api('painel', { mes: mes }); T.pnMes = mes; } catch (e) { T.pnErro = e.message; T.pnMes = mes; }
+    T.pnCarregando = false; redesenhar();
+  }
+  async function carregarEquipe() {
+    T.eqCarregando = true; T.eqErro = '';
+    try { var j = await api('equipe_lista'); T.eq = j.equipe || []; } catch (e) { T.eqErro = e.message; T.eq = T.eq || []; }
+    T.eqCarregando = false; redesenhar();
+  }
+  var fcT = 0;
+  function carregarFiado(espera) {
+    clearTimeout(fcT);
+    fcT = setTimeout(async function () {
+      T.fcCarregando = true;
+      try { var j = await api('fiado_clientes', { busca: T.fcBusca }); T.fc = j.clientes || []; T.fcErro = ''; } catch (e) { T.fcErro = e.message; T.fc = T.fc || []; }
+      T.fcCarregando = false;
+      var el = document.getElementById('tpFiadoLista'); if (el) el.innerHTML = tabelaFiado(); else redesenhar();
+      var k = document.getElementById('tpFiadoKpis'); if (k && !T.fcBusca && T.fc) k.innerHTML = kpisFiado(resumoFiado(T.fc));
+    }, espera || 0);
+  }
+
+  function linhaResumo(rot, fn, tot) {
+    var P = T.pn, H = P.hoje_lojas, M = P.lojas;
+    return '<tr' + (tot ? ' class="tp-tot-l"' : '') + '><td>' + rot + '</td><td>' + fn(H.k10) + '</td><td>' + fn(H.k11) + '</td><td>' + fn(M.k10) + '</td><td>' + fn(M.k11) + '</td><td><b>' + fn(somaLojas(M)) + '</b></td></tr>';
+  }
+  function somaLojas(o) {
+    var s = { vendas: 0, total: 0, descontos: 0, fiado_vendido: 0, fiado_recebido: 0, totem: 0, balcao: 0, formas: {} };
+    ['k10', 'k11'].forEach(function (l) {
+      var x = o[l] || {};
+      ['vendas', 'total', 'descontos', 'fiado_vendido', 'fiado_recebido', 'totem', 'balcao'].forEach(function (k) { s[k] += x[k] || 0; });
+      Object.keys(x.formas || {}).forEach(function (f) { s.formas[f] = s.formas[f] || { qtd: 0, total: 0 }; s.formas[f].qtd += x.formas[f].qtd; s.formas[f].total += x.formas[f].total; });
+    });
+    s.ticket = s.vendas ? Math.round(s.total / s.vendas) : 0;
+    return s;
+  }
+  function secPainel() {
+    if (T.pnMes !== T.mes && !T.pnCarregando) carregarPainel();
+    var P = T.pn;
+    var h = '<section class="panel stack tp-painel"><div class="tp-rel-cab"><h3>📊 Painel do CEO · K10 e K11</h3><label class="field tp-mes">Mês<input type="month" id="tpMes" value="' + esc(T.mes) + '"></label>' +
+      '<button type="button" class="button small" data-tp="pn-atualizar"' + (T.pnCarregando ? ' disabled' : '') + '>🔄 Atualizar</button></div>' +
+      '<p class="tiny muted">Funcionários vendem pelo autoatendimento com o próprio usuário: <b><code>' + esc(urlAuto()) + '</code></b> (computador, celular ou tablet). Cada um tem o seu caixa na sua loja.</p>';
+    if (T.pnErro) h += '<div class="notice">⚠️ ' + esc(T.pnErro) + '</div>';
+    if (!P) return h + '<p class="muted">Carregando…</p></section>';
+    var tot = somaLojas(P.lojas), hoje = somaLojas(P.hoje_lojas);
+    h += '<div class="kpi-grid tp-kpis4"><div class="kpi"><small>Vendido hoje (K10 + K11)</small><b>' + brl(hoje.total) + '</b></div>' +
+      '<div class="kpi"><small>Vendido em ' + esc(mesNome(P.mes)) + '</small><b>' + brl(tot.total) + '</b></div>' +
+      '<div class="kpi"><small>Fiado em aberto (a receber)</small><b>' + brl(P.fiado.em_aberto) + '</b></div>' +
+      '<div class="kpi"><small>Caixas abertos agora</small><b>' + P.caixas_abertos.length + '</b></div></div>';
+    var f = function (k) { return function (x) { return brl(((x.formas || {})[k] || {}).total || 0); }; };
+    h += '<div class="table-wrap"><table class="data-table tp-resumo-t"><tr><th></th><th>K10 hoje</th><th>K11 hoje</th><th>K10 no mês</th><th>K11 no mês</th><th>Total no mês</th></tr>' +
+      linhaResumo('<b>Vendido</b>', function (x) { return brl(x.total); }, true) +
+      linhaResumo('Vendas', function (x) { return String(x.vendas || 0); }) +
+      linhaResumo('Ticket médio', function (x) { return brl(x.ticket || 0); }) +
+      linhaResumo('⚡ Pix', f('pix')) + linhaResumo('💳 Débito', f('debito')) + linhaResumo('💳 Crédito', f('credito')) + linhaResumo('💵 Dinheiro', f('dinheiro')) +
+      linhaResumo('📒 Fiado vendido', function (x) { return brl(x.fiado_vendido || 0); }) +
+      linhaResumo('📒 Fiado recebido', function (x) { return brl(x.fiado_recebido || 0); }) +
+      linhaResumo('🏷️ Descontos dados', function (x) { return x.descontos ? '− ' + brl(x.descontos) : brl(0); }) +
+      linhaResumo('🖥️ No totem', function (x) { return brl(x.totem || 0); }) +
+      linhaResumo('🧑‍💼 No balcão', function (x) { return brl(x.balcao || 0); }) + '</table></div>';
+    // caixas abertos
+    h += '<h3>💰 Caixas abertos agora</h3>' + (!P.caixas_abertos.length ? '<p class="muted tiny">Nenhum caixa aberto.</p>' :
+      '<div class="table-wrap"><table class="data-table"><tr><th>Loja</th><th>Caixa de</th><th>Aberto</th><th>Vendas</th><th>Vendido</th><th>Deve ter em dinheiro</th><th></th></tr>' +
+      P.caixas_abertos.map(function (cx) {
+        var r = cx.resumo || {}, abre = T.cxFechar[cx.id];
+        var linha = '<tr><td><b>' + esc(NOME_LOJA[cx.loja] || cx.loja) + '</b></td><td>' + esc(quemCaixa(cx)) + '</td><td>' + dataHora(cx.aberto_em) + '<br><small class="muted">' + esc(ha(cx.aberto_em)) + '</small></td><td>' + (r.vendas || 0) + '</td><td>' + brl(r.total || 0) + '</td><td>' + brl(r.esperado_dinheiro || 0) + '</td>' +
+          '<td><button type="button" class="link-btn" data-tp="cx-ceo" data-id="' + esc(cx.id) + '">' + (abre ? 'cancelar' : 'Fechar') + '</button></td></tr>';
+        if (abre) {
+          linha += '<tr class="tp-vendas"><td colspan="7"><form class="tp-inline" data-tpform="cx-ceo" data-id="' + esc(cx.id) + '" autocomplete="off"><span class="tiny">Fechar o caixa de <b>' + esc(quemCaixa(cx)) + '</b> (' + esc(NOME_LOJA[cx.loja] || '') + '). Conte o dinheiro da gaveta:</span>' +
+            '<label class="field">Dinheiro contado<input name="contado" inputmode="decimal" placeholder="R$ 0,00" required></label>' +
+            '<label class="field">Observação<input name="obs" maxlength="300" placeholder="opcional"></label>' +
+            '<label class="field">Sua senha de CEO<input name="senha" type="password" autocomplete="current-password" required></label>' +
+            '<button class="button small dark" type="submit">Fechar caixa</button></form></td></tr>';
+        }
+        return linha;
+      }).join('') + '</table></div>');
+    // por funcionário
+    h += '<h3>🧑‍💼 Vendas por funcionário em ' + esc(mesNome(P.mes)) + '</h3>' + (!P.pessoas.length ? '<p class="muted tiny">Nenhuma venda no mês.</p>' :
+      '<div class="table-wrap"><table class="data-table"><tr><th>Loja</th><th>Quem</th><th>Vendas</th><th>Vendido</th><th>Descontos</th><th>No fiado</th></tr>' +
+      P.pessoas.map(function (x) {
+        return '<tr><td>' + esc(NOME_LOJA[x.loja] || x.loja) + '</td><td><b>' + esc(x.nome) + '</b></td><td>' + x.vendas + '</td><td>' + brl(x.total) + '</td><td>' + (x.descontos ? '<span class="tp-dif-v menos">− ' + brl(x.descontos) + '</span>' : '—') + '</td><td>' + (x.fiado ? brl(x.fiado) : '—') + '</td></tr>';
+      }).join('') + '</table></div>');
+    // descontos
+    h += '<h3>🏷️ Descontos dados em ' + esc(mesNome(P.mes)) + '</h3>' + (!P.descontos.length ? '<p class="muted tiny">Nenhum desconto no mês.</p>' :
+      '<div class="table-wrap"><table class="data-table"><tr><th>Quando</th><th>Pedido</th><th>Loja</th><th>Quem deu</th><th>Venda</th><th>Desconto</th><th>Autorizado por</th><th>Motivo</th></tr>' +
+      P.descontos.map(function (d) {
+        var pct = d.subtotal ? Math.round(d.desconto / d.subtotal * 1000) / 10 : 0;
+        return '<tr><td>' + dataHora(d.em) + '</td><td><b>' + esc(d.codigo) + '</b></td><td>' + esc(NOME_LOJA[d.loja] || d.loja) + '</td><td>' + esc(d.por || '—') + '</td><td>' + brl(d.subtotal) + '</td>' +
+          '<td><b class="tp-dif-v menos">− ' + brl(d.desconto) + '</b> <small class="muted">(' + String(pct).replace('.', ',') + '%)</small></td><td>' + (d.autorizado_por ? '🔐 ' + esc(d.autorizado_por) : '<span class="muted">dentro do limite</span>') + '</td><td>' + esc(d.motivo || '—') + '</td></tr>';
+      }).join('') + '</table></div>');
+    // comandas abertas
+    h += '<h3>🍽️ Comandas abertas</h3>' + (!P.comandas.length ? '<p class="muted tiny">Nenhuma comanda aberta.</p>' :
+      '<div class="tp-pend">' + P.comandas.map(function (c) {
+        return '<div class="tp-com"><b>' + esc(c.nome) + '</b><small>' + esc(NOME_LOJA[c.loja] || c.loja) + ' · ' + c.itens + ' itens · aberta ' + esc(ha(c.aberta_em)) + (c.aberta_por ? ' por ' + esc(c.aberta_por) : '') + '</small></div>';
+      }).join('') + '</div>');
+    return h + '</section>';
+  }
+
+  /* ---------- funcionários ---------- */
+  function secEquipe() {
+    if (!T.eq && !T.eqCarregando && !T.eqErro) carregarEquipe();
+    var e = T.eqEdita || {};
+    var l = (T.eq || []).filter(function (x) { return x.papel !== 'admin'; });
+    return '<section class="panel stack"><h3>👥 Funcionários · K10 e K11</h3>' +
+      '<p class="tiny muted">Cada funcionário entra no autoatendimento (<code>' + esc(urlAuto()) + '</code>) com o usuário e a senha dele e vende só na loja dele, no caixa dele.</p>' +
+      (T.eqErro ? '<div class="notice">⚠️ ' + esc(T.eqErro) + '</div>' : '') +
+      (!T.eq ? '<p class="muted">Carregando…</p>' : !l.length ? '<p class="muted tiny">Nenhum funcionário ainda.</p>' :
+        '<div class="table-wrap"><table class="data-table"><tr><th>Nome</th><th>Usuário</th><th>Função</th><th>Loja</th><th>Situação</th><th></th></tr>' + l.map(function (x) {
+          return '<tr><td><b>' + esc(x.nome || x.login) + '</b></td><td><code>' + esc(x.login || '') + '</code></td><td>' + esc(PAPEL[x.papel] || x.papel) + '</td><td>' + esc(NOME_LOJA[x.loja] || x.loja || '—') + '</td>' +
+            '<td>' + (x.ativo ? '<span class="pill ok">Ativo</span>' : '<span class="pill warning">Desativado</span>') + '</td><td class="tp-acoes-t">' +
+            (x.papel !== 'totem' ? '<button type="button" class="link-btn" data-tp="eq-editar" data-id="' + esc(x.email) + '">editar</button> ' : '') +
+            '<button type="button" class="link-btn" data-tp="eq-ativo" data-id="' + esc(x.email) + '" data-v="' + (x.ativo ? 0 : 1) + '">' + (x.ativo ? 'desativar' : 'reativar') + '</button></td></tr>';
+        }).join('') + '</table></div>') +
+      '<h3>' + (e.login ? '✏️ Editar ' + esc(e.nome || e.login) : '➕ Novo funcionário') + '</h3>' +
+      '<form class="stack" data-tpform="func" autocomplete="off"><div class="form-grid">' +
+      '<label class="field">Usuário (para entrar)<input name="login" value="' + esc(e.login || '') + '" placeholder="ex.: kaleb" autocapitalize="none" spellcheck="false" required' + (e.login ? ' readonly' : '') + '></label>' +
+      '<label class="field">Nome<input name="nome" value="' + esc(e.nome || '') + '" placeholder="Nome do funcionário" required></label>' +
+      '<label class="field">Loja<select name="loja">' + [['k10', 'K10 (matriz)'], ['k11', 'K11 (bar)'], ['ambas', 'As duas lojas']].map(function (o) { return '<option value="' + o[0] + '"' + ((e.loja || 'k11') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
+      '<label class="field">' + (e.login ? 'Nova senha (vazio = não muda)' : 'Senha (mínimo 8 caracteres)') + '<input name="senha" type="password" autocomplete="new-password" minlength="8"' + (e.login ? '' : ' required') + '></label></div>' +
+      '<div class="form-actions"><button class="button small" type="submit">' + (e.login ? 'Salvar' : 'Criar funcionário') + '</button>' + (e.login ? '<button type="button" class="button small dark" data-tp="eq-novo">Cancelar edição</button>' : '') + '</div></form></section>';
+  }
+
+  /* ---------- fiado ---------- */
+  function tabelaFiado() {
+    var l = T.fc;
+    if (T.fcErro) return '<div class="notice">⚠️ ' + esc(T.fcErro) + '</div>';
+    if (!l) return '<p class="muted">Carregando…</p>';
+    if (!l.length) return '<p class="muted tiny">Nenhum cliente encontrado.</p>';
+    return '<div class="table-wrap"><table class="data-table tp-fiado"><tr><th>Cliente</th><th>Deve</th><th>Limite</th><th>Disponível</th><th>Situação</th><th>Liberar limite</th><th></th></tr>' + l.map(function (c) {
+      var sit = c.situacao === 'bloqueado' ? '<span class="pill bad">Bloqueado</span>' : c.situacao === 'aguardando' ? '<span class="pill warning">Aguardando você</span>' : c.saldo > c.limite ? '<span class="pill bad">Acima do limite</span>' : '<span class="pill ok">Liberado</span>';
+      var ext = T.fcExt[c.id];
+      var linha = '<tr><td><b>' + esc(c.nome) + '</b><br><small class="muted">' + esc(telFmt(c.telefone)) + (c.obs ? ' · ' + esc(c.obs) : '') + (c.criado_por ? ' · cadastrado por ' + esc(c.criado_por) : '') + '</small></td>' +
+        '<td><b>' + brl(c.saldo) + '</b></td><td>' + (c.limite ? brl(c.limite) : '—') + '</td><td>' + brl(c.disponivel) + '</td><td>' + sit + '</td>' +
+        '<td><form class="tp-inline tp-lim" data-tpform="fiado-lim" data-id="' + esc(c.id) + '" autocomplete="off"><input name="limite" inputmode="decimal" placeholder="' + (c.limite ? (c.limite / 100).toFixed(2).replace('.', ',') : 'R$ 0,00') + '" aria-label="Limite em reais"><button class="button small" type="submit">Salvar</button></form></td>' +
+        '<td class="tp-acoes-t"><button type="button" class="link-btn" data-tp="fc-ext" data-id="' + esc(c.id) + '">' + (ext ? 'ocultar' : 'extrato') + '</button> ' +
+        '<button type="button" class="link-btn" data-tp="fc-bloq" data-id="' + esc(c.id) + '" data-v="' + (c.bloqueado ? 0 : 1) + '">' + (c.bloqueado ? 'desbloquear' : 'bloquear') + '</button></td></tr>';
+      if (ext) {
+        linha += '<tr class="tp-vendas"><td colspan="7">' + (ext === 'carregando' ? 'Carregando…' : !ext.length ? 'Sem movimentos.' : '<table class="data-table"><tr><th>Quando</th><th>Movimento</th><th>Loja</th><th>Quem</th><th>Valor</th></tr>' + ext.map(function (m) {
+          return '<tr><td>' + dataHora(m.em) + '</td><td>' + (m.tipo === 'compra' ? '🛒 Compra ' + esc(m.codigo || '') + (m.itens ? '<br><small class="muted">' + esc(m.itens.map(function (i) { return i.q + '× ' + i.nome; }).join(', ')) + '</small>' : '') : '💵 Pagamento · ' + esc((FORMA[m.forma] || m.forma || '').replace(/^\S+\s/, ''))) + '</td>' +
+            '<td>' + esc(NOME_LOJA[m.loja] || '—') + '</td><td>' + esc(m.por || '—') + (m.autorizado_por ? '<br><small class="muted">acima do limite, liberado por ' + esc(m.autorizado_por) + '</small>' : '') + '</td><td><b class="tp-dif-v ' + (m.tipo === 'compra' ? 'menos' : 'zero') + '">' + (m.tipo === 'compra' ? '+' : '−') + brl(m.valor) + '</b></td></tr>';
+        }).join('') + '</table>') + '</td></tr>';
+      }
+      return linha;
+    }).join('') + '</table></div>';
+  }
+  function resumoFiado(l) {
+    return { clientes: l.length, em_aberto: l.reduce(function (a, c) { return a + Math.max(0, c.saldo); }, 0),
+      aguardando: l.filter(function (c) { return c.situacao === 'aguardando'; }).length, acima_do_limite: l.filter(function (c) { return c.saldo > c.limite; }).length };
+  }
+  function kpisFiado(F) {
+    return '<div class="kpi"><small>Clientes</small><b>' + F.clientes + '</b></div><div class="kpi"><small>Em aberto</small><b>' + brl(F.em_aberto) + '</b></div>' +
+      '<div class="kpi"><small>Aguardando você</small><b>' + F.aguardando + '</b></div><div class="kpi"><small>Acima do limite</small><b>' + F.acima_do_limite + '</b></div>';
+  }
+  function secFiado() {
+    if (!T.fc && !T.fcCarregando && !T.fcErro) carregarFiado();
+    var P = T.pn, F = T.fc && !T.fcBusca ? resumoFiado(T.fc) : P && P.fiado;
+    return '<section class="panel stack"><h3>📒 Fiado · limites</h3>' +
+      '<p class="tiny muted">Só você libera e muda o limite. O funcionário cadastra o cliente, mas ele fica <b>aguardando você</b>. Venda acima do limite só passa com a sua senha, na hora.</p>' +
+      (F ? '<div class="kpi-grid tp-kpis4" id="tpFiadoKpis">' + kpisFiado(F) + '</div>' : '') +
+      '<label class="field">Buscar cliente<input id="tpFBusca" value="' + esc(T.fcBusca) + '" placeholder="Nome ou telefone" autocomplete="off"></label>' +
+      '<div id="tpFiadoLista">' + tabelaFiado() + '</div>' +
+      '<h3>➕ Novo cliente do fiado</h3><form class="stack" data-tpform="fiado-novo" autocomplete="off"><div class="form-grid">' +
+      '<label class="field">Nome<input name="nome" maxlength="60" required></label><label class="field">Telefone<input name="telefone" inputmode="tel" placeholder="(65) 99999-0000"></label>' +
+      '<label class="field">Limite (R$)<input name="limite" inputmode="decimal" placeholder="Ex.: 100,00"></label><label class="field">Observação<input name="obs" maxlength="200"></label></div>' +
+      '<div class="form-actions"><button class="button small" type="submit">Cadastrar cliente</button></div></form></section>';
+  }
+
   function telaTotem() {
     if (!T.cfg && !T.carregandoCfg && !T.erroCfg) carregarCfg();
-    return '<div class="tp-aba"><h3 class="dashboard-sub">🖥️ Totem de autoatendimento · K10</h3>' +
+    return '<div class="tp-aba"><h3 class="dashboard-sub">🖥️ Autoatendimento · K10 e K11</h3>' +
       (T.erroCfg ? '<div class="notice">⚠️ ' + esc(T.erroCfg) + ' <button type="button" class="link-btn" data-tp="recarregar">Tentar de novo</button></div>' : '') +
       (T.msgCfg ? '<div class="notice">' + esc(T.msgCfg) + '</div>' : '') +
-      '<div class="tp-duas"><section class="panel stack"><h3>💰 Caixa do totem</h3><div id="tpCaixaA">' + (T.ok ? blocoCaixa(false) : '<p class="muted">Carregando…</p>') + '</div></section>' +
+      secPainel() +
+      '<div class="tp-duas"><section class="panel stack"><h3>💰 Caixa do totem (tablet da K10)</h3><div id="tpCaixaA">' + (T.ok ? blocoCaixa(false) : '<p class="muted">Carregando…</p>') + '</div></section>' +
       '<section class="panel stack"><h3>🔔 Pedidos do totem</h3><div id="tpPedidos">' + secPedidos() + '</div></section></div>' +
-      secRelatorio() +
-      (T.cfg ? secMaquininha() + secOpcoes() : T.carregandoCfg ? '<p class="muted">Carregando a configuração do totem…</p>' : '') + secLogin() + '</div>';
+      secRelatorio() + secEquipe() + secFiado() +
+      (T.cfg ? secMaquininha() + secOpcoes() : T.carregandoCfg ? '<p class="muted">Carregando a configuração…</p>' : '') + secLogin() + '</div>';
   }
   async function carregarCfg() {
     T.carregandoCfg = true; T.erroCfg = '';
@@ -309,7 +494,7 @@
     var h = _staff.apply(this, arguments);
     if (naAba) staffTab = 'totem';
     var nP = T.pendentes.length + T.aReceber.length;
-    var botao = '<button data-action="tab" data-id="totem" class="' + (naAba ? 'active' : '') + '">🖥️ Totem K10' + (nP ? ' <b class="dot">' + nP + '</b>' : '') + '</button>';
+    var botao = '<button data-action="tab" data-id="totem" class="' + (naAba ? 'active' : '') + '">🖥️ Autoatendimento' + (nP ? ' <b class="dot">' + nP + '</b>' : '') + '</button>';
     h = h.replace('<button data-action="tab" data-id="fiscal"', botao + '<button data-action="tab" data-id="fiscal"');
     if (naAba) {
       h = h.replace('<button data-action="tab" data-id="security" class="active">', '<button data-action="tab" data-id="security" class="">');
@@ -321,7 +506,7 @@
   };
   try {
     var _rl = roleLabel;
-    roleLabel = function (r) { return r === 'totem' ? 'Totem K10' : _rl.apply(this, arguments); };
+    roleLabel = function (r) { return r === 'totem' ? 'Totem K10' : r === 'caixa' ? 'Funcionário (autoatendimento)' : _rl.apply(this, arguments); };
   } catch (e) { /* sem rótulos */ }
 
   /* ---------------- cliques e formulários ---------------- */
@@ -366,6 +551,18 @@
         return;
       }
       if (a === 'rel-excel') { b.disabled = true; await excelRelatorio(); b.disabled = false; return; }
+      if (a === 'pn-atualizar') { T.pnMes = ''; T.fc = null; T.eq = null; redesenhar(); return; }
+      if (a === 'cx-ceo') { T.cxFechar[id] = !T.cxFechar[id]; redesenhar(); return; }
+      if (a === 'eq-editar') { T.eqEdita = (T.eq || []).filter(function (x) { return x.email === id; })[0] || null; redesenhar(); var fe = document.querySelector('[data-tpform="func"]'); if (fe) fe.scrollIntoView({ block: 'center' }); return; }
+      if (a === 'eq-novo') { T.eqEdita = null; redesenhar(); return; }
+      if (a === 'eq-ativo') { b.disabled = true; await api('funcionario_ativo', { email: id, ativo: b.dataset.v === '1' }); aviso(b.dataset.v === '1' ? '✅ Funcionário reativado.' : 'Funcionário desativado.'); await carregarEquipe(); return; }
+      if (a === 'fc-ext') {
+        if (T.fcExt[id]) { delete T.fcExt[id]; carregarFiado(); return; }
+        T.fcExt[id] = 'carregando'; var el0 = document.getElementById('tpFiadoLista'); if (el0) el0.innerHTML = tabelaFiado();
+        var ex = await api('fiado_extrato', { id: id }); T.fcExt[id] = ex.movimentos || [];
+        var el1 = document.getElementById('tpFiadoLista'); if (el1) el1.innerHTML = tabelaFiado(); return;
+      }
+      if (a === 'fc-bloq') { b.disabled = true; await api('fiado_limite', { id: id, bloqueado: b.dataset.v === '1' }); aviso(b.dataset.v === '1' ? 'Cliente bloqueado no fiado.' : '✅ Cliente desbloqueado.'); carregarFiado(); T.pnMes = ''; return; }
       if (a === 'recarregar') { T.erroCfg = ''; T.cfg = null; redesenhar(); return; }
       if (a === 'buscar') {
         T.buscando = true; T.msgCfg = ''; redesenhar();
@@ -389,6 +586,9 @@
     } catch (err) { aviso(err.message || 'Algo deu errado.', true); b.disabled = false; buscarAvisos().catch(function () { }); }
   }, true);
 
+  document.addEventListener('input', function (e) {
+    if (e.target && e.target.id === 'tpFBusca') { T.fcBusca = e.target.value; carregarFiado(350); }
+  }, true);
   // conferência ao vivo: bateu / faltando / sobrando
   document.addEventListener('input', function (e) {
     var t = e.target; if (!t || !t.dataset || t.dataset.tpconf === undefined) return;
@@ -400,7 +600,8 @@
     el.textContent = d === 0 ? '✅ O caixa bateu!' : d < 0 ? '⚠️ Está faltando ' + brl(-d) : '💰 Está sobrando ' + brl(d);
   }, true);
   document.addEventListener('change', function (e) {
-    if (e.target && e.target.id === 'tpMes' && /^\d{4}-\d{2}$/.test(e.target.value)) { T.mes = e.target.value; T.rel = null; T.relMes = ''; T.abertos = {}; redesenhar(); }
+    if (e.target && e.target.id === 'tpMes' && /^\d{4}-\d{2}$/.test(e.target.value)) { T.mes = e.target.value; T.rel = null; T.relMes = ''; T.abertos = {}; T.pnMes = ''; redesenhar(); }
+    if (e.target && e.target.id === 'tpRelLoja') { T.relLoja = e.target.value; T.rel = null; T.relMes = ''; T.abertos = {}; redesenhar(); }
   }, true);
 
   document.addEventListener('submit', async function (e) {
@@ -424,9 +625,39 @@
         T.fechando = false; T.fechado = r0.caixa; T.aberto = true; redesenhar();
         aviso('✅ Caixa do totem fechado.'); return;
       }
+      if (f.dataset.tpform === 'cx-ceo') {
+        var ct = reaisParaCentavos(f.contado.value);
+        if (!f.contado.value.trim() || !Number.isFinite(ct)) throw new Error('Informe o dinheiro contado. Ex.: 120,50');
+        var rc = await api('caixa_fechar', { id: f.dataset.id, contado: ct, obs: f.obs.value, senha: f.senha.value });
+        var df = (rc.caixa.resumo || {}).diferenca || 0;
+        delete T.cxFechar[f.dataset.id]; T.pnMes = ''; T.relMes = '';
+        aviso(df === 0 ? '✅ Caixa fechado. Bateu!' : df < 0 ? '⚠️ Caixa fechado. Faltou ' + brl(-df) + '.' : '💰 Caixa fechado. Sobrou ' + brl(df) + '.');
+        redesenhar(); return;
+      }
+      if (f.dataset.tpform === 'func') {
+        var sf = f.senha.value;
+        if (sf && sf.length < 8) throw new Error('A senha precisa ter pelo menos 8 caracteres.');
+        var jf = await api('funcionario_salvar', { login: f.login.value.trim().toLowerCase(), nome: f.nome.value.trim(), loja: f.loja.value, senha: sf || undefined });
+        T.eqEdita = null;
+        aviso(jf.conta === 'criada' ? '✅ Funcionário criado. Usuário: ' + jf.login : jf.conta === 'senha_trocada' ? '✅ Salvo e senha trocada.' : '✅ Funcionário salvo.');
+        await carregarEquipe(); return;
+      }
+      if (f.dataset.tpform === 'fiado-novo') {
+        var lm = f.limite.value.trim() ? reaisParaCentavos(f.limite.value) : undefined;
+        if (lm !== undefined && !Number.isFinite(lm)) throw new Error('Limite inválido. Ex.: 100,00');
+        var jn = await api('fiado_cliente_salvar', { nome: f.nome.value, telefone: f.telefone.value, obs: f.obs.value, limite: lm });
+        aviso('✅ ' + jn.cliente.nome + ' cadastrado' + (jn.cliente.limite ? ' com limite de ' + brl(jn.cliente.limite) : '') + '.');
+        f.reset(); T.pnMes = ''; carregarFiado(); return;
+      }
+      if (f.dataset.tpform === 'fiado-lim') {
+        var nl = reaisParaCentavos(f.limite.value);
+        if (!f.limite.value.trim() || !Number.isFinite(nl)) throw new Error('Digite o limite em reais. Ex.: 150,00 (0 = sem fiado)');
+        var jl = await api('fiado_limite', { id: f.dataset.id, limite: nl });
+        aviso('✅ Limite de ' + jl.cliente.nome + ': ' + brl(jl.cliente.limite) + '.'); T.pnMes = ''; carregarFiado(); return;
+      }
       if (f.id === 'tpOpcoes') {
-        var r = await api('configurar', { opcoes: { inatividade_s: Number(f.inatividade.value), mostrar_todos: f.todos.checked, mostrar_sem_estoque: f.sem_estoque.checked, imprimir_itens: f.imprimir.checked } });
-        T.cfg = r.config; T.msgCfg = '✅ Opções do totem salvas. O tablet pega as mudanças em até 3 minutos.'; aviso('✅ Opções salvas.');
+        var r = await api('configurar', { opcoes: { inatividade_s: Number(f.inatividade.value), mostrar_todos: f.todos.checked, mostrar_sem_estoque: f.sem_estoque.checked, imprimir_itens: f.imprimir.checked, desconto_max_pct: Number(String(f.desc_max.value || '0').replace(',', '.')) } });
+        T.cfg = r.config; T.msgCfg = '✅ Opções salvas. O tablet e o balcão pegam as mudanças em até 3 minutos.'; aviso('✅ Opções salvas.');
       } else {
         var s = f.senha.value;
         if (s && s.length < 10) throw new Error('A senha do totem precisa ter pelo menos 10 caracteres.');

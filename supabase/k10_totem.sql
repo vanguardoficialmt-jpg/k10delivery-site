@@ -1,5 +1,8 @@
 -- K10 Delivery · Totem de autoatendimento na K10 com a Point Pro 3 (29/11/2026)
--- Rodar uma vez no Supabase (SQL Editor). Pode rodar de novo sem problema.
+-- Rodar uma vez no Supabase (SQL Editor).
+-- ⚠️ JÁ FOI RODADO em 29/11/2026. Depois do k10_autoatendimento.sql, NÃO rode este arquivo de novo:
+--    ele voltaria o caixa para "um aberto só" e a gravação da venda para a versão antiga.
+--    Se precisar, rode de novo o k10_autoatendimento.sql logo em seguida.
 --
 -- k10_totem_caixas    : abertura e fechamento do caixa do totem (troco inicial, dinheiro contado, resumo).
 -- k10_totem_cobrancas : cada compra feita no totem (itens, valor, cobrança na maquininha ou dinheiro, situação).
