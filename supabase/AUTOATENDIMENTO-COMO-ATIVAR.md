@@ -1,7 +1,8 @@
 # K10 · Autoatendimento K10 e K11: como publicar e usar (30/11/2026)
 
-> **Situação:** pronto e testado, mas **ainda não publicado**. Tudo está no ramo `autoatendimento-k10-k11` do GitHub.
-> O site no ar continua igual ao commit `b58855e` (29/11, 04:29) até você fazer as partes A e B.
+> **Situação em 30/11/2026 (madrugada):** **publicado.** Partes A e B feitas pelo Claude no Chrome:
+> banco (`k10_autoatendimento.sql`) rodado, função `k10-totem` publicada (Verify JWT desligado) e arquivos enviados à Hostinger
+> com backup `*.20261130.bak`. O site no ar é igual a este ramo (`autoatendimento-k10-k11`). Falta só a parte C (primeiro uso).
 
 ## O que muda
 
