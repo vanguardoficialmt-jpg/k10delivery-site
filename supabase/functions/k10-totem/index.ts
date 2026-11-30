@@ -24,13 +24,17 @@
 //   TOTEM_ORIGENS          opcional: sites que podem chamar a função (padrão: k10delivery.com.br)
 //   K10_SERVICE_KEY        opcional: chave secreta (sb_secret_...) se a chave automática não funcionar
 //   TOTEM_CUPOM_FISCAL     deixe vazio por enquanto (sem nota fiscal no autoatendimento).
+//   GEMINI_API_KEY         chave do Google AI Studio para a busca por foto (vazio = busca por foto desligada).
+//   GEMINI_MODEL           opcional: modelo do Gemini (padrão gemini-3.1-flash-lite; ex.: gemini-3-flash-preview).
 //
 // Ações (POST com JSON { acao: ... }):
 //   papel       → quem está usando, loja(s) e modo (totem ou balcão)
 //   inicio      → { loja? } produtos da loja, caixa, maquininha, desconto máximo
 //   cobrar      → { chave, loja?, itens:[{id,q}] | comanda_id, forma: pix|debito|credito|dinheiro|fiado,
 //                   manual?, recebido?, desconto?:{valor|pct, motivo}, autoriza?:{login,senha},
-//                   fiado_cliente_id?, autoriza_fiado?:{login,senha} }
+//                   acrescimo?:{valor|pct, motivo, senha}, fiado_cliente_id?, autoriza_fiado?:{login,senha} }
+//   foto        → { loja, imagem (base64 JPEG), tipo } produtos e quantidades reconhecidos na foto (Gemini)
+//   minha_senha → { atual, nova } o próprio funcionário troca a senha (obrigatório depois da senha provisória)
 //   situacao / desistir → { id } cobrança na maquininha
 //   avisos      → pedidos do totem esperando no balcão (portal)                  (admin, driver)
 //   caixa_ver / caixa_abrir / caixa_fechar → caixa do totem (portal e tablet) ou, com { modo:'balcao', loja },
@@ -39,7 +43,9 @@
 //   comandas, comanda_abrir {loja,nome}, comanda_itens {id,versao,itens}, comanda_renomear {id,nome},
 //   comanda_cancelar {id, motivo, autoriza?}                                    (funcionários)
 //   fiado_clientes {busca?}, fiado_cliente_salvar {id?,nome,telefone,obs,limite?}, fiado_extrato {id},
-//   fiado_pagar {id, valor, forma, loja}                                         (funcionários)
+//   fiado_pagar {id, valor, forma, loja, data, senha}  (pede a senha de quem recebeu),
+//   fiado_acordo {id, valor?, parcelas, primeiro, intervalo}, fiado_acordo_cancelar {id}, fiado_cobrado {id}
+//                                                                                 (funcionários)
 //   fiado_limite {id, limite, bloqueado?}                                       (CEO)
 //   painel {mes}, equipe_lista, funcionario_salvar {login,nome,loja,senha?}, funcionario_ativo {email,ativo}
 //   caixa_relatorio {mes, loja?}, caixa_vendas {id}, config_ver, terminais, modo_pdv, modo_normal,
@@ -91,7 +97,19 @@ const FORMAS_CAIXA = ['pix', 'debito', 'credito', 'dinheiro', 'fiado'];
 const DINHEIRO_EXPIRA_H = 4;       // pedido em dinheiro do totem não pago no balcão some depois de 4 horas
 // mostrar_todos: todo o catálogo aparece no totem (inclusive tabacaria e produto desativado no site), sem conferir estoque.
 // desconto_max_pct: desconto que o funcionário dá sozinho; acima disso, só com a senha do CEO.
-const OPCOES_PADRAO = { mostrar_todos: true, mostrar_sem_estoque: false, inatividade_s: 60, imprimir_itens: false, ocultar: [] as string[], desconto_max_pct: 10 };
+// caixas_por_loja: quantos funcionários podem estar com o caixa aberto ao mesmo tempo na mesma loja (o CEO não conta).
+// fiado_limite_func: limite que o funcionário pode dar ao cadastrar um cliente novo no fiado (centavos).
+// pix_*: chave Pix que vai na cobrança do fiado pelo WhatsApp.
+const OPCOES_PADRAO = {
+  mostrar_todos: true, mostrar_sem_estoque: false, inatividade_s: 60, imprimir_itens: false, ocultar: [] as string[], desconto_max_pct: 10,
+  caixas_por_loja: 2, fiado_limite_func: 5000, pix_tipo: 'CPF', pix_chave: '069.374.531-24', pix_nome: 'André Luiz Silva Camargo',
+};
+const MAX_PARCELAS = 12;
+const PAGAMENTO_DIAS_ATRAS = 60;   // data do pagamento do fiado: até 60 dias para trás
+const SENHAS_FRACAS = ['12345678', '123456789', '1234567890', '87654321', '00000000', '11111111', '12341234', 'senha123', 'senha1234', 'k10k10k10', 'k11k11k11', 'abc12345', 'qwerty123'];
+const GEMINI_KEY = (Deno.env.get('GEMINI_API_KEY') || '').replace(/[^\x21-\x7e]/g, '');
+const GEMINI_MODELOS = [...new Set([(Deno.env.get('GEMINI_MODEL') || '').trim(), 'gemini-3.1-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'].filter(Boolean))];
+const MAX_FOTO = 3_500_000;        // tamanho máximo da foto em base64 (~2,6 MB)
 const MAX_FALHAS_SENHA = 5;
 const BLOQUEIO_MIN = 15;
 
@@ -155,6 +173,9 @@ async function banco(caminho: string, op: Opcoes = {}): Promise<any> {
   try { j = corpo ? JSON.parse(corpo) : null; } catch (_) { j = null; }
   if (!r.ok) {
     const msg = String((j && (j.message || j.hint)) || r.status);
+    if (/(k10_fiado_acordos|k10_caixa_balcao_abrir|acrescimo|senha_provisoria|senha_conferida|pago_em|cobrado_)/i.test(msg) && /(does not exist|não existe|could not find|schema cache)/i.test(msg)) {
+      throw new Falha(503, 'Falta atualizar o banco: rode o arquivo supabase/k10_autoatendimento_ajustes.sql no SQL Editor do Supabase.');
+    }
     if (/k10_(totem|comandas|fiado)/.test(msg) && /(does not exist|schema cache|não existe|could not find)/i.test(msg)) {
       throw new Falha(503, 'Falta atualizar o banco: rode o arquivo supabase/k10_autoatendimento.sql no SQL Editor do Supabase.');
     }
@@ -169,7 +190,7 @@ const q = encodeURIComponent;
 const um = (l: any) => (Array.isArray(l) ? l[0] || null : l || null);
 
 /* ---------------- quem está chamando ---------------- */
-type Pessoa = { email: string; login: string; nome: string; papel: string; loja: string };
+type Pessoa = { email: string; login: string; nome: string; papel: string; loja: string; id?: string; senha_provisoria?: boolean };
 function lojaPadrao(papel: string, loja: unknown): string {
   const l = String(loja || '');
   if (l === 'k10' || l === 'k11' || l === 'ambas') return l;
@@ -177,10 +198,19 @@ function lojaPadrao(papel: string, loja: unknown): string {
 }
 function pessoaDe(e: any, email: string): Pessoa {
   const papel = String(e.papel || '');
-  return { email, login: String(e.login || email.split('@')[0]), nome: String(e.nome || e.login || email.split('@')[0]), papel, loja: lojaPadrao(papel, e.loja) };
+  return {
+    email, login: String(e.login || email.split('@')[0]), nome: String(e.nome || e.login || email.split('@')[0]), papel, loja: lojaPadrao(papel, e.loja),
+    senha_provisoria: e.senha_provisoria === true,
+  };
 }
 async function equipeDe(email: string): Promise<any> {
   try {
+    return um(await banco('k10_equipe?select=email,login,nome,papel,ativo,loja,senha_provisoria&email=eq.' + q(email)));
+  } catch (e) {
+    if (!(e instanceof Falha && e.status === 503)) throw e;
+  }
+  try {
+    // banco ainda sem a coluna "senha_provisoria" (falta o k10_autoatendimento_ajustes.sql): segue sem ela
     return um(await banco('k10_equipe?select=email,login,nome,papel,ativo,loja&email=eq.' + q(email)));
   } catch (e) {
     // banco ainda sem a coluna "loja": segue sem ela
@@ -198,7 +228,7 @@ async function quemChama(req: Request): Promise<Pessoa> {
   if (!email) throw new Falha(401, 'Sessão expirada. Entre de novo.');
   const e = await equipeDe(email);
   if (!e || e.ativo === false) throw new Falha(403, 'Este usuário não tem acesso ao autoatendimento.');
-  return pessoaDe(e, email);
+  return { ...pessoaDe(e, email), id: String(u.id || '') };
 }
 function lojasDe(p: Pessoa): string[] {
   if (p.papel === 'totem') return ['k10'];
@@ -258,8 +288,8 @@ async function conferirSenha(dominio: string, loginTxt: unknown, senhaTxt: unkno
     await gravar(falhas, null);
     throw new Falha(403, 'Usuário ou senha incorretos.', { senha: false });
   }
-  // a conferência não deixa sessão aberta
-  try { await fetch(SB_URL + '/auth/v1/logout', { method: 'POST', headers: { apikey: chavesPublicas()[0], Authorization: 'Bearer ' + sessao.access_token } }); } catch (_) { /* segue */ }
+  // a conferência não deixa sessão aberta (scope=local: encerra só esta conferência, não desconecta os aparelhos da pessoa)
+  try { await fetch(SB_URL + '/auth/v1/logout?scope=local', { method: 'POST', headers: { apikey: chavesPublicas()[0], Authorization: 'Bearer ' + sessao.access_token } }); } catch (_) { /* segue */ }
   if (t && (Number(t.falhas) || t.bloqueado_ate)) await gravar(0, null);
   const e = await equipeDe(email);
   if (!e || e.ativo === false) throw new Falha(403, 'Este usuário não tem acesso.', { senha: false });
@@ -295,6 +325,12 @@ async function lerConfig(): Promise<Config> {
   o.ocultar = Array.isArray(o.ocultar) ? o.ocultar.map(String).slice(0, 200) : [];
   const pct = Number(o.desconto_max_pct);
   o.desconto_max_pct = Number.isFinite(pct) ? Math.min(Math.max(Math.round(pct * 10) / 10, 0), 100) : OPCOES_PADRAO.desconto_max_pct;
+  o.caixas_por_loja = Math.min(Math.max(Math.round(Number(o.caixas_por_loja) || OPCOES_PADRAO.caixas_por_loja), 1), 10);
+  const lf = Math.round(Number(o.fiado_limite_func));
+  o.fiado_limite_func = Number.isFinite(lf) ? Math.min(Math.max(lf, 0), 1000000) : OPCOES_PADRAO.fiado_limite_func;
+  o.pix_tipo = texto(o.pix_tipo, 20) || OPCOES_PADRAO.pix_tipo;
+  o.pix_chave = texto(o.pix_chave, 80);
+  o.pix_nome = texto(o.pix_nome, 60);
   return { terminal_id: c.terminal_id || null, terminal_nome: c.terminal_nome || null, opcoes: o };
 }
 
@@ -440,6 +476,7 @@ function paraTela(c: any) {
     entregue_em: c.entregue_em, entregue_por: c.entregue_por, pedido: !!c.pedido_id, recebido_por: c.recebido_por || null,
     loja: c.loja || 'k10', canal: c.canal || 'totem', operador: c.operador_nome || null,
     subtotal: c.subtotal ?? c.total, desconto: c.desconto || 0, desconto_autorizado_por: c.desconto_autorizado_por || null,
+    acrescimo: c.acrescimo || 0, acrescimo_por: c.acrescimo_por || null, acrescimo_motivo: c.acrescimo_motivo || null,
     recebido: c.recebido ?? null, troco: c.recebido != null ? Math.max(0, c.recebido - c.total) : null,
     fiado_cliente_id: c.fiado_cliente_id || null, comanda_id: c.comanda_id || null, manual: !!(c.extras && c.extras.manual),
   };
@@ -600,6 +637,29 @@ async function calcularDesconto(p: Pessoa, b: any, subtotal: number, cfg: Config
   return { desconto: valor, motivo, autorizado };
 }
 
+/** acréscimo (valor a mais) lançado no balcão: confirmado com a senha de quem está lançando; o CEO vê no painel */
+async function calcularAcrescimo(p: Pessoa, b: any, subtotal: number) {
+  const a = b.acrescimo && typeof b.acrescimo === 'object' ? b.acrescimo : null;
+  if (!a) return { acrescimo: 0, motivo: null as string | null, por: null as string | null };
+  let valor = 0;
+  if (a.pct !== undefined && a.pct !== null && a.pct !== '') {
+    const pct = Number(a.pct);
+    if (!Number.isFinite(pct) || pct <= 0 || pct > 100) throw new Falha(400, 'Acréscimo inválido.');
+    valor = Math.round(subtotal * pct / 100);
+  } else {
+    valor = Math.round(Number(a.valor));
+    if (!Number.isFinite(valor) || valor < 0) throw new Falha(400, 'Acréscimo inválido.');
+  }
+  if (!valor) return { acrescimo: 0, motivo: null, por: null };
+  if (valor > subtotal) throw new Falha(400, 'O acréscimo não pode passar do valor da venda (' + brl(subtotal) + ').');
+  if (!a.senha) throw new Falha(403, 'Digite a sua senha para lançar o acréscimo.', { precisa_senha_acrescimo: true });
+  const quem = await conferirSenha(p.email.split('@')[1], p.email, a.senha).catch((e) => {
+    if (e instanceof Falha) throw new Falha(e.status === 400 ? 403 : e.status, e.message === 'Usuário ou senha incorretos.' ? 'Senha incorreta. O acréscimo não foi lançado.' : e.message, { precisa_senha_acrescimo: true, senha: false });
+    throw e;
+  });
+  return { acrescimo: valor, motivo: texto(a.motivo, 120) || null, por: quem.nome };
+}
+
 async function cobrar(p: Pessoa, b: any) {
   const chave = String(b.chave || '');
   if (!uuidOk(chave)) throw new Falha(400, 'Venda inválida. Toque em Finalizar de novo.');
@@ -656,13 +716,16 @@ async function cobrarBalcao(p: Pessoa, b: any, chave: string, forma: string, cfg
   const { itens, total: subtotal } = montarItens(await produtos(cfg, loja, true), comanda ? comanda.itens : b.itens, true);
   if (subtotal > MAX_TOTAL_BALCAO) throw new Falha(400, 'Venda acima de ' + brl(MAX_TOTAL_BALCAO) + '. Divida em duas.');
   const d = await calcularDesconto(p, b, subtotal, cfg);
-  const total = subtotal - d.desconto;
+  const ac = await calcularAcrescimo(p, b, subtotal);
+  const total = subtotal - d.desconto + ac.acrescimo;
 
   const base: Record<string, unknown> = {
     id: chave, status: 'aguardando', forma, total, subtotal, itens, caixa_id: caixa.id, criado_por: p.login, loja, canal: 'balcao',
     operador_email: p.email, operador_nome: p.nome, desconto: d.desconto, desconto_motivo: d.motivo, desconto_autorizado_por: d.autorizado,
     comanda_id: comanda ? comanda.id : null, terminal_id: null,
   };
+  // só manda as colunas do acréscimo quando tem acréscimo (o banco antigo continua aceitando a venda normal)
+  if (ac.acrescimo) Object.assign(base, { acrescimo: ac.acrescimo, acrescimo_motivo: ac.motivo, acrescimo_por: ac.por });
   const agora = agoraIso();
   const pagoAgora = { status: 'pago', pago_em: agora, entregue_em: agora, entregue_por: p.nome, recebido_por: p.nome };
 
@@ -770,7 +833,26 @@ async function desistir(b: any) {
 }
 
 /* ---------------- painel da equipe (pedidos do totem) ---------------- */
-async function avisos() {
+/** todo desconto e acréscimo do balcão é informado ao CEO (avisos no portal, com plim) */
+async function alertasCeo() {
+  const [a, m, d] = hojeCuiaba().split('-').map(Number);
+  const ini = new Date(Date.UTC(a, m - 1, d, 4)).toISOString();          // meia-noite de hoje em Cuiabá (UTC-4)
+  const campos = 'id,codigo,loja,forma,operador_nome,criado_por,subtotal,total,desconto,desconto_motivo,desconto_autorizado_por,pago_em';
+  let l: any[] = [];
+  try {
+    l = await banco('k10_totem_cobrancas?select=' + campos + ',acrescimo,acrescimo_motivo,acrescimo_por&status=eq.pago&canal=eq.balcao&pago_em=gte.' + q(ini) +
+      '&or=(desconto.gt.0,acrescimo.gt.0)&order=pago_em.desc&limit=100') || [];
+  } catch (e) {
+    if (!(e instanceof Falha && e.status === 503)) throw e;
+    l = await banco('k10_totem_cobrancas?select=' + campos + '&status=eq.pago&canal=eq.balcao&pago_em=gte.' + q(ini) + '&desconto=gt.0&order=pago_em.desc&limit=100') || [];
+  }
+  return l.map((c: any) => ({
+    id: c.id, codigo: c.codigo, loja: c.loja, forma: c.forma, por: c.operador_nome || c.criado_por, em: c.pago_em, subtotal: c.subtotal ?? c.total, total: c.total,
+    desconto: c.desconto || 0, desconto_motivo: c.desconto_motivo || '', desconto_autorizado_por: c.desconto_autorizado_por || null,
+    acrescimo: c.acrescimo || 0, acrescimo_motivo: c.acrescimo_motivo || '', acrescimo_por: c.acrescimo_por || null,
+  }));
+}
+async function avisos(p?: Pessoa) {
   const desde = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
   const abertas = await banco('k10_totem_cobrancas?select=*&forma=in.(pix,debito,credito)&status=in.(aguardando,cancelando)&criado_em=gte.' + q(new Date(Date.now() - 30 * 60000).toISOString()) + '&order=criado_em.asc&limit=6');
   for (const c of Array.isArray(abertas) ? abertas : []) {
@@ -783,10 +865,13 @@ async function avisos() {
   aReceber = await Promise.all((aReceber || []).map((c: any) => conferir(c)));
   const recentes = await banco('k10_totem_cobrancas?select=*&canal=eq.totem&criado_em=gte.' + q(desde) + '&order=criado_em.desc&limit=25');
   const caixa = await caixaTotem();
+  let alertas: any[] = [];
+  if (p && p.papel === 'admin') { try { alertas = await alertasCeo(); } catch (e) { console.error('k10-totem alertas', e instanceof Error ? e.message : e); } }
   return {
     agora: agoraIso(), pendentes: (pendentes || []).map(paraTela), recentes: (recentes || []).map(paraTela),
     a_receber: aReceber.filter((c: any) => c.status === 'aguardando').map(paraTela),
     caixa: caixa ? paraCaixa(caixa, await resumoCaixa(caixa)) : null,
+    alertas,
   };
 }
 
@@ -870,6 +955,24 @@ async function abrirCaixa(op: Pessoa, b: any, a: Alvo) {
   const nome = a.tipo === 'totem' ? 'O caixa do totem' : 'O seu caixa da ' + NOME_LOJA[a.loja];
   if (await caixaDoAlvo(a)) throw new Falha(409, nome + ' já está aberto.');
   const troco = centavos(b.troco ?? 0, 'Troco inicial');
+  if (a.tipo === 'balcao') {
+    // no máximo N funcionários com o caixa aberto ao mesmo tempo na mesma loja (o CEO não conta)
+    const cfg = await lerConfig();
+    const r = await banco('rpc/k10_caixa_balcao_abrir', {
+      method: 'POST',
+      body: { p_loja: a.loja, p_email: a.email, p_nome: a.nome, p_aberto_por: op.nome, p_troco: troco, p_max: cfg.opcoes.caixas_por_loja, p_ceo: op.papel === 'admin' },
+    });
+    if (!r || r.ok !== true) {
+      if (r && r.motivo === 'limite') {
+        const nomes = (Array.isArray(r.abertos) ? r.abertos : []).map(String);
+        throw new Falha(409, `Já tem ${nomes.length} ${nomes.length === 1 ? 'pessoa' : 'pessoas'} com o caixa aberto na ${NOME_LOJA[a.loja]} (${nomes.join(' e ')}). ` +
+          `Só ${r.max} ${r.max === 1 ? 'pode trabalhar' : 'podem trabalhar'} no caixa ao mesmo tempo. Peça para alguém fechar o caixa dele.`, { limite_caixas: true, abertos: nomes });
+      }
+      throw new Falha(409, nome + ' já está aberto.');
+    }
+    const cx = um(await banco('k10_totem_caixas?select=*&id=eq.' + q(String(r.id))));
+    return { caixa: paraCaixa(cx, await resumoCaixa(cx)) };
+  }
   let r;
   try {
     r = await banco('k10_totem_caixas', {
@@ -1049,7 +1152,60 @@ function clienteParaTela(c: any) {
     liberado_por: c.liberado_por || null, liberado_em: c.liberado_em || null, criado_por: c.criado_por || null, criado_em: c.criado_em,
     ultimo_movimento: c.ultimo_movimento || null,
     situacao: c.bloqueado ? 'bloqueado' : (c.limite || 0) <= 0 ? 'aguardando' : 'liberado',
+    cobrado_em: c.cobrado_em || null, cobrado_por: c.cobrado_por || null,
   };
+}
+const hojeCuiaba = () => diaCuiaba(new Date());
+function somarDias(dia: string, dias: number): string {
+  const d = new Date(dia + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + dias); return d.toISOString().slice(0, 10);
+}
+function somarMeses(dia: string, meses: number): string {
+  const [a, m, d] = dia.split('-').map(Number);
+  const ultimo = new Date(Date.UTC(a, m - 1 + meses + 1, 0)).getUTCDate();      // dia 31 vira o último dia do mês
+  return new Date(Date.UTC(a, m - 1 + meses, Math.min(d, ultimo), 12)).toISOString().slice(0, 10);
+}
+const diaOk = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(new Date(v + 'T12:00:00Z').getTime()) && new Date(v + 'T12:00:00Z').toISOString().slice(0, 10) === v;
+/** situação das parcelas: os pagamentos recebidos depois do acordo quitam as parcelas na ordem */
+function situacaoAcordo(a: any, pagoDepois: number, saldo: number) {
+  if (!a) return null;
+  const hoje = hojeCuiaba();
+  let resta = Math.max(0, pagoDepois);
+  const quitado = saldo <= 0;
+  const parcelas = (Array.isArray(a.parcelas) ? a.parcelas : []).map((x: any) => {
+    const valor = Math.round(Number(x.valor) || 0), pago = quitado ? valor : Math.min(valor, resta);
+    resta -= Math.min(valor, resta);
+    const st = pago >= valor ? 'paga' : pago > 0 ? 'parcial' : 'aberta';
+    return { n: Number(x.n) || 0, valor, pago, falta: valor - pago, vencimento: String(x.vencimento || ''), situacao: st, vencida: st !== 'paga' && String(x.vencimento || '') < hoje };
+  });
+  const proxima = parcelas.find((x: any) => x.situacao !== 'paga') || null;
+  return {
+    id: a.id, valor: a.valor, criado_em: a.criado_em, criado_por: a.criado_por || null, obs: a.obs || '', parcelas, total_parcelas: parcelas.length,
+    pago: Math.min(a.valor, Math.max(0, pagoDepois)), concluido: !proxima, proxima, vencidas: parcelas.filter((x: any) => x.vencida).length,
+  };
+}
+/** acordos ativos de vários clientes, já com a situação das parcelas */
+async function acordosDe(clientes: any[]): Promise<Map<string, any>> {
+  const mapa = new Map<string, any>();
+  const ids = clientes.map((c) => c.id).filter(uuidOk);
+  if (!ids.length) return mapa;
+  let acs: any[] = [];
+  try { acs = await banco('k10_fiado_acordos?select=*&ativo=eq.true&cliente_id=in.(' + ids.map(q).join(',') + ')') || []; }
+  catch (e) { if (e instanceof Falha && e.status === 503) return mapa; throw e; }       // banco ainda sem a tabela de acordos
+  if (!acs.length) return mapa;
+  const desde = acs.reduce((m: string, a: any) => (a.criado_em < m ? a.criado_em : m), acs[0].criado_em);
+  const movs = await banco('k10_fiado_movimentos?select=cliente_id,valor,criado_em&tipo=in.(pagamento,estorno)&criado_em=gte.' + q(desde) +
+    '&cliente_id=in.(' + acs.map((a: any) => q(a.cliente_id)).join(',') + ')&limit=5000') || [];
+  const porCli = new Map(clientes.map((c) => [c.id, c]));
+  for (const a of acs) {
+    const pago = movs.filter((m: any) => m.cliente_id === a.cliente_id && m.criado_em >= a.criado_em).reduce((t: number, m: any) => t + (m.valor || 0), 0);
+    const c: any = porCli.get(a.cliente_id);
+    mapa.set(a.cliente_id, situacaoAcordo(a, pago, c ? c.saldo || 0 : 1));
+  }
+  return mapa;
+}
+function resumoAcordo(s: any) {
+  if (!s || s.concluido) return null;
+  return { total_parcelas: s.total_parcelas, vencidas: s.vencidas, proxima: s.proxima ? { n: s.proxima.n, falta: s.proxima.falta, vencimento: s.proxima.vencimento, vencida: s.proxima.vencida } : null };
 }
 async function clientesFiado(b: any) {
   const busca = texto(b.busca, 40).replace(/[%_*(),.]/g, ' ').trim();
@@ -1059,7 +1215,9 @@ async function clientesFiado(b: any) {
     f = '&or=(' + ['nome.ilike.*' + busca.replace(/\s+/g, '*') + '*'].concat(dig.length >= 3 ? ['telefone.like.*' + dig + '*'] : []).map(q).join(',') + ')';
   }
   const l = await banco('k10_fiado_saldos?select=*' + f + '&order=nome.asc&limit=300');
-  return { clientes: (Array.isArray(l) ? l : []).map(clienteParaTela) };
+  const lista = (Array.isArray(l) ? l : []).map(clienteParaTela);
+  const acs = await acordosDe(lista.filter((c: any) => c.saldo > 0));
+  return { clientes: lista.map((c: any) => ({ ...c, acordo: resumoAcordo(acs.get(c.id)) })) };
 }
 function telefone(v: unknown) {
   const d = String(v || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
@@ -1074,9 +1232,15 @@ async function salvarClienteFiado(p: Pessoa, b: any) {
   const obs = texto(b.obs, 200) || null;
   const ceo = p.papel === 'admin';
   const campos: Record<string, unknown> = { nome, telefone: tel, obs, atualizado_em: agoraIso() };
-  if (ceo && b.limite !== undefined && b.limite !== null && b.limite !== '') {
+  const temLimite = b.limite !== undefined && b.limite !== null && b.limite !== '';
+  if (ceo && temLimite) {
     campos.limite = centavos(b.limite, 'Limite');
     campos.liberado_por = p.nome; campos.liberado_em = agoraIso();
+  } else if (temLimite && !b.id) {
+    // funcionário: no cadastro de cliente novo libera até o limite das opções (padrão R$ 50,00); maior que isso, só o CEO
+    const lim = centavos(b.limite, 'Limite'), max = (await lerConfig()).opcoes.fiado_limite_func;
+    if (lim > max) throw new Falha(400, 'Você pode liberar até ' + brl(max) + ' de limite. Limite maior só o CEO libera.');
+    if (lim > 0) { campos.limite = lim; campos.liberado_por = p.nome + ' (no cadastro)'; campos.liberado_em = agoraIso(); }
   }
   try {
     if (b.id) {
@@ -1106,14 +1270,20 @@ async function extratoFiado(b: any) {
     banco('k10_fiado_movimentos?select=*&cliente_id=eq.' + q(String(b.id)) + '&order=criado_em.desc&limit=300'),
   ]);
   if (!um(cli)) throw new Falha(404, 'Cliente não encontrado.');
+  const cliente = clienteParaTela(um(cli));
+  const acs = await acordosDe([cliente]);
   const ids = (Array.isArray(movs) ? movs : []).filter((m: any) => m.cobranca_id).map((m: any) => m.cobranca_id);
   const cobs = ids.length ? await banco('k10_totem_cobrancas?select=id,codigo,itens,loja&id=in.(' + ids.map(q).join(',') + ')') : [];
   const porId = new Map((Array.isArray(cobs) ? cobs : []).map((c: any) => [c.id, c]));
   return {
-    cliente: clienteParaTela(um(cli)),
+    cliente: { ...cliente, acordo: resumoAcordo(acs.get(cliente.id)) },
+    acordo: acs.get(cliente.id) || null,
     movimentos: (Array.isArray(movs) ? movs : []).map((m: any) => {
       const c: any = porId.get(m.cobranca_id);
-      return { id: m.id, tipo: m.tipo, valor: m.valor, forma: m.forma, loja: m.loja, por: m.por, autorizado_por: m.autorizado_por, obs: m.obs, em: m.criado_em, codigo: c ? c.codigo : null, itens: c ? c.itens : null };
+      return {
+        id: m.id, tipo: m.tipo, valor: m.valor, forma: m.forma, loja: m.loja, por: m.por, autorizado_por: m.autorizado_por, obs: m.obs, em: m.criado_em,
+        pago_em: m.pago_em || null, senha_conferida: m.senha_conferida === true, codigo: c ? c.codigo : null, itens: c ? c.itens : null,
+      };
     }),
   };
 }
@@ -1126,6 +1296,18 @@ async function pagarFiado(p: Pessoa, b: any) {
   const cli = um(await banco('k10_fiado_saldos?select=*&id=eq.' + q(String(b.id))));
   if (!cli) throw new Falha(404, 'Cliente não encontrado.');
   if (valor > cli.saldo) throw new Falha(400, cli.nome + ' deve ' + brl(cli.saldo) + '. O pagamento não pode ser maior.');
+  // data em que o cliente pagou (padrão: hoje), até 60 dias para trás
+  const hoje = hojeCuiaba();
+  const data = b.data ? String(b.data) : hoje;
+  if (!diaOk(data)) throw new Falha(400, 'Data do pagamento inválida.');
+  if (data > hoje) throw new Falha(400, 'A data do pagamento não pode ser no futuro.');
+  if (data < somarDias(hoje, -PAGAMENTO_DIAS_ATRAS)) throw new Falha(400, 'Data do pagamento muito antiga (até ' + PAGAMENTO_DIAS_ATRAS + ' dias).');
+  // não dá baixa só com um clique: quem recebeu confirma com a própria senha
+  if (!b.senha) throw new Falha(403, 'Digite a sua senha para confirmar que você recebeu.', { precisa_senha: true });
+  await conferirSenha(p.email.split('@')[1], p.email, b.senha).catch((e) => {
+    if (e instanceof Falha) throw new Falha(e.status === 400 ? 403 : e.status, e.message === 'Usuário ou senha incorretos.' ? 'Senha incorreta. O pagamento não foi lançado.' : e.message, { precisa_senha: true, senha: false });
+    throw e;
+  });
   // o recebimento entra no caixa de quem recebeu (o CEO pelo portal pode receber sem caixa)
   let caixaId: string | null = null, loja: string | null = null;
   if (b.loja || p.papel !== 'admin') {
@@ -1136,28 +1318,164 @@ async function pagarFiado(p: Pessoa, b: any) {
   }
   await banco('k10_fiado_movimentos', {
     method: 'POST', prefer: 'return=minimal',
-    body: { cliente_id: cli.id, tipo: 'pagamento', valor, forma, loja, caixa_id: caixaId, por: p.nome, obs: texto(b.obs, 200) || null },
+    body: { cliente_id: cli.id, tipo: 'pagamento', valor, forma, loja, caixa_id: caixaId, por: p.nome, obs: texto(b.obs, 200) || null, pago_em: data, senha_conferida: true },
   });
-  return { cliente: clienteParaTela(um(await banco('k10_fiado_saldos?select=*&id=eq.' + q(cli.id)))), no_caixa: !!caixaId };
+  return { cliente: clienteParaTela(um(await banco('k10_fiado_saldos?select=*&id=eq.' + q(cli.id)))), no_caixa: !!caixaId, pago_em: data };
+}
+
+/** combinar o pagamento: 1x numa data ou parcelado (ex.: 2x de R$ 100,00), mensal, quinzenal ou semanal */
+async function acordoFiado(p: Pessoa, b: any) {
+  if (!uuidOk(b.id)) throw new Falha(400, 'Cliente inválido.');
+  const cli = um(await banco('k10_fiado_saldos?select=*&id=eq.' + q(String(b.id))));
+  if (!cli) throw new Falha(404, 'Cliente não encontrado.');
+  if (cli.saldo <= 0) throw new Falha(400, cli.nome + ' não está devendo.');
+  const valor = b.valor !== undefined && b.valor !== null && b.valor !== '' ? centavos(b.valor, 'Valor') : cli.saldo;
+  if (!valor) throw new Falha(400, 'Informe o valor combinado.');
+  if (valor > cli.saldo) throw new Falha(400, cli.nome + ' deve ' + brl(cli.saldo) + '. O valor combinado não pode ser maior.');
+  const n = Math.floor(Number(b.parcelas));
+  if (!Number.isFinite(n) || n < 1 || n > MAX_PARCELAS) throw new Falha(400, 'Parcelas: de 1 a ' + MAX_PARCELAS + '.');
+  const hoje = hojeCuiaba();
+  const primeiro = String(b.primeiro || '');
+  if (!diaOk(primeiro)) throw new Falha(400, 'Escolha a data do primeiro pagamento.');
+  if (primeiro < hoje) throw new Falha(400, 'A data do primeiro pagamento não pode ser no passado.');
+  if (primeiro > somarDias(hoje, 366)) throw new Falha(400, 'Data do primeiro pagamento longe demais.');
+  const intervalo = ['mensal', 'quinzenal', 'semanal'].includes(String(b.intervalo)) ? String(b.intervalo) : 'mensal';
+  const base = Math.floor(valor / n), sobra = valor - base * n;
+  const parcelas = [];
+  for (let i = 0; i < n; i++) {
+    const venc = intervalo === 'mensal' ? somarMeses(primeiro, i) : somarDias(primeiro, i * (intervalo === 'quinzenal' ? 15 : 7));
+    parcelas.push({ n: i + 1, valor: base + (i === n - 1 ? sobra : 0), vencimento: venc });   // os centavos que sobram vão na última
+  }
+  const agora = agoraIso();
+  await banco('k10_fiado_acordos?cliente_id=eq.' + q(cli.id) + '&ativo=eq.true', { method: 'PATCH', prefer: 'return=minimal', body: { ativo: false, encerrado_por: p.nome + ' (novo acordo)', encerrado_em: agora } });
+  await banco('k10_fiado_acordos', { method: 'POST', prefer: 'return=minimal', body: { cliente_id: cli.id, valor, parcelas, ativo: true, obs: texto(b.obs, 200) || null, criado_por: p.nome } });
+  return await extratoFiado({ id: cli.id });
+}
+async function cancelarAcordo(p: Pessoa, b: any) {
+  if (!uuidOk(b.id)) throw new Falha(400, 'Cliente inválido.');
+  await banco('k10_fiado_acordos?cliente_id=eq.' + q(String(b.id)) + '&ativo=eq.true', { method: 'PATCH', prefer: 'return=minimal', body: { ativo: false, encerrado_por: p.nome, encerrado_em: agoraIso() } });
+  return await extratoFiado({ id: b.id });
+}
+/** cobrança mandada pelo WhatsApp: guarda quando e quem (o texto é montado no aparelho) */
+async function cobradoFiado(p: Pessoa, b: any) {
+  if (!uuidOk(b.id)) throw new Falha(400, 'Cliente inválido.');
+  await banco('k10_fiado_clientes?id=eq.' + q(String(b.id)), { method: 'PATCH', prefer: 'return=minimal', body: { cobrado_em: agoraIso(), cobrado_por: p.nome } });
+  return { ok: true };
+}
+
+/* ---------------- busca por foto (Gemini) ---------------- */
+function textoGemini(j: any): string {
+  const c = j && Array.isArray(j.candidates) ? j.candidates[0] : null;
+  const partes = c && c.content && Array.isArray(c.content.parts) ? c.content.parts : [];
+  return partes.map((x: any) => (x && typeof x.text === 'string' && !x.thought ? x.text : '')).join('').trim();
+}
+function lerJson(t: string): any {
+  const limpo = t.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+  try { return JSON.parse(limpo); } catch (_) { /* tenta achar o objeto */ }
+  const i = limpo.indexOf('{'), f = limpo.lastIndexOf('}');
+  if (i >= 0 && f > i) { try { return JSON.parse(limpo.slice(i, f + 1)); } catch (_) { /* segue */ } }
+  return null;
+}
+async function reconhecerFoto(p: Pessoa, b: any) {
+  if (!GEMINI_KEY) throw new Falha(503, 'A busca por foto ainda não está ligada: falta a chave do Gemini (GEMINI_API_KEY) nos Secrets do Supabase.', { sem_chave: true });
+  const loja = lojaDa(p, b);
+  const tipo = ['image/jpeg', 'image/png', 'image/webp'].includes(String(b.tipo)) ? String(b.tipo) : 'image/jpeg';
+  const img = String(b.imagem || '').replace(/^data:[^,]*,/, '').replace(/\s+/g, '');
+  if (img.length < 1000) throw new Falha(400, 'A foto não chegou. Tire de novo.');
+  if (img.length > MAX_FOTO) throw new Falha(413, 'Foto grande demais. Tire de novo, um pouco mais de longe.');
+  if (!/^[A-Za-z0-9+/=]+$/.test(img)) throw new Falha(400, 'Foto inválida.');
+  const lista = await produtos(await lerConfig(), loja, true);
+  if (!lista.length) throw new Falha(409, 'Nenhum produto na ' + NOME_LOJA[loja] + '.');
+  const catalogo = lista.map((x) => [x.id, x.nome, x.marca, x.descricao, x.categoria].map((v) => String(v || '').replace(/[|\n]/g, ' ').trim()).join(' | ')).join('\n');
+  const pedido = 'Você é o caixa da ' + NOME_LOJA[loja] + ' (distribuidora de bebidas e conveniência em Cuiabá). A foto mostra os produtos que o cliente quer comprar, em cima do balcão ou na mão.\n' +
+    'Identifique cada produto da foto usando SOMENTE a lista abaixo e conte quantas unidades de cada um.\n' +
+    'Regras:\n' +
+    '- Conte cada lata, garrafa ou unidade separada. Unidades iguais lado a lado ou empilhadas: conte todas.\n' +
+    '- Pack ou fardo fechado: use o produto de pack/caixinha da lista se existir; se não existir, conte as unidades de dentro.\n' +
+    '- Diferencie marca, sabor e tamanho (lata 269 ml, 350 ml, 473 ml, long neck, 600 ml, litrão, 1 L, 2 L) pelo rótulo e pelo formato. Na dúvida entre tamanhos, escolha o mais comum e marque certeza "baixa".\n' +
+    '- Não invente: produto que não está na lista vai em "nao_reconhecidos" com uma descrição curta (ex.: "lata de Brahma Duplo Malte 350 ml").\n' +
+    '- Ignore pessoas, mãos, o balcão, sacolas, geladeiras ao fundo e produtos que claramente não estão sendo comprados.\n' +
+    'Lista (id | nome | marca | detalhe | categoria):\n' + catalogo;
+  const ids = lista.map((x) => x.id);
+  const esquema = {
+    type: 'OBJECT',
+    properties: {
+      itens: { type: 'ARRAY', items: { type: 'OBJECT', properties: { id: { type: 'STRING', enum: ids }, q: { type: 'INTEGER' }, certeza: { type: 'STRING', enum: ['alta', 'media', 'baixa'] } }, required: ['id', 'q'] } },
+      nao_reconhecidos: { type: 'ARRAY', items: { type: 'STRING' } },
+    },
+    required: ['itens'],
+  };
+  const conteudo = [{ role: 'user', parts: [{ inlineData: { mimeType: tipo, data: img } }, { text: pedido }] }];
+  let ultimoErro = '';
+  for (const modelo of GEMINI_MODELOS) {
+    // tenta com o formato de resposta travado; se o modelo não aceitar alguma opção, tenta mais simples
+    const variantes: any[] = [
+      { responseMimeType: 'application/json', responseSchema: esquema, ...(/^gemini-3/.test(modelo) ? { thinkingConfig: { thinkingLevel: 'low' } } : {}) },
+      { responseMimeType: 'application/json', responseSchema: esquema },
+      { responseMimeType: 'application/json' },
+    ];
+    for (const generationConfig of variantes) {
+      let r: Response;
+      try {
+        r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(modelo) + ':generateContent', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_KEY },
+          body: JSON.stringify({ contents: conteudo, generationConfig }), signal: AbortSignal.timeout(45000),
+        });
+      } catch (_) { throw new Falha(504, 'O Gemini não respondeu. Tente de novo.'); }
+      const j = await r.json().catch(() => null);
+      const msg = String((j && j.error && (j.error.message || j.error.status)) || r.status);
+      if (r.status === 404) { ultimoErro = msg; break; }                                   // modelo não existe: próximo modelo
+      if (r.status === 400 && /api key|API_KEY/i.test(msg)) throw new Falha(503, 'O Google recusou a chave do Gemini. Confira a GEMINI_API_KEY nos Secrets do Supabase.');
+      if (r.status === 400) { ultimoErro = msg; continue; }                                 // opção não aceita: formato mais simples
+      if (r.status === 401 || r.status === 403) throw new Falha(503, 'O Google recusou a chave do Gemini (' + msg.slice(0, 120) + '). Confira a GEMINI_API_KEY nos Secrets do Supabase.');
+      if (r.status === 429) throw new Falha(429, 'O limite do Gemini acabou por agora (plano grátis). Espere um minuto ou busque pelo nome.');
+      if (!r.ok) throw new Falha(502, 'O Gemini deu erro (' + msg.slice(0, 120) + '). Tente de novo.');
+      const fb = j && j.promptFeedback && j.promptFeedback.blockReason;
+      if (fb) throw new Falha(422, 'O Gemini não aceitou esta foto. Tire outra, só dos produtos.');
+      const dados = lerJson(textoGemini(j));
+      if (!dados || !Array.isArray(dados.itens)) { ultimoErro = 'resposta fora do formato'; continue; }
+      const porId = new Map(lista.map((x) => [x.id, x]));
+      const somados = new Map<string, { q: number; certeza: string }>();
+      for (const it of dados.itens) {
+        const id = String(it && it.id || ''), n = Math.floor(Number(it && it.q));
+        if (!porId.has(id) || !Number.isFinite(n) || n < 1) continue;
+        const atual = somados.get(id);
+        const cert = ['alta', 'media', 'baixa'].includes(String(it.certeza)) ? String(it.certeza) : 'media';
+        somados.set(id, { q: Math.min(MAX_QTD_BALCAO, (atual ? atual.q : 0) + n), certeza: atual && atual.certeza === 'baixa' ? 'baixa' : cert });
+      }
+      const uso = j && j.usageMetadata ? Number(j.usageMetadata.totalTokenCount) || 0 : 0;
+      console.log('k10-totem foto', modelo, 'tokens', uso, 'itens', somados.size, 'por', p.login);
+      return {
+        loja, modelo,
+        itens: [...somados].map(([id, v]) => { const x = porId.get(id) as Produto; return { id, q: v.q, certeza: v.certeza, nome: x.nome, preco: x.preco }; }),
+        nao_reconhecidos: (Array.isArray(dados.nao_reconhecidos) ? dados.nao_reconhecidos : []).map((x: unknown) => texto(x, 80)).filter(Boolean).slice(0, 10),
+      };
+    }
+  }
+  throw new Falha(502, 'Não consegui usar o Gemini (' + ultimoErro.slice(0, 160) + '). Confira o modelo em GEMINI_MODEL ou tente de novo.');
 }
 
 /* ---------------- painel do CEO ---------------- */
 function vazioLoja() {
   const formas: Record<string, { qtd: number; total: number }> = {};
   for (const f of FORMAS_CAIXA) formas[f] = { qtd: 0, total: 0 };
-  return { vendas: 0, total: 0, subtotal: 0, descontos: 0, qtd_descontos: 0, fiado_vendido: 0, fiado_recebido: 0, totem: 0, balcao: 0, formas, ticket: 0 };
+  return { vendas: 0, total: 0, subtotal: 0, descontos: 0, qtd_descontos: 0, acrescimos: 0, qtd_acrescimos: 0, fiado_vendido: 0, fiado_recebido: 0, totem: 0, balcao: 0, formas, ticket: 0 };
 }
 function somar(alvo: any, c: any) {
   alvo.vendas++; alvo.total += c.total; alvo.subtotal += c.subtotal ?? c.total; alvo.descontos += c.desconto || 0;
   if (c.desconto) alvo.qtd_descontos++;
+  alvo.acrescimos += c.acrescimo || 0; if (c.acrescimo) alvo.qtd_acrescimos++;
   if (c.forma === 'fiado') alvo.fiado_vendido += c.total;
   if (alvo.formas[c.forma]) { alvo.formas[c.forma].qtd++; alvo.formas[c.forma].total += c.total; }
   if (c.canal === 'balcao') alvo.balcao += c.total; else alvo.totem += c.total;
 }
 async function painel(b: any) {
   const { mes, ini, fim } = limitesDoMes(b.mes);
+  const camposCob = 'id,codigo,loja,canal,forma,total,subtotal,desconto,desconto_motivo,desconto_autorizado_por,operador_nome,operador_email,criado_por,pago_em,criado_em';
+  const filtroCob = '&status=eq.pago&pago_em=gte.' + q(ini) + '&pago_em=lt.' + q(fim) + '&order=pago_em.desc&limit=20000';
   const [cobs, movs, abertos, saldos, comandas] = await Promise.all([
-    banco('k10_totem_cobrancas?select=id,codigo,loja,canal,forma,total,subtotal,desconto,desconto_motivo,desconto_autorizado_por,operador_nome,operador_email,criado_por,pago_em,criado_em&status=eq.pago&pago_em=gte.' + q(ini) + '&pago_em=lt.' + q(fim) + '&order=pago_em.desc&limit=20000'),
+    banco('k10_totem_cobrancas?select=' + camposCob + ',acrescimo,acrescimo_motivo,acrescimo_por' + filtroCob)
+      .catch((e) => { if (e instanceof Falha && e.status === 503) return banco('k10_totem_cobrancas?select=' + camposCob + filtroCob); throw e; }),
     banco('k10_fiado_movimentos?select=tipo,valor,forma,loja,por,criado_em&tipo=eq.pagamento&criado_em=gte.' + q(ini) + '&criado_em=lt.' + q(fim) + '&limit=20000'),
     banco('k10_totem_caixas?select=*&fechado_em=is.null&order=aberto_em.asc&limit=100'),
     banco('k10_fiado_saldos?select=*&limit=2000'),
@@ -1169,6 +1487,7 @@ async function painel(b: any) {
   const porDia: Record<string, Record<string, number>> = {};
   const pessoas: Record<string, any> = {};
   const descontos: any[] = [];
+  const acrescimos: any[] = [];
   for (const c of Array.isArray(cobs) ? cobs : []) {
     const loja = c.loja === 'k11' ? 'k11' : 'k10';
     somar(lojas[loja], c);
@@ -1178,8 +1497,9 @@ async function painel(b: any) {
     porDia[dia][loja] += c.total;
     const quem = c.canal === 'balcao' ? (c.operador_nome || c.criado_por || '—') : 'Totem (autoatendimento)';
     const k = loja + '|' + quem;
-    pessoas[k] = pessoas[k] || { nome: quem, loja, canal: c.canal || 'totem', vendas: 0, total: 0, descontos: 0, fiado: 0 };
-    pessoas[k].vendas++; pessoas[k].total += c.total; pessoas[k].descontos += c.desconto || 0; if (c.forma === 'fiado') pessoas[k].fiado += c.total;
+    pessoas[k] = pessoas[k] || { nome: quem, loja, canal: c.canal || 'totem', vendas: 0, total: 0, descontos: 0, acrescimos: 0, fiado: 0 };
+    pessoas[k].vendas++; pessoas[k].total += c.total; pessoas[k].descontos += c.desconto || 0; pessoas[k].acrescimos += c.acrescimo || 0; if (c.forma === 'fiado') pessoas[k].fiado += c.total;
+    if (c.acrescimo) acrescimos.push({ codigo: c.codigo, loja, em: c.pago_em, por: c.acrescimo_por || c.operador_nome || c.criado_por, subtotal: c.subtotal ?? c.total, acrescimo: c.acrescimo, total: c.total, forma: c.forma, motivo: c.acrescimo_motivo || '' });
     if (c.desconto) descontos.push({ codigo: c.codigo, loja, em: c.pago_em, por: c.operador_nome || c.criado_por, subtotal: c.subtotal ?? (c.total + c.desconto), desconto: c.desconto, total: c.total, motivo: c.desconto_motivo || '', autorizado_por: c.desconto_autorizado_por || null });
   }
   for (const m of Array.isArray(movs) ? movs : []) {
@@ -1204,7 +1524,7 @@ async function painel(b: any) {
     mes, hoje, lojas, hoje_lojas: lojasHoje,
     dias: Object.keys(porDia).sort().map((d) => ({ dia: d, k10: porDia[d].k10, k11: porDia[d].k11 })),
     pessoas: Object.values(pessoas).sort((a: any, b2: any) => b2.total - a.total),
-    descontos: descontos.slice(0, 200), caixas_abertos: caixasAbertos, fiado, comandas: comandasAbertas,
+    descontos: descontos.slice(0, 200), acrescimos: acrescimos.slice(0, 200), caixas_abertos: caixasAbertos, fiado, comandas: comandasAbertas,
   };
 }
 
@@ -1240,7 +1560,8 @@ async function garantirLogin(email: string, senha: string): Promise<'criada' | '
   return 'senha_trocada';
 }
 async function listarEquipe() {
-  const l = await banco('k10_equipe?select=email,login,nome,papel,ativo,loja&order=nome.asc');
+  const l = await banco('k10_equipe?select=email,login,nome,papel,ativo,loja,senha_provisoria&order=nome.asc')
+    .catch((e) => { if (e instanceof Falha && e.status === 503) return banco('k10_equipe?select=email,login,nome,papel,ativo,loja&order=nome.asc'); throw e; });
   return { equipe: (Array.isArray(l) ? l : []).map((e: any) => ({ ...e, loja: lojaPadrao(String(e.papel || ''), e.loja) })) };
 }
 async function salvarFuncionario(p: Pessoa, b: any) {
@@ -1261,13 +1582,50 @@ async function salvarFuncionario(p: Pessoa, b: any) {
     if (senha.length < 8 || senha.length > 72) throw new Falha(400, 'A senha precisa ter de 8 a 72 caracteres.');
     conta = await garantirLogin(email, senha);
   }
+  // senha criada ou trocada pelo CEO é provisória: no primeiro acesso o funcionário escolhe uma senha dele
+  const prov = senha ? { senha_provisoria: true } : {};
   if (ja) {
     // motorista e gerente continuam com o papel deles; só muda a loja e o nome
-    await banco('k10_equipe?email=eq.' + q(email), { method: 'PATCH', prefer: 'return=minimal', body: { login, nome, loja, ativo: true } });
+    await banco('k10_equipe?email=eq.' + q(email), { method: 'PATCH', prefer: 'return=minimal', body: { login, nome, loja, ativo: true, ...prov } });
   } else {
-    await banco('k10_equipe', { method: 'POST', prefer: 'return=minimal', body: { email, login, nome, papel: 'caixa', loja, ativo: true } });
+    await banco('k10_equipe', { method: 'POST', prefer: 'return=minimal', body: { email, login, nome, papel: 'caixa', loja, ativo: true, ...prov } });
   }
-  return { ok: true, login, conta };
+  return { ok: true, login, conta, provisoria: !!senha };
+}
+
+/** o próprio funcionário troca a senha (confere a senha atual; a nova não pode ser fraca) */
+function senhaFraca(senha: string, login: string): string | null {
+  const s = senha.toLowerCase();
+  if (senha.length < 8) return 'A senha nova precisa ter pelo menos 8 caracteres.';
+  if (senha.length > 72) return 'Senha longa demais (até 72 caracteres).';
+  if (SENHAS_FRACAS.includes(s) || /^(.)\1+$/.test(s)) return 'Essa senha é fácil de adivinhar. Escolha outra.';
+  const seq = '01234567890123456789', seqL = 'abcdefghijklmnopqrstuvwxyz';
+  if (seq.includes(s) || seq.split('').reverse().join('').includes(s) || seqL.includes(s)) return 'Não use números ou letras em sequência. Escolha outra.';
+  if (login && s.includes(login.toLowerCase())) return 'A senha não pode ter o seu usuário.';
+  if (/^(k10|k11)/.test(s) && s.length < 10) return 'Essa senha é fácil de adivinhar. Escolha outra.';
+  return null;
+}
+async function minhaSenha(p: Pessoa, b: any) {
+  if (p.papel === 'totem') throw new Falha(403, 'A senha do tablet do totem é trocada pelo CEO no portal.');
+  const nova = typeof b.nova === 'string' ? b.nova : '';
+  if (!b.atual) throw new Falha(400, 'Digite a sua senha atual.', { campo: 'atual' });
+  const fraca = senhaFraca(nova, p.login);
+  if (fraca) throw new Falha(400, fraca, { campo: 'nova' });
+  if (nova === b.atual) throw new Falha(400, 'A senha nova precisa ser diferente da atual.', { campo: 'nova' });
+  await conferirSenha(p.email.split('@')[1], p.email, b.atual).catch((e) => {
+    if (e instanceof Falha) throw new Falha(e.status === 400 ? 403 : e.status, e.message === 'Usuário ou senha incorretos.' ? 'A senha atual está errada.' : e.message, { campo: 'atual' });
+    throw e;
+  });
+  const id = p.id || await idDoUsuario(p.email);
+  if (!id) throw new Falha(500, 'Não encontrei o seu login para trocar a senha. Peça ao CEO.');
+  const r = await fetch(SB_URL + '/auth/v1/admin/users/' + encodeURIComponent(id), { method: 'PUT', headers: cabAdmin(), body: JSON.stringify({ password: nova }) });
+  if (!r.ok) {
+    const j = await r.json().catch(() => ({}));
+    const msg = String(j?.msg || j?.message || j?.error_description || r.status);
+    throw new Falha(400, /weak|pwned|leaked|characters/i.test(msg) ? 'O sistema recusou essa senha por ser fraca. Escolha outra (misture letras e números).' : 'Não consegui trocar a senha: ' + msg);
+  }
+  await banco('k10_equipe?email=eq.' + q(p.email), { method: 'PATCH', prefer: 'return=minimal', body: { senha_provisoria: false } }).catch(() => null);
+  return { ok: true };
 }
 async function ativarFuncionario(p: Pessoa, b: any) {
   const email = String(b.email || '').trim().toLowerCase();
@@ -1324,6 +1682,15 @@ async function configurar(p: Pessoa, b: any) {
       o.desconto_max_pct = Math.round(pct * 10) / 10;
     }
     if (Array.isArray(b.opcoes.ocultar)) o.ocultar = b.opcoes.ocultar.map(String).filter((x: string) => /^[a-z0-9._-]{1,60}$/i.test(x)).slice(0, 200);
+    if ('caixas_por_loja' in b.opcoes) {
+      const n = Math.round(Number(b.opcoes.caixas_por_loja));
+      if (!Number.isFinite(n) || n < 1 || n > 10) throw new Falha(400, 'Caixas abertos por loja: de 1 a 10.');
+      o.caixas_por_loja = n;
+    }
+    if ('fiado_limite_func' in b.opcoes) o.fiado_limite_func = centavos(b.opcoes.fiado_limite_func, 'Limite do fiado do funcionário');
+    if ('pix_tipo' in b.opcoes) o.pix_tipo = texto(b.opcoes.pix_tipo, 20) || 'CPF';
+    if ('pix_chave' in b.opcoes) o.pix_chave = texto(b.opcoes.pix_chave, 80);
+    if ('pix_nome' in b.opcoes) o.pix_nome = texto(b.opcoes.pix_nome, 60);
     campos.opcoes = o;
   }
   await banco('k10_totem_config?id=eq.1', { method: 'PATCH', prefer: 'return=minimal', body: campos });
@@ -1364,9 +1731,15 @@ async function tratar(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cabecalhos(req) });
   if (req.method !== 'POST') return responder(req, 405, { erro: 'Use POST.' });
   try {
-    if (Number(req.headers.get('content-length') || 0) > 65536) throw new Falha(413, 'Pedido grande demais.');
-    const b = await req.json().catch(() => ({}));
+    // só a busca por foto manda corpo grande (a foto); o resto é pequeno
+    if (Number(req.headers.get('content-length') || 0) > MAX_FOTO + 4096) throw new Falha(413, 'Pedido grande demais.');
+    const bruto = await req.text();
+    if (bruto.length > MAX_FOTO + 4096) throw new Falha(413, 'Pedido grande demais.');
+    let b: any = {};
+    try { b = bruto ? JSON.parse(bruto) : {}; } catch (_) { b = {}; }
+    if (!b || typeof b !== 'object') b = {};
     const acao = String(b?.acao || '');
+    if (acao !== 'foto' && bruto.length > 65536) throw new Falha(413, 'Pedido grande demais.');
     const p = await quemChama(req);
     const equipe = p.papel === 'admin' || p.papel === 'driver';
     const operador = ehOperador(p);
@@ -1376,7 +1749,10 @@ async function tratar(req: Request): Promise<Response> {
     if (acao === 'papel') {
       if (!podeTela && p.papel !== 'admin') throw new Falha(403, 'Este usuário não tem acesso ao autoatendimento.');
       const cfg = await lerConfig();
-      return ok({ papel: p.papel, nome: p.nome, login: p.login, loja: p.loja, lojas: lojasDe(p), modo: p.papel === 'totem' ? 'totem' : 'balcao', desconto_max_pct: cfg.opcoes.desconto_max_pct });
+      return ok({
+        papel: p.papel, nome: p.nome, login: p.login, loja: p.loja, lojas: lojasDe(p), modo: p.papel === 'totem' ? 'totem' : 'balcao', desconto_max_pct: cfg.opcoes.desconto_max_pct,
+        trocar_senha: p.papel !== 'totem' && p.papel !== 'admin' && !!p.senha_provisoria,
+      });
     }
     if (['inicio', 'cobrar', 'situacao', 'desistir'].includes(acao)) {
       if (!podeTela) throw new Falha(403, 'Este acesso não é do autoatendimento.');
@@ -1396,6 +1772,11 @@ async function tratar(req: Request): Promise<Response> {
           maquininha: loja === 'k10' && !!cfg.terminal_id ? (cfg.terminal_nome || 'Point Pro 3') : null,
           desconto_max_pct: cfg.opcoes.desconto_max_pct,
           inatividade_s: cfg.opcoes.inatividade_s,
+          ...(balcao ? {
+            pix: { tipo: cfg.opcoes.pix_tipo, chave: cfg.opcoes.pix_chave, nome: cfg.opcoes.pix_nome },
+            fiado_limite_func: cfg.opcoes.fiado_limite_func, caixas_por_loja: cfg.opcoes.caixas_por_loja,
+            foto: !!GEMINI_KEY, ceo: p.papel === 'admin',
+          } : {}),
           produtos: lista,
           mais_vendidos: vendidos.filter((id) => lista.some((x) => x.id === id)),
           agora: agoraIso(),
@@ -1407,7 +1788,7 @@ async function tratar(req: Request): Promise<Response> {
     }
     if (acao === 'avisos') {
       if (!equipe) throw new Falha(403, 'Somente a equipe da K10.');
-      return ok(await avisos());
+      return ok(await avisos(p));
     }
     if (['caixa_ver', 'entregue', 'receber', 'cancelar_dinheiro', 'caixa_abrir', 'caixa_fechar'].includes(acao)) {
       // balcão: o caixa do próprio funcionário na loja dele
@@ -1443,7 +1824,16 @@ async function tratar(req: Request): Promise<Response> {
       return ok(await fecharCaixa(op, b, await caixaTotem()));
     }
     // comandas e fiado: quem vende no balcão
-    if (['comandas', 'comanda_abrir', 'comanda_itens', 'comanda_renomear', 'comanda_cancelar', 'fiado_clientes', 'fiado_cliente_salvar', 'fiado_extrato', 'fiado_pagar'].includes(acao)) {
+    if (acao === 'minha_senha') {
+      if (!operador) throw new Falha(403, 'Este usuário não troca a senha por aqui.');
+      return ok(await minhaSenha(p, b));
+    }
+    if (acao === 'foto') {
+      if (!operador) throw new Falha(403, 'Somente os funcionários do balcão.');
+      return ok(await reconhecerFoto(p, b));
+    }
+    if (['comandas', 'comanda_abrir', 'comanda_itens', 'comanda_renomear', 'comanda_cancelar', 'fiado_clientes', 'fiado_cliente_salvar', 'fiado_extrato', 'fiado_pagar',
+      'fiado_acordo', 'fiado_acordo_cancelar', 'fiado_cobrado'].includes(acao)) {
       if (!operador) throw new Falha(403, 'Somente os funcionários do balcão.');
       if (acao === 'comandas') return ok(await listarComandas(p, b));
       if (acao === 'comanda_abrir') return ok(await abrirComanda(p, b));
@@ -1453,6 +1843,9 @@ async function tratar(req: Request): Promise<Response> {
       if (acao === 'fiado_clientes') return ok(await clientesFiado(b));
       if (acao === 'fiado_cliente_salvar') return ok(await salvarClienteFiado(p, b));
       if (acao === 'fiado_extrato') return ok(await extratoFiado(b));
+      if (acao === 'fiado_acordo') return ok(await acordoFiado(p, b));
+      if (acao === 'fiado_acordo_cancelar') return ok(await cancelarAcordo(p, b));
+      if (acao === 'fiado_cobrado') return ok(await cobradoFiado(p, b));
       return ok(await pagarFiado(p, b));
     }
     if (p.papel !== 'admin') throw new Falha(403, 'Somente o CEO.');
