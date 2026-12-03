@@ -1,4 +1,4 @@
-// K10 Delivery · função k10-totem (Supabase Edge Function) · 30/11/2026
+// K10 Delivery · função k10-totem (Supabase Edge Function) · 30/11/2026 · maquininha da K11 em 02/12/2026
 //
 // Autoatendimento da K10 e da K11.
 //   - Totem (tablet de autoatendimento da K10, usuário "totem"): o cliente escolhe, paga na maquininha
@@ -21,6 +21,9 @@
 //   MP_TOTEM_ACCESS_TOKEN  opcional: Access Token da conta Mercado Pago do totem.
 //                          Vazio = usa MP_ACCESS_TOKEN (a mesma conta do site).
 //   MP_ACCESS_TOKEN        Access Token do site (já existe, usado pelos pagamentos online)
+//   MP_K11_ACCESS_TOKEN    Access Token da conta do Mercado Pago da maquininha da K11 (02/12/2026: é OUTRA
+//                          conta, no mesmo CPF). Vazio = a K11 não cobra na maquininha (só dinheiro, fiado
+//                          ou "já cobrei em outra maquininha").
 //   TOTEM_ORIGENS          opcional: sites que podem chamar a função (padrão: k10delivery.com.br)
 //   K10_SERVICE_KEY        opcional: chave secreta (sb_secret_...) se a chave automática não funcionar
 //   TOTEM_CUPOM_FISCAL     deixe vazio por enquanto (sem nota fiscal no autoatendimento).
@@ -49,7 +52,9 @@
 //   fiado_limite {id, limite, bloqueado?}                                       (CEO)
 //   painel {mes}, equipe_lista, funcionario_salvar {login,nome,loja,senha?}, funcionario_ativo {email,ativo}
 //   caixa_relatorio {mes, loja?}, caixa_vendas {id}, config_ver, terminais, modo_pdv, modo_normal,
-//   configurar {terminal_id?, opcoes?}, equipe_totem {login,nome,senha?}       (CEO)
+//   configurar {terminal_id?, loja?, opcoes?}, equipe_totem {login,nome,senha?}  (CEO)
+//   terminais / modo_pdv / modo_normal / configurar aceitam { loja: 'k10' | 'k11' }: cada loja tem a sua
+//   maquininha e a sua conta do Mercado Pago (K10: MP_TOTEM_ACCESS_TOKEN ou MP_ACCESS_TOKEN; K11: MP_K11_ACCESS_TOKEN).
 
 const SB_URL = (Deno.env.get('SUPABASE_URL') || '').replace(/\/+$/, '');
 
@@ -70,6 +75,13 @@ const limparToken = (v: string | undefined) => String(v || '').replace(/[^\x21-\
 const TOKEN_TOTEM = limparToken(Deno.env.get('MP_TOTEM_ACCESS_TOKEN'));
 const MP_TOKEN = TOKEN_TOTEM || limparToken(Deno.env.get('MP_ACCESS_TOKEN'));
 const CONTA_MP = TOKEN_TOTEM ? 'própria do totem (MP_TOTEM_ACCESS_TOKEN)' : 'a mesma do site (MP_ACCESS_TOKEN)';
+// 02/12/2026: a maquininha da K11 fica em outra conta do Mercado Pago (mesmo CPF), com o token dela.
+const TOKEN_K11 = limparToken(Deno.env.get('MP_K11_ACCESS_TOKEN'));
+const CONTA_K11 = 'conta da K11 (MP_K11_ACCESS_TOKEN)';
+/** loja da cobrança/maquininha: só 'k11' muda a conta; o resto (inclusive vazio) é a K10 */
+const lojaMp = (l: unknown) => (String(l || '').toLowerCase() === 'k11' ? 'k11' : 'k10');
+const tokenDa = (l: unknown) => (lojaMp(l) === 'k11' ? TOKEN_K11 : MP_TOKEN);
+const contaDa = (l: unknown) => (lojaMp(l) === 'k11' ? CONTA_K11 : CONTA_MP);
 const MP = 'https://api.mercadopago.com';
 const CUPOM_FISCAL = (Deno.env.get('TOTEM_CUPOM_FISCAL') || '').trim().toLowerCase() === 'sim';
 const ORIGENS = (Deno.env.get('TOTEM_ORIGENS') || 'https://k10delivery.com.br,https://www.k10delivery.com.br')
@@ -317,7 +329,7 @@ async function conferirCeo(chamador: Pessoa, a: any, para: string): Promise<Pess
 }
 
 /* ---------------- configuração ---------------- */
-type Config = { terminal_id: string | null; terminal_nome: string | null; opcoes: typeof OPCOES_PADRAO };
+type Config = { terminal_id: string | null; terminal_nome: string | null; opcoes: typeof OPCOES_PADRAO & { k11_terminal_id?: string | null; k11_terminal_nome?: string | null } };
 async function lerConfig(): Promise<Config> {
   const c = um(await banco('k10_totem_config?select=terminal_id,terminal_nome,opcoes&id=eq.1')) || {};
   const o = Object.assign({}, OPCOES_PADRAO, c.opcoes && typeof c.opcoes === 'object' ? c.opcoes : {});
@@ -331,7 +343,21 @@ async function lerConfig(): Promise<Config> {
   o.pix_tipo = texto(o.pix_tipo, 20) || OPCOES_PADRAO.pix_tipo;
   o.pix_chave = texto(o.pix_chave, 80);
   o.pix_nome = texto(o.pix_nome, 60);
+  // maquininha da K11: guardada nas opções (a K10 continua nas colunas terminal_id/terminal_nome)
+  o.k11_terminal_id = texto(o.k11_terminal_id, 80) || null;
+  o.k11_terminal_nome = texto(o.k11_terminal_nome, 60) || null;
   return { terminal_id: c.terminal_id || null, terminal_nome: c.terminal_nome || null, opcoes: o };
+}
+/** maquininha escolhida para a loja (K10: a do totem e do balcão da K10; K11: a do balcão da K11) */
+function maqDa(cfg: Config, loja: unknown): { id: string | null; nome: string | null } {
+  return lojaMp(loja) === 'k11'
+    ? { id: cfg.opcoes.k11_terminal_id || null, nome: cfg.opcoes.k11_terminal_nome || null }
+    : { id: cfg.terminal_id, nome: cfg.terminal_nome };
+}
+/** as duas maquininhas, para o portal do CEO */
+function maquininhas(cfg: Config) {
+  const um_ = (l: string) => { const m = maqDa(cfg, l); return { terminal_id: m.id, terminal_nome: m.nome, conta: contaDa(l), token_ok: !!tokenDa(l) }; };
+  return { k10: um_('k10'), k11: um_('k11') };
 }
 
 async function lojaPausada(): Promise<boolean> {
@@ -423,9 +449,14 @@ function montarItens(lista: Produto[], pedidos: unknown, balcao: boolean) {
 }
 
 /* ---------------- Mercado Pago ---------------- */
-async function mp(metodo: string, caminho: string, corpo?: unknown, extra: Record<string, string> = {}): Promise<{ http: number; j: any; rede: boolean }> {
-  if (!MP_TOKEN) throw new Falha(503, 'Falta o Access Token do Mercado Pago nos secrets da função (MP_ACCESS_TOKEN ou MP_TOTEM_ACCESS_TOKEN).');
-  const h: Record<string, string> = { Authorization: 'Bearer ' + MP_TOKEN, 'Content-Type': 'application/json', ...extra };
+async function mp(metodo: string, caminho: string, corpo?: unknown, extra: Record<string, string> = {}, loja: unknown = 'k10'): Promise<{ http: number; j: any; rede: boolean }> {
+  const token = tokenDa(loja);
+  if (!token) {
+    throw new Falha(503, lojaMp(loja) === 'k11'
+      ? 'Falta o Access Token da conta do Mercado Pago da K11 nos secrets da função (MP_K11_ACCESS_TOKEN).'
+      : 'Falta o Access Token do Mercado Pago nos secrets da função (MP_ACCESS_TOKEN ou MP_TOTEM_ACCESS_TOKEN).');
+  }
+  const h: Record<string, string> = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', ...extra };
   try {
     const r = await fetch(MP + caminho, { method: metodo, headers: h, body: corpo === undefined ? undefined : JSON.stringify(corpo), signal: AbortSignal.timeout(20000) });
     const t = await r.text();
@@ -505,7 +536,7 @@ async function conferir(c: any): Promise<any> {
     const idade = Date.now() - new Date(c.criado_em).getTime();
     return idade > 180000 ? await atualizar(c.id, { status: 'falhou', mensagem: 'A cobrança não chegou na maquininha. Se o cliente pagou, confira no app do Mercado Pago.' }) : c;
   }
-  const { http, j, rede } = await mp('GET', '/v1/orders/' + encodeURIComponent(c.mp_order_id));
+  const { http, j, rede } = await mp('GET', '/v1/orders/' + encodeURIComponent(c.mp_order_id), undefined, {}, c.loja);
   if (rede || http >= 500 || !j) return c;               // tenta de novo na próxima conferida
   if (http === 404) return await atualizar(c.id, { status: 'falhou', mp_status: 'not_found', mensagem: 'A cobrança não existe mais no Mercado Pago.' });
   if (http >= 400) return c;
@@ -541,8 +572,9 @@ async function registrarPago(c: any): Promise<any> {
   let mudou = false;
   if (!extras.impresso && atual.mp_order_id) {
     const cfg = await lerConfig().catch(() => null);
-    if (cfg && cfg.opcoes.imprimir_itens && cfg.terminal_id) {
-      extras.impresso = await imprimirItens(atual, cfg.terminal_id);
+    const terminal = atual.terminal_id || (cfg ? maqDa(cfg, atual.loja).id : null);
+    if (cfg && cfg.opcoes.imprimir_itens && terminal) {
+      extras.impresso = await imprimirItens(atual, terminal);
       mudou = true;
     }
   }
@@ -554,7 +586,7 @@ async function registrarPago(c: any): Promise<any> {
 /** lista dos itens impressa na maquininha (opcional · a Point Pro 3 pode não aceitar impressão personalizada) */
 async function imprimirItens(c: any, terminal: string): Promise<string> {
   const linhas = (c.itens || []).map((i: any) => `{s}${i.q}x ${String(i.nome).slice(0, 28)}  ${brl(i.total)}{/s}{br}`).join('');
-  let conteudo = `{center}{b}K10 DELIVERY{/b}{/center}{br}{center}AUTOATENDIMENTO{/center}{br}--------------------------------{br}` +
+  let conteudo = `{center}{b}${lojaMp(c.loja) === 'k11' ? 'K11' : 'K10 DELIVERY'}{/b}{/center}{br}{center}AUTOATENDIMENTO{/center}{br}--------------------------------{br}` +
     `{center}{w}PEDIDO ${c.codigo}{/w}{/center}{br}--------------------------------{br}${linhas}--------------------------------{br}` +
     `{b}TOTAL ${brl(c.total)}{/b}{br}{br}{center}Entregue este papel no balcao.{/center}{br}{br}`;
   if (conteudo.length < 100) conteudo += '{br}'.repeat(Math.ceil((100 - conteudo.length) / 4));
@@ -562,7 +594,7 @@ async function imprimirItens(c: any, terminal: string): Promise<string> {
   const { http, j } = await mp('POST', '/terminals/v1/actions', {
     type: 'print', external_reference: ('imp_' + c.codigo + '_' + c.id.slice(0, 8)).slice(0, 64),
     config: { point: { terminal_id: terminal, subtype: 'custom' } }, content: conteudo,
-  }, { 'X-Idempotency-Key': 'imp-' + c.id });
+  }, { 'X-Idempotency-Key': 'imp-' + c.id }, c.loja);
   return http >= 200 && http < 300 ? 'ok' : 'falhou: ' + (mensagemMp(j) || http);
 }
 
@@ -592,7 +624,7 @@ async function fecharAbertas(terminal: string, caixaId: string) {
     }
     if (c.mp_order_id) {
       const r = await mp('POST', '/v1/orders/' + encodeURIComponent(c.mp_order_id) + '/cancel', undefined,
-        { 'X-Idempotency-Key': 'cancel-' + c.id, 'x-allow-cancelable-status': 'at_terminal' });
+        { 'X-Idempotency-Key': 'cancel-' + c.id, 'x-allow-cancelable-status': 'at_terminal' }, c.loja);
       if (r.http >= 200 && r.http < 300) {
         await atualizar(c.id, { status: r.http === 202 ? 'cancelando' : 'cancelado', mensagem: 'Cancelada para começar uma compra nova.' });
         if (r.http === 202) { await esperar(1500); c = await conferir(await buscarCobranca(c.id)); }
@@ -763,14 +795,18 @@ async function cobrarBalcao(p: Pessoa, b: any, chave: string, forma: string, cfg
     return { cobranca: paraTela(await registrarPago(await buscarCobranca(chave))) };
   }
 
-  // Pix, débito ou crédito: na Point Pro 3 (só na K10, com a maquininha escolhida) ou lançado à mão
-  const naPoint = loja === 'k10' && !!cfg.terminal_id && !!MP_TOKEN && !b.manual;
+  // Pix, débito ou crédito: na maquininha da loja (K10: Point Pro 3 da conta do site; K11: a maquininha da
+  // conta da K11, com MP_K11_ACCESS_TOKEN) ou lançado à mão
+  const maq = maqDa(cfg, loja);
+  const naPoint = !!maq.id && !!tokenDa(loja) && !b.manual;
   if (!naPoint) {
+    // sem maquininha pronta, só entra lançado à mão de propósito ("já cobrei em outra maquininha")
+    if (!b.manual) throw new Falha(409, 'A maquininha da ' + NOME_LOJA[loja] + ' não está conectada. Conecte a maquininha ou marque "Já cobrei em outra maquininha".', { sem_maquininha: true });
     const nova = um(await banco('k10_totem_cobrancas', { method: 'POST', prefer: 'return=representation', body: { ...base, ...pagoAgora, extras: { manual: true } } }));
     return { cobranca: paraTela(await registrarPago(nova)) };
   }
-  await fecharAbertas(cfg.terminal_id as string, caixa.id);
-  const nova = um(await banco('k10_totem_cobrancas', { method: 'POST', prefer: 'return=representation', body: { ...base, terminal_id: cfg.terminal_id } }));
+  await fecharAbertas(maq.id as string, caixa.id);
+  const nova = um(await banco('k10_totem_cobrancas', { method: 'POST', prefer: 'return=representation', body: { ...base, terminal_id: maq.id } }));
   return { cobranca: paraTela(await enviarOrdem(nova)) };
 }
 
@@ -786,17 +822,17 @@ async function enviarOrdem(c: any): Promise<any> {
   const tipo = (FORMAS[c.forma] || FORMAS.debito).tipo;
   const corpo = {
     ...base,
-    description: (c.canal === 'balcao' ? 'K10 balcao ' : 'K10 autoatendimento ') + c.codigo,
+    description: (lojaMp(c.loja) === 'k11' ? 'K11 balcao ' : c.canal === 'balcao' ? 'K10 balcao ' : 'K10 autoatendimento ') + c.codigo,
     config: {
       point: { terminal_id: c.terminal_id, print_on_terminal: 'seller_ticket' },
       ...(c.forma === 'pix' ? {} : { payment_method: { default_type: tipo } }),
     },
   };
-  let { http, j, rede } = await mp('POST', '/v1/orders', corpo, { 'X-Idempotency-Key': c.id });
+  let { http, j, rede } = await mp('POST', '/v1/orders', corpo, { 'X-Idempotency-Key': c.id }, c.loja);
   if (!rede && http === 400 && /unsupported_properties|property_value|not supported/i.test(mensagemMp(j))) {
     // alguma opção não é aceita por este modelo de maquininha: manda só o essencial (valor e maquininha)
     console.warn('k10-totem: Mercado Pago recusou opções da cobrança, reenviando simples:', mensagemMp(j));
-    ({ http, j, rede } = await mp('POST', '/v1/orders', { ...base, config: { point: { terminal_id: c.terminal_id } } }, { 'X-Idempotency-Key': c.id + '-s' }));
+    ({ http, j, rede } = await mp('POST', '/v1/orders', { ...base, config: { point: { terminal_id: c.terminal_id } } }, { 'X-Idempotency-Key': c.id + '-s' }, c.loja));
   }
   if (rede || http >= 500) {
     await atualizar(c.id, { mensagem: 'Sem resposta do Mercado Pago ao enviar a cobrança.' });
@@ -822,7 +858,7 @@ async function desistir(b: any) {
   if (FINAIS.includes(c.status)) return { cobranca: paraTela(c) };
   if (!c.mp_order_id || c.forma === 'dinheiro') return { cobranca: paraTela(await atualizar(c.id, { status: 'cancelado', mensagem: 'Compra cancelada.' })) };
   const r = await mp('POST', '/v1/orders/' + encodeURIComponent(c.mp_order_id) + '/cancel', undefined,
-    { 'X-Idempotency-Key': 'cancel-' + c.id, 'x-allow-cancelable-status': 'at_terminal' });
+    { 'X-Idempotency-Key': 'cancel-' + c.id, 'x-allow-cancelable-status': 'at_terminal' }, c.loja);
   if (r.http >= 200 && r.http < 300) {
     c = await atualizar(c.id, { status: r.http === 202 ? 'cancelando' : 'cancelado', mensagem: 'Compra cancelada.' });
     if (r.http === 202) { await esperar(1200); c = await conferir(await buscarCobranca(c.id)); }
@@ -1638,40 +1674,44 @@ async function ativarFuncionario(p: Pessoa, b: any) {
 }
 
 /* ---------------- CEO: maquininha, opções e login do tablet ---------------- */
-async function terminais() {
-  const { http, j, rede } = await mp('GET', '/terminals/v1/list?limit=50');
+async function terminais(b: any = {}) {
+  const loja = lojaMp(b.loja);
+  const { http, j, rede } = await mp('GET', '/terminals/v1/list?limit=50', undefined, {}, loja);
   if (rede) throw new Falha(504, 'O Mercado Pago não respondeu. Tente de novo.');
   if (http < 200 || http >= 300) throw new Falha(502, explicarErroMp(http, j));
   const lista = (j && j.data && Array.isArray(j.data.terminals) ? j.data.terminals : Array.isArray(j?.terminals) ? j.terminals : [])
     .map((t: any) => ({ id: String(t.id || ''), modo: String(t.operating_mode || ''), loja: t.store_id || null, caixa: t.pos_id || null, caixa_ext: t.external_pos_id || null }))
     .filter((t: any) => t.id);
-  return { terminais: lista, conta: CONTA_MP };
+  return { terminais: lista, conta: contaDa(loja), loja };
 }
 
 async function modoPdv(b: any, modo: 'PDV' | 'STANDALONE' = 'PDV') {
   const id = String(b.terminal_id || '').trim();
   if (!/^[A-Za-z0-9_\-]{6,80}$/.test(id)) throw new Falha(400, 'Maquininha inválida.');
-  const { http, j, rede } = await mp('PATCH', '/terminals/v1/setup', { terminals: [{ id, operating_mode: modo }] });
+  const { http, j, rede } = await mp('PATCH', '/terminals/v1/setup', { terminals: [{ id, operating_mode: modo }] }, {}, lojaMp(b.loja));
   if (rede) throw new Falha(504, 'O Mercado Pago não respondeu. Tente de novo.');
   if (http < 200 || http >= 300) throw new Falha(502, explicarErroMp(http, j));
   return {
     ok: true,
     aviso: modo === 'PDV' ? 'Pronto. Agora reinicie a maquininha (desligue e ligue) para ela entrar no modo PDV.'
-      : 'Pronto. Reinicie a maquininha para ela voltar ao modo normal (digitar o valor nela). O totem não cobra mais nela.',
+      : 'Pronto. Reinicie a maquininha para ela voltar ao modo normal (digitar o valor nela). O autoatendimento não cobra mais nela.',
   };
 }
 
 async function configurar(p: Pessoa, b: any) {
   const atual = await lerConfig();
   const campos: Record<string, unknown> = { atualizado_em: agoraIso(), atualizado_por: p.nome };
+  const o: any = Object.assign({}, atual.opcoes);
   if (b.terminal_id !== undefined) {
     const id = String(b.terminal_id || '').trim();
     if (id && !/^[A-Za-z0-9_\-]{6,80}$/.test(id)) throw new Falha(400, 'Maquininha inválida.');
-    campos.terminal_id = id || null;
-    campos.terminal_nome = texto(b.terminal_nome, 60) || null;
+    const loja = lojaMp(b.loja), outra = maqDa(atual, loja === 'k11' ? 'k10' : 'k11');
+    if (id && outra.id === id) throw new Falha(409, 'Essa maquininha já está escolhida para a ' + (loja === 'k11' ? 'K10' : 'K11') + '. Cada loja usa a sua.');
+    const nome = texto(b.terminal_nome, 60) || null;
+    if (loja === 'k11') { o.k11_terminal_id = id || null; o.k11_terminal_nome = id ? nome : null; campos.opcoes = o; }
+    else { campos.terminal_id = id || null; campos.terminal_nome = id ? nome : null; }
   }
   if (b.opcoes && typeof b.opcoes === 'object') {
-    const o: any = Object.assign({}, atual.opcoes);
     if ('mostrar_todos' in b.opcoes) o.mostrar_todos = !!b.opcoes.mostrar_todos;
     if ('mostrar_sem_estoque' in b.opcoes) o.mostrar_sem_estoque = !!b.opcoes.mostrar_sem_estoque;
     if ('imprimir_itens' in b.opcoes) o.imprimir_itens = !!b.opcoes.imprimir_itens;
@@ -1694,7 +1734,8 @@ async function configurar(p: Pessoa, b: any) {
     campos.opcoes = o;
   }
   await banco('k10_totem_config?id=eq.1', { method: 'PATCH', prefer: 'return=minimal', body: campos });
-  return { config: await lerConfig(), conta: CONTA_MP };
+  const cfg = await lerConfig();
+  return { config: cfg, conta: CONTA_MP, maquininhas: maquininhas(cfg) };
 }
 
 async function liberarTotem(p: Pessoa, b: any) {
@@ -1768,8 +1809,8 @@ async function tratar(req: Request): Promise<Response> {
           loja_pausada: pausada && !balcao,
           caixa_aberto: !!caixa,
           caixa: balcao && caixa ? { id: caixa.id, aberto_em: caixa.aberto_em, troco_inicial: caixa.troco_inicial } : null,
-          pronto: !!cfg.terminal_id && !!MP_TOKEN && loja === 'k10',
-          maquininha: loja === 'k10' && !!cfg.terminal_id ? (cfg.terminal_nome || 'Point Pro 3') : null,
+          pronto: !!maqDa(cfg, loja).id && !!tokenDa(loja),
+          maquininha: maqDa(cfg, loja).id ? (maqDa(cfg, loja).nome || (loja === 'k11' ? 'Maquininha da K11' : 'Point Pro 3')) : null,
           desconto_max_pct: cfg.opcoes.desconto_max_pct,
           inatividade_s: cfg.opcoes.inatividade_s,
           ...(balcao ? {
@@ -1856,8 +1897,8 @@ async function tratar(req: Request): Promise<Response> {
     if (acao === 'funcionario_ativo') return ok(await ativarFuncionario(p, b));
     if (acao === 'caixa_relatorio') return ok(await relatorioCaixas(b));
     if (acao === 'caixa_vendas') return ok(await vendasDoCaixa(b));
-    if (acao === 'config_ver') return ok({ config: await lerConfig(), conta: CONTA_MP, token_ok: !!MP_TOKEN, cupom_fiscal: CUPOM_FISCAL });
-    if (acao === 'terminais') return ok(await terminais());
+    if (acao === 'config_ver') { const cfg = await lerConfig(); return ok({ config: cfg, conta: CONTA_MP, token_ok: !!MP_TOKEN, cupom_fiscal: CUPOM_FISCAL, maquininhas: maquininhas(cfg) }); }
+    if (acao === 'terminais') return ok(await terminais(b));
     if (acao === 'modo_pdv') return ok(await modoPdv(b, 'PDV'));
     if (acao === 'modo_normal') return ok(await modoPdv(b, 'STANDALONE'));
     if (acao === 'configurar') return ok(await configurar(p, b));

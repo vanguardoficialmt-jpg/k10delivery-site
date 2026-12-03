@@ -1,4 +1,7 @@
 /* K10 Delivery · Autoatendimento no Portal da Equipe · 30/11/2026
+   Ajuste (02/12/2026): duas maquininhas, uma por loja. A da K10 (totem e balcão da K10) usa a conta do site; a da K11
+   (balcão da K11) usa outra conta do Mercado Pago, com o secret MP_K11_ACCESS_TOKEN. Cada uma tem o seu "Buscar", "Usar"
+   e "Ligar modo PDV".
    Ajustes (30/11/2026, madrugada): aviso com plim de todo desconto e acréscimo do balcão; acréscimos no painel;
    opções de caixas por loja, limite do fiado do funcionário e chave Pix da cobrança; fiado com parcelas, WhatsApp e
    data do pagamento; senha provisória dos funcionários.
@@ -27,7 +30,7 @@
   var T = {
     ok: false, pendentes: [], aReceber: [], recentes: [], caixa: null, vistos: null, parado: 0, lembrete: 0, alertas: [], alertVistos: null, alertasAbertos: false,
     aberto: false, somOk: false, fechando: false, fechado: null, ocupado: false,
-    cfg: null, conta: '', tokenOk: true, terminais: null, carregandoCfg: false, buscando: false, erroCfg: '', msgCfg: '',
+    cfg: null, conta: '', tokenOk: true, maqs: null, terms: {}, busc: {}, carregandoCfg: false, erroCfg: '', msgCfg: '',
     mes: new Date(Date.now() - 4 * 3600000).toISOString().slice(0, 7), rel: null, relMes: '', relCarregando: false, relErro: '', vendas: {}, abertos: {}
   };
 
@@ -277,23 +280,37 @@
     }));
     await buildXlsx([{ name: 'Caixas do totem', rows: rows, freeze: 1, widths: [8, 22, 15, 16, 15, 16, 11, 11, 11, 11, 13, 8, 12, 16, 11, 11, 40] }], 'K10-caixas-' + T.mes + (T.relLoja ? '-' + T.relLoja : '') + '.xlsx');
   }
-  function secMaquininha() {
-    var c = T.cfg;
-    var atual = c && c.terminal_id ? '<p>Maquininha do totem: <b>' + esc(c.terminal_nome || c.terminal_id) + '</b><br><small class="muted"><code>' + esc(c.terminal_id) + '</code></small></p>' :
-      '<p class="tp-alerta">⚠️ Nenhuma maquininha escolhida. Até escolher, o totem só aceita dinheiro.</p>';
-    var lista = '';
-    if (T.terminais) {
-      lista = T.terminais.length ? '<div class="tp-terms">' + T.terminais.map(function (t) {
-        var usando = c && c.terminal_id === t.id, pdv = /pdv/i.test(t.modo);
+  var MAQ_NOME = { k10: 'Point Pro 3 · K10', k11: 'Maquininha · K11' };
+  function maqInfo(loja) {
+    var c = T.cfg || {}, o = c.opcoes || {};
+    if (T.maqs && T.maqs[loja]) return T.maqs[loja];
+    return loja === 'k11' ? { terminal_id: o.k11_terminal_id || null, terminal_nome: o.k11_terminal_nome || null, conta: '', token_ok: false }
+      : { terminal_id: c.terminal_id || null, terminal_nome: c.terminal_nome || null, conta: T.conta, token_ok: T.tokenOk };
+  }
+  function blocoMaq(loja) {
+    var m = maqInfo(loja), k11 = loja === 'k11', nomeL = k11 ? 'K11' : 'K10';
+    var atual = m.terminal_id ? '<p>Maquininha da ' + nomeL + ': <b>' + esc(m.terminal_nome || m.terminal_id) + '</b><br><small class="muted"><code>' + esc(m.terminal_id) + '</code></small></p>' :
+      '<p class="tp-alerta">⚠️ Nenhuma maquininha escolhida para a ' + nomeL + '. ' + (k11 ? 'Até escolher, a K11 cobra só em dinheiro, no fiado ou com "já cobrei em outra maquininha".' : 'Até escolher, o totem só aceita dinheiro.') + '</p>';
+    var falta = m.token_ok ? '' : k11 ? ' <b class="tp-alerta">Falta o Access Token da conta da K11: crie o secret <code>MP_K11_ACCESS_TOKEN</code> no Supabase (Edge Functions › Secrets).</b>'
+      : ' <b class="tp-alerta">Falta o Access Token nos secrets do Supabase.</b>';
+    var lista = '', terms = T.terms[loja];
+    if (terms) {
+      lista = terms.length ? '<div class="tp-terms">' + terms.map(function (t) {
+        var usando = m.terminal_id === t.id, pdv = /pdv/i.test(t.modo);
         return '<div class="tp-term' + (usando ? ' on' : '') + '"><div><b>' + esc(t.id) + '</b><small>Modo: ' + (pdv ? '✅ PDV (integrado)' : '⚠️ ' + esc(t.modo || 'não informado') + ' — precisa ligar o PDV') + '</small></div>' +
-          '<div class="form-actions">' + (pdv ? '<button type="button" class="button small dark" data-tp="normal" data-id="' + esc(t.id) + '">Voltar ao modo normal</button>' : '<button type="button" class="button small dark" data-tp="pdv" data-id="' + esc(t.id) + '">Ligar modo PDV</button>') +
-          (usando ? '<span class="pill ok">Em uso no totem</span>' : '<button type="button" class="button small" data-tp="usar" data-id="' + esc(t.id) + '">Usar no totem</button>') + '</div></div>';
-      }).join('') + '</div>' : '<p class="tp-alerta">Nenhuma maquininha encontrada nesta conta do Mercado Pago. Vincule a Point Pro 3 no app do Mercado Pago (Seu negócio › Maquininhas) e busque de novo.</p>';
+          '<div class="form-actions">' + (pdv ? '<button type="button" class="button small dark" data-tp="normal" data-loja="' + loja + '" data-id="' + esc(t.id) + '">Voltar ao modo normal</button>' : '<button type="button" class="button small dark" data-tp="pdv" data-loja="' + loja + '" data-id="' + esc(t.id) + '">Ligar modo PDV</button>') +
+          (usando ? '<span class="pill ok">Em uso na ' + nomeL + '</span>' : '<button type="button" class="button small" data-tp="usar" data-loja="' + loja + '" data-id="' + esc(t.id) + '">Usar na ' + nomeL + '</button>') + '</div></div>';
+      }).join('') + '</div>' : '<p class="tp-alerta">Nenhuma maquininha encontrada nesta conta do Mercado Pago. Vincule a maquininha no app do Mercado Pago ' + (k11 ? 'da conta da K11 ' : '') + '(Seu negócio › Maquininhas) e busque de novo.</p>';
     }
-    return '<section class="panel stack"><h3>💳 Maquininha (Point Pro 3)</h3>' + atual +
-      '<p class="tiny muted">Conta do Mercado Pago em uso: <b>' + esc(T.conta || '—') + '</b>.' + (T.tokenOk ? '' : ' <b class="tp-alerta">Falta o Access Token nos secrets do Supabase.</b>') + '</p>' +
-      '<div class="form-actions"><button type="button" class="button small" data-tp="buscar"' + (T.buscando ? ' disabled' : '') + '>' + (T.buscando ? 'Buscando…' : '🔎 Buscar maquininhas da conta') + '</button></div>' + lista +
-      '<p class="tiny muted">Depois de ligar o modo PDV, desligue e ligue a maquininha. No modo PDV ela recebe as cobranças do totem.</p></section>';
+    return '<div class="stack"><h4>' + (k11 ? '🍺 K11 · balcão do bar' : '🏪 K10 · totem e balcão') + '</h4>' + atual +
+      '<p class="tiny muted">Conta do Mercado Pago: <b>' + esc(m.conta || '—') + '</b>.' + falta + '</p>' +
+      '<div class="form-actions"><button type="button" class="button small" data-tp="buscar" data-loja="' + loja + '"' + (T.busc[loja] || !m.token_ok ? ' disabled' : '') + '>' + (T.busc[loja] ? 'Buscando…' : '🔎 Buscar maquininhas da conta da ' + nomeL) + '</button></div>' + lista + '</div>';
+  }
+  function secMaquininha() {
+    return '<section class="panel stack"><h3>💳 Maquininhas · K10 e K11</h3>' +
+      '<p class="tiny muted">Cada loja cobra na maquininha dela, na conta do Mercado Pago dela. A da K10 também atende o totem.</p>' +
+      '<div class="tp-duas">' + blocoMaq('k10') + blocoMaq('k11') + '</div>' +
+      '<p class="tiny muted">Depois de ligar o modo PDV, desligue e ligue a maquininha. No modo PDV ela recebe as cobranças do autoatendimento.</p></section>';
   }
   function secOpcoes() {
     var o = (T.cfg && T.cfg.opcoes) || {};
@@ -540,7 +557,7 @@
   }
   async function carregarCfg() {
     T.carregandoCfg = true; T.erroCfg = '';
-    try { var j = await api('config_ver'); T.cfg = j.config; T.conta = j.conta; T.tokenOk = j.token_ok !== false; }
+    try { var j = await api('config_ver'); T.cfg = j.config; T.conta = j.conta; T.tokenOk = j.token_ok !== false; T.maqs = j.maquininhas || null; }
     catch (e) { T.erroCfg = e.message; }
     T.carregandoCfg = false; redesenhar();
   }
@@ -636,22 +653,26 @@
       if (a === 'fc-bloq') { b.disabled = true; await api('fiado_limite', { id: id, bloqueado: b.dataset.v === '1' }); aviso(b.dataset.v === '1' ? 'Cliente bloqueado no fiado.' : '✅ Cliente desbloqueado.'); carregarFiado(); T.pnMes = ''; return; }
       if (a === 'recarregar') { T.erroCfg = ''; T.cfg = null; redesenhar(); return; }
       if (a === 'buscar') {
-        T.buscando = true; T.msgCfg = ''; redesenhar();
-        try { var j = await api('terminais'); T.terminais = j.terminais || []; T.conta = j.conta || T.conta; }
+        var lj = b.dataset.loja === 'k11' ? 'k11' : 'k10';
+        T.busc[lj] = true; T.msgCfg = ''; redesenhar();
+        try { var j = await api('terminais', { loja: lj }); T.terms[lj] = j.terminais || []; if (lj === 'k10') T.conta = j.conta || T.conta; }
         catch (err) { aviso(err.message, true); }
-        T.buscando = false; redesenhar(); return;
+        T.busc[lj] = false; redesenhar(); return;
       }
       if (a === 'usar') {
+        var lu = b.dataset.loja === 'k11' ? 'k11' : 'k10';
         b.disabled = true;
-        var r = await api('configurar', { terminal_id: id, terminal_nome: 'Point Pro 3 · K10' });
-        T.cfg = r.config; T.msgCfg = '✅ Maquininha escolhida para o totem.'; redesenhar(); return;
+        var r = await api('configurar', { loja: lu, terminal_id: id, terminal_nome: MAQ_NOME[lu] });
+        T.cfg = r.config; T.maqs = r.maquininhas || T.maqs;
+        T.msgCfg = '✅ Maquininha escolhida para a ' + (lu === 'k11' ? 'K11 (balcão do bar).' : 'K10 (totem e balcão).'); redesenhar(); return;
       }
       if (a === 'pdv' || a === 'normal') {
-        if (a === 'normal' && b.dataset.conf !== '1') { b.dataset.conf = '1'; b.textContent = 'Confirmar: o totem para de cobrar nela'; return; }
+        var lp = b.dataset.loja === 'k11' ? 'k11' : 'k10';
+        if (a === 'normal' && b.dataset.conf !== '1') { b.dataset.conf = '1'; b.textContent = 'Confirmar: o autoatendimento para de cobrar nela'; return; }
         b.disabled = true;
-        var p = await api(a === 'pdv' ? 'modo_pdv' : 'modo_normal', { terminal_id: id });
+        var p = await api(a === 'pdv' ? 'modo_pdv' : 'modo_normal', { terminal_id: id, loja: lp });
         T.msgCfg = '✅ ' + (p.aviso || 'Pronto. Reinicie a maquininha.'); aviso(T.msgCfg);
-        try { var j2 = await api('terminais'); T.terminais = j2.terminais || []; } catch (_) { /* segue */ }
+        try { var j2 = await api('terminais', { loja: lp }); T.terms[lp] = j2.terminais || []; } catch (_) { /* segue */ }
         redesenhar(); return;
       }
     } catch (err) { aviso(err.message || 'Algo deu errado.', true); b.disabled = false; buscarAvisos().catch(function () { }); }
