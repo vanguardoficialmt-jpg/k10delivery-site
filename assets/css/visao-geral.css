@@ -1,0 +1,59 @@
+/* K10 · Visão geral do CEO (03/12/2026) */
+.vg{--vg-ok:#78ecae;--vg-fi:#ffc35a;--vg-bad:#ff737d}
+.vg-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:6px}
+.vg-head h2{margin:0}
+.vg-head p{margin:4px 0 0}
+.vg-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.vg-chip{border:1px solid #3b4158;background:#161c33;color:#e5e4e2;border-radius:999px;padding:8px 14px;font:800 12px/1 Inter,system-ui,sans-serif;cursor:pointer}
+.vg-chip:hover{border-color:var(--gold)}
+.vg-chip.on{background:var(--gold);border-color:var(--gold);color:#0d1224}
+.vg-mes input{background:#0b1433;border:1px solid #3b4158;border-radius:999px;color:#f2f6ff;padding:6px 12px;font:600 12px Inter,system-ui,sans-serif;color-scheme:dark}
+.vg-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0}
+.vg-kpi{background:#141a30;border:1px solid #313851;border-radius:14px;padding:14px 15px;min-width:0}
+.vg-kpi small{display:block;color:#b3b3be;font-size:11px;font-weight:600}
+.vg-kpi strong{display:block;margin:7px 0 3px;font-size:clamp(18px,2vw,25px);letter-spacing:-.02em;color:#f2f6ff;overflow-wrap:anywhere}
+.vg-kpi span{display:block;font-size:11px;color:#8ec0d6;line-height:1.4}
+.vg-kpi.ok{border-color:#245a45}.vg-kpi.ok strong{color:var(--vg-ok)}
+.vg-kpi.fi{border-color:#5d4a1f}.vg-kpi.fi strong{color:var(--vg-fi)}
+.vg-kpi.bad{border-color:#6a2a35}.vg-kpi.bad strong{color:var(--vg-bad)}
+.vg-top .vg-kpi{padding:16px 17px}
+.vg-top .vg-kpi strong{font-size:clamp(20px,2.3vw,28px)}
+.vg-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(255px,1fr));gap:12px;margin:10px 0}
+.vg-card{background:var(--surface);border:1px solid #282f49;border-radius:16px;padding:16px;min-width:0}
+.vg-card h4{margin:0 0 8px;font-size:14px;color:#bcebff}
+.vg-big{margin:0;font-size:26px;font-weight:800;letter-spacing:-.02em}
+.vg-card>.tiny{margin:2px 0 10px}
+.vg-row{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:13px;padding:6px 0;border-bottom:1px dashed #263160}
+.vg-row:last-child{border-bottom:0}
+.vg-row small{color:#9fb0d6;font-weight:600}
+.vg-row.ok b,.vg-ok{color:var(--vg-ok)}
+.vg-row.fi b,.vg-fi{color:var(--vg-fi)}
+.vg-bar{height:8px;margin-top:12px;border-radius:6px;background:#5a4519;overflow:hidden}
+.vg-bar i{display:block;height:100%;background:linear-gradient(90deg,#2ec38b,#78ecae)}
+.vg-legend{display:flex;justify-content:space-between;font-size:11px;font-weight:700;margin-top:5px}
+.vg-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
+.vg-tags span{font-size:11px;font-weight:700;padding:4px 9px;border-radius:999px;background:#1a2550;color:#cfe0ff}
+.vg-tags span.fi{background:#3b2f12;color:var(--vg-fi)}
+.vg-warn{margin:10px 0 0;font-size:12px;color:#ffd58a;line-height:1.45}
+.vg-load{margin:6px 0;font-size:12px;color:#9fb0d6;animation:vg-pisca 1.2s ease-in-out infinite}
+@keyframes vg-pisca{50%{opacity:.45}}
+.vg-sec{margin-top:16px}
+.vg-sec>h3{margin-top:0}
+.vg-sub{margin:14px 0 4px;font-size:13px;color:#bcebff}
+.vg-list{background:#0d1638;border:1px solid #233066;border-radius:12px;padding:4px 12px}
+.vg-loja{display:inline-block;font-size:10px;font-weight:800;padding:2px 7px;border-radius:6px;background:#173a7a;color:#cfe3ff}
+.vg-loja.k11{background:#4a2a72;color:#ead9ff}
+.vg-tag-warn{font-size:10px;font-weight:800;padding:1px 6px;border-radius:6px;background:#3b2f12;color:var(--vg-fi)}
+.vg .data-table tr.vg-total td{background:#141d44;border-top:1px solid #33427f}
+.vg-alerts{display:flex;flex-wrap:wrap;gap:8px}
+.vg-alerts button{display:flex;align-items:center;gap:7px;text-align:left;background:#121b44;border:1px solid #2a3a7a;border-radius:11px;color:#e6eeff;padding:9px 12px;font:600 12px/1.35 Inter,system-ui,sans-serif;cursor:pointer}
+.vg-alerts button:hover{border-color:var(--gold)}
+.vg-alerts button span{font-size:15px}
+@media (max-width:700px){
+  .vg-head{align-items:flex-start}
+  .vg-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .vg-kpi{padding:12px}
+  .vg-big{font-size:22px}
+  .vg-cards{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){.vg-load{animation:none}}
