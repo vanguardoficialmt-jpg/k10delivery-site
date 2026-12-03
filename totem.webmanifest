@@ -1,24 +1,17 @@
 {
+  "id": "/totem-4cfcdb9833.html",
   "name": "K10 · Autoatendimento",
   "short_name": "Totem K10",
-  "start_url": "totem-4cfcdb9833.html",
-  "scope": "./",
+  "description": "Autoatendimento e balcão da K10 e da K11.",
+  "lang": "pt-BR",
+  "start_url": "/totem-4cfcdb9833.html",
+  "scope": "/totem-4cfcdb9833.html",
   "display": "fullscreen",
   "orientation": "any",
   "background_color": "#030817",
   "theme_color": "#030817",
   "icons": [
-    {
-      "src": "assets/img/ui/totem-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "assets/img/ui/totem-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
-    }
+    { "src": "/assets/img/ui/totem-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/img/ui/totem-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
   ]
 }
