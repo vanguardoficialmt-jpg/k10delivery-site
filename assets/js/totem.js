@@ -1,4 +1,8 @@
 /* K10 Delivery · Autoatendimento K10 e K11 · 30/11/2026
+   Ajuste (02/12/2026): a K11 cobra na maquininha dela (outra conta do Mercado Pago, mesmo CPF), igual à K10.
+   Ajuste (01/12/2026): no balcão, Pix/débito/crédito com a maquininha da loja desconectada NÃO finaliza mais a venda:
+   abre a tela "Conectar maquininha" (maquininha da loja em que o funcionário está: K10 ou K11). Lançar à mão só
+   quando o atendente marca de propósito "Já cobrei em outra maquininha".
    Ajustes (30/11/2026, madrugada): busca por foto (Gemini), quantidade digitada, acréscimo com a senha de quem lança,
    fiado com cobrança pelo WhatsApp (valor + chave Pix), data do pagamento, pagamento combinado/parcelado e baixa só com a
    senha de quem recebeu; cadastro de cliente com limite até R$ 50,00; troca da senha provisória no primeiro acesso;
@@ -712,7 +716,38 @@
     return m < 1 ? 'agora' : m < 60 ? 'há ' + m + ' min' : 'há ' + Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '');
   }
   function caixaAbertoB() { return !!(S.dados && S.dados.caixa_aberto); }
-  function naPoint() { return !!(S.dados && S.dados.pronto && S.loja === 'k10'); }
+  function naPoint() { return !!(S.dados && S.dados.pronto); }   // o servidor diz se a maquininha DESTA loja está pronta
+  // maquininhas por loja: cada loja tem a sua. 02/12/2026: a da K11 fica em outra conta do Mercado Pago (MP_K11_ACCESS_TOKEN).
+  var MAQ_LOJA = { k10: 'Point Pro 3 · K10', k11: 'Maquininha · K11' };
+  function maqDaLoja(l) { l = l || S.loja; return (l === S.loja && S.dados && S.dados.maquininha) || MAQ_LOJA[l] || ('Maquininha da ' + nomeLoja(l)); }
+  function abrirMaq(forma) {
+    S.mq = { forma: forma || (S.pg && S.pg.forma) || null, verificando: false, msg: '', confirmaManual: false };
+    S.ov = 'maq'; render();
+  }
+  function telaMaq() {
+    var M = S.mq || {}, lojas = ['k10', 'k11'], aqui = S.loja;
+    lojas.sort(function (a, b) { return (a === aqui ? 0 : 1) - (b === aqui ? 0 : 1); });
+    var cards = lojas.map(function (l) {
+      var minha = l === aqui, ok = minha ? naPoint() : false;
+      var st = minha ? (ok ? '✅ Conectada e pronta' : '⚠️ Não conectada') : 'Fica na ' + nomeLoja(l);
+      return '<div class="tb-maq' + (minha ? ' tb-maq-aqui' : '') + '" style="border:2px solid ' + (minha ? (ok ? '#2bd65a' : '#ffb020') : 'rgba(255,255,255,.15)') + ';border-radius:14px;padding:12px 14px;margin:8px 0;' + (minha ? '' : 'opacity:.7;') + '">' +
+        '<b>💳 ' + esc(maqDaLoja(l)) + '</b>' + (minha ? ' <em class="tb-chip">esta loja</em>' : '') +
+        '<small style="display:block;margin-top:4px">' + esc(st) + '</small></div>';
+    }).join('');
+    var passos =
+      '<ol class="tb-nota" style="text-align:left;margin:8px 0 8px 18px;padding:0">' +
+        '<li>Confira se a maquininha da ' + esc(nomeLoja(aqui)) + ' está <b>ligada</b> e com <b>internet</b> (Wi-Fi ou chip).</li>' +
+        '<li>Ela precisa estar no <b>modo PDV</b> (o CEO liga no Portal › Autoatendimento › Maquininhas' + (aqui === 'k11' ? ', no bloco da K11' : '') + '). Depois, desligue e ligue a maquininha.</li>' +
+        '<li>Toque em <b>Verificar de novo</b>.</li></ol>';
+    return '<div class="tt-ov tb-ov" id="tbOv"><div class="tt-ov-box tb-box"><div class="tb-box-cab"><h1>💳 Conectar maquininha</h1><button type="button" class="tb-x" data-a="b-maq-voltar" aria-label="Fechar">✕</button></div>' +
+      '<p class="tb-nota">' + (M.forma && FORMAS[M.forma] ? '<b>' + esc(FORMAS[M.forma].nome) + '</b> · ' : '') + 'A venda <b>não foi finalizada</b>. Para cobrar no cartão ou no Pix, a maquininha da ' + esc(nomeLoja(aqui)) + ' precisa estar conectada.</p>' +
+      cards + passos +
+      (M.msg ? '<p class="tt-erro">' + esc(M.msg) + '</p>' : '') +
+      '<div class="tt-ov-acoes tt-col">' +
+      '<button type="button" class="tt-btn tt-btn-go" data-a="b-maq-verificar"' + (M.verificando ? ' disabled' : '') + '>' + (M.verificando ? 'Verificando…' : '🔄 Verificar de novo') + '</button>' +
+      '<button type="button" class="tt-btn" data-a="b-maq-manual">' + (M.confirmaManual ? 'Toque de novo: já cobrei em outra maquininha' : '✋ Já cobrei em outra maquininha (lançar à mão)') + '</button>' +
+      '<button type="button" class="tt-btn tt-btn-sec" data-a="b-maq-voltar">← Escolher outra forma</button></div></div></div>';
+  }
   function hojeTxt() { return new Date(Date.now() - 4 * 3600000).toISOString().slice(0, 10); }    // data de hoje em Cuiabá
   function diasDepois(dia, n) { var d = new Date(dia + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
   function mesesDepois(dia, n) {
@@ -946,6 +981,7 @@
     if (f === 'dinheiro') return 'Confirmar ' + v + ' em dinheiro';
     if (f === 'fiado') return S.pg.fCli ? 'Lançar ' + v + ' no fiado' : 'Escolha o cliente do fiado';
     if (naPoint() && !S.pg.manual) return 'Enviar ' + v + ' para a maquininha';
+    if (!S.pg.manual) return '💳 Conectar a maquininha para cobrar';
     return 'Confirmar ' + v + ' no ' + FORMAS[f].nome;
   }
   function blocoFiadoPg() {
@@ -1008,7 +1044,9 @@
     else if (f) {
       h += '<div class="tb-det">' + (naPoint() ? '<p class="tb-nota">' + (pg.manual ? 'Lançar à mão: confirme só depois que o pagamento passar na outra maquininha.' : 'Vai para a maquininha <b>' + esc((S.dados && S.dados.maquininha) || 'Point Pro 3') + '</b>. O cliente paga nela.') + '</p>' +
         '<label class="tb-check"><input type="checkbox" data-pg="manual"' + (pg.manual ? ' checked' : '') + '> Já cobrei em outra maquininha (lançar à mão)</label>' :
-        '<p class="tb-nota">Cobre na maquininha do balcão. Confirme aqui <b>depois</b> que o pagamento passar.</p>') + '</div>';
+        (pg.manual ? '<p class="tb-nota">Lançar à mão: confirme só depois que o pagamento passar na outra maquininha.</p>' +
+          '<label class="tb-check"><input type="checkbox" data-pg="manual" checked> Já cobrei em outra maquininha (lançar à mão)</label>' :
+          '<p class="tb-nota">⚠️ A maquininha da ' + esc(nomeLoja()) + ' não está conectada. <button type="button" class="tb-link" data-a="b-maq">💳 Conectar maquininha</button></p>')) + '</div>';
     }
     h += campoCeo('tbCeo', pg.ceoMsg || '', !(pg.ceo || k.descCeo || k.fiadoCeo));
     if (pg.erro) h += '<p class="tt-erro">' + esc(pg.erro) + '</p>';
@@ -1065,7 +1103,10 @@
       corpo.recebido = r;
     }
     if (pg.forma === 'fiado') { if (!pg.fCli) { pg.erro = 'Escolha o cliente do fiado.'; pgRender(); return; } corpo.fiado_cliente_id = pg.fCli.id; }
-    if (['pix', 'debito', 'credito'].indexOf(pg.forma) >= 0 && (pg.manual || !naPoint())) corpo.manual = true;
+    if (['pix', 'debito', 'credito'].indexOf(pg.forma) >= 0) {
+      if (pg.manual) corpo.manual = true;
+      else if (!naPoint()) { abrirMaq(pg.forma); return; }   // maquininha desconectada: não finaliza a venda
+    }
     var ceo = document.getElementById('tbCeo') && !document.getElementById('tbCeo').hidden ? ceoDoForm(f) : null;
     if ((k.descCeo || k.fiadoCeo || pg.ceo) && !ceo) { pg.ceo = true; pg.erro = 'Falta o usuário e a senha do CEO.'; pgRender(); return; }
     if (ceo) { corpo.autoriza = ceo; corpo.autoriza_fiado = ceo; }
@@ -1334,6 +1375,7 @@
     if (S.ov === 'caixa') return telaCaixaB();
     if (S.ov === 'qtd') return telaQtd();
     if (S.ov === 'foto') return telaFoto();
+    if (S.ov === 'maq') return telaMaq();
     return '';
   }
 
@@ -1459,6 +1501,22 @@
       S.ov = null; S.cm = null; S.fd = null; S.cb = null; S.cmCancErro = ''; render(); return;
     }
     if (a === 'b-comandas') { S.menu = false; abrirComandas(); return; }
+    if (a === 'b-maq') { abrirMaq(S.pg && S.pg.forma); return; }
+    if (a === 'b-maq-voltar') { S.mq = null; S.ov = null; if (S.pg && !S.pg.manual && !naPoint() && ['pix', 'debito', 'credito'].indexOf(S.pg.forma) >= 0) S.pg.forma = null; render(); return; }
+    if (a === 'b-maq-manual') {
+      var M1 = S.mq || (S.mq = {});
+      if (!M1.confirmaManual) { M1.confirmaManual = true; ovRender(); return; }
+      if (S.pg) { S.pg.manual = true; if (M1.forma) S.pg.forma = M1.forma; S.pg.erro = ''; }
+      S.mq = null; S.ov = null; render(); return;
+    }
+    if (a === 'b-maq-verificar') {
+      var M2 = S.mq || (S.mq = {}); M2.verificando = true; M2.msg = ''; ovRender();
+      try { await carregar(); } catch (e) { M2.msg = e.message; }
+      M2.verificando = false;
+      if (naPoint()) { if (S.pg && M2.forma) { S.pg.forma = M2.forma; S.pg.manual = false; } S.mq = null; S.ov = null; render(); toast('✅ Maquininha conectada'); return; }
+      if (!M2.msg) M2.msg = 'A maquininha da ' + nomeLoja() + ' ainda não está conectada.';
+      ovRender(); return;
+    }
     if (a === 'b-qtd') { if (S.tela === 'loja') abrirQtd(id); return; }
     if (a === 'b-foto') { pedirFoto(); return; }
     if (a === 'b-foto-ok') { fecharFoto(false); return; }
@@ -1489,7 +1547,9 @@
       if (a === 'b-ac-tirar') { pg.ac = false; pg.aVal = ''; pg.aMotivo = ''; pg.aSenha = ''; pgRender(); return; }
       if (a === 'b-dtipo') { pg.dTipo = id; pgRender(); var dv = document.getElementById('tbDVal'); if (dv) dv.focus(); return; }
       if (a === 'b-forma') {
-        pg.forma = id; pg.erro = ''; S.chave = null; pgRender();
+        pg.forma = id; pg.erro = ''; S.chave = null;
+        if (['pix', 'debito', 'credito'].indexOf(id) >= 0 && !naPoint() && !pg.manual) { abrirMaq(id); return; }
+        pgRender();
         if (id === 'fiado' && !pg.fCli) { if (pg.fLista === null) buscarClientesPg(); setTimeout(function () { var i = document.getElementById('tbFPgBusca'); if (i) i.focus(); }, 30); }
         if (id === 'dinheiro') setTimeout(function () { var i = document.getElementById('tbRec'); if (i) i.focus(); }, 30);
         return;
