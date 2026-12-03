@@ -4,7 +4,9 @@
    - Emitir e cancelar pedem a senha do CEO para notas (conferida no servidor, nunca aqui).
    - Cancelar só até 30 minutos depois da autorização.
    - Preço, código de barras, NCM, CNPJ e endereço da K11 e o token da Focus NFe são decididos
-     pela função k10-nfce no Supabase. O site só manda quais produtos e quantos.
+     pela função k10-nfce no Supabase. O site manda quais produtos, quantos e (se houver) o valor cobrado.
+   - 02/12/2026: vendas da maquininha Sicredi (lidas do Gmail) aparecem em cima do cupom; o valor cobrado
+     menor que o cadastro vira desconto na nota (rateado igual ao servidor), com diferença e margem na tela.
    - Cadastro de produtos (Editar produto) ganha o campo "Código de barras". */
 (function () {
   'use strict';
@@ -26,6 +28,8 @@
   var S = {
     aba: 'nova', cfg: null, prods: null, semCodigo: 0, semLista: [], carregadoEm: 0, carregando: false, erro: '', conciliado: false,
     cart: {}, busca: '', pag: 'dinheiro', recebido: '', cpf: '', ultima: null, chave: null, enviando: false,
+    valor: '', maq: null, maxPct: 30,
+    m: { vendas: null, ligada: false, erro: '', semTabela: false, carregando: false, tentouEm: 0, vistos: null, verTodas: false },
     h: { per: 'hoje', mes: diaCuiaba().slice(0, 7), st: 'todas', busca: '', notas: null, carga: '', carregando: false, erro: '', de: '', ate: '' }
   };
 
@@ -108,6 +112,7 @@
     try {
       var j = await api('inicio');
       S.cfg = j.config || null; S.prods = j.produtos || []; S.semCodigo = j.sem_codigo || 0; S.semLista = j.sem_codigo_lista || []; S.carregadoEm = Date.now();
+      if (j.desconto_max_pct > 0) S.maxPct = j.desconto_max_pct;
       // tira do cupom o que saiu da lista (ex.: código de barras apagado)
       Object.keys(S.cart).forEach(function (id) { if (!produto(id)) delete S.cart[id]; });
     } catch (e) {
@@ -145,6 +150,73 @@
     if (i >= 0) S.h.notas[i] = n; else if (diaDe(n.criado_em) >= (S.h.de || '') && diaDe(n.criado_em) <= (S.h.ate || '9999')) S.h.notas.unshift(n);
   }
 
+  /* ---------------- vendas da maquininha Sicredi (lidas do Gmail) ----------------
+     O script do Gmail manda o valor de cada e-mail da maquininha para a função k10-nfce.
+     Aqui elas aparecem como "sem nota": tocar em "Fazer a nota" põe o valor no cupom. */
+  var FORMA_MAQ = { credito: 'Crédito', debito: 'Débito', pix: 'PIX' };
+  function maqPorId(id) { return (S.m.vendas || []).find(function (v) { return v.id === id; }) || null; }
+  function maqPendentes() { return (S.m.vendas || []).filter(function (v) { return v.estado === 'pendente'; }); }
+  async function carregarMaq(forcar) {
+    var M = S.m;
+    if (M.carregando) return;
+    if (!forcar && M.erro && Date.now() - M.tentouEm < (M.semTabela ? 300000 : 60000)) return;   // não fica repetindo erro
+    M.carregando = true; M.tentouEm = Date.now();
+    var antes = JSON.stringify([M.vendas, M.erro, S.maq]);
+    try {
+      var j = await api('maquininha_lista');
+      var novas = [], primeira = !M.vistos;
+      M.vistos = M.vistos || {};
+      (j.vendas || []).forEach(function (v) {
+        if (!M.vistos[v.id] && v.estado === 'pendente' && !primeira) novas.push(v);
+        M.vistos[v.id] = true;
+      });
+      M.vendas = j.vendas || []; M.ligada = !!j.ligada; M.erro = ''; M.semTabela = false;
+      if (S.maq && !maqPendentes().some(function (v) { return v.id === S.maq; })) { S.maq = null; S.valor = ''; mexeu(); }
+      if (novas.length) toast('💳 Maquininha: ' + novas.map(function (v) { return money(v.valor); }).join(', ') + ' sem nota.');
+    } catch (e) {
+      M.erro = /desconhecida/i.test(e.message || '') ? 'Publique a nova versão da função k10-nfce no Supabase para ver as vendas da maquininha.' : e.message;
+      M.semTabela = !!(e.dados && e.dados.sem_tabela) || /desconhecida/i.test(e.message || '');
+      if (M.vendas === null) M.vendas = [];
+    } finally {
+      M.carregando = false;
+      // só redesenha se algo mudou (não atrapalha quem está digitando)
+      if (forcar || JSON.stringify([M.vendas, M.erro, S.maq]) !== antes) rerender();
+    }
+  }
+  function usarMaq(id) {
+    var v = maqPorId(id);
+    if (!v || v.estado !== 'pendente') throw new Error('Essa venda não está mais sem nota. Atualize a lista.');
+    S.maq = v.id; S.valor = (v.valor / 100).toFixed(2).replace('.', ',');
+    if (FORMA_MAQ[v.forma]) S.pag = v.forma;
+    S.ultima = null; mexeu();
+  }
+  function painelMaq() {
+    var M = S.m, pend = maqPendentes(), outras = (M.vendas || []).filter(function (v) { return v.estado !== 'pendente'; });
+    if (M.vendas === null) return '';
+    if (M.erro && !(M.vendas || []).length) {
+      return souCeo() ? notice('💳 <b>Vendas da maquininha:</b> ' + esc(M.erro) + ' ' + button('Tentar de novo', '', 'mini-btn', 'data-nf="maq-recarregar"')) : '';
+    }
+    var linha = function (v) {
+      var on = S.maq === v.id;
+      var st = v.estado === 'com_nota' ? '<span class="pill ok">Nota ' + esc(v.nota_numero || '') + '</span>'
+        : v.estado === 'processando' ? '<span class="pill warning">Processando</span>'
+        : v.estado === 'ignorada' ? '<span class="pill">Ignorada</span>' : '';
+      var acoes = v.estado === 'pendente'
+        ? (on ? '<b class="nf-maq-usando">✓ No cupom</b>' : button('Fazer a nota', '', 'mini-btn nf-maq-usar', 'data-nf="maq-usar" data-id="' + esc(v.id) + '"')) +
+          button('Ignorar', '', 'mini-btn', 'data-nf="maq-ignorar" data-id="' + esc(v.id) + '" title="Ex.: venda de teste ou que não leva nota"')
+        : v.estado === 'ignorada' ? button('Voltar', '', 'mini-btn', 'data-nf="maq-voltar" data-id="' + esc(v.id) + '"') : '';
+      return '<div class="nf-maq-item' + (on ? ' on' : '') + '"><span><b>' + money(v.valor) + '</b><small>' + esc(diaTxt(diaDe(v.recebido_em))) + ' · ' + horaDe(v.recebido_em) +
+        (FORMA_MAQ[v.forma] ? ' · ' + FORMA_MAQ[v.forma] : '') + '</small></span><span class="nf-acoes">' + st + acoes + '</span></div>';
+    };
+    return '<section class="panel stack nf-maq"><div class="nf-cab"><h3>💳 Maquininha Sicredi · ' +
+      (pend.length ? '<span class="nf-maq-n">' + pend.length + ' sem nota</span>' : 'tudo com nota') + '</h3><div class="nf-acoes">' +
+      button(M.carregando ? 'Atualizando…' : '↻', '', 'mini-btn', 'data-nf="maq-recarregar" aria-label="Atualizar vendas da maquininha"' + (M.carregando ? ' disabled' : '')) +
+      (outras.length ? button(M.verTodas ? 'Esconder as com nota' : 'Ver com nota (' + outras.length + ')', '', 'mini-btn', 'data-nf="maq-todas"') : '') + '</div></div>' +
+      (pend.length ? pend.map(linha).join('') : '<p class="tiny muted">Nenhuma venda da maquininha esperando nota. Elas aparecem aqui sozinhas quando o e-mail da Sicredi chega.</p>') +
+      (M.verTodas ? outras.map(linha).join('') : '') +
+      (M.erro ? '<p class="tiny muted">⚠️ ' + esc(M.erro) + '</p>' : '') + '</section>';
+  }
+
   /* ---------------- cupom (nova nota) ---------------- */
   function produto(id) { return (S.prods || []).find(function (p) { return p.id === id; }) || null; }
   function linhas() {
@@ -155,6 +227,72 @@
   }
   function totalCupom() { return linhas().reduce(function (a, l) { return a + l.total; }, 0); }
   function mexeu() { S.chave = null; }
+  function temCusto(p) { return !!p && typeof p.custo === 'number' && p.custo >= 0; }
+  function pct(v) { return v === null || v === undefined || !isFinite(v) ? '—' : v.toFixed(1).replace('.', ',') + '%'; }
+  function margemCadastro(p) { return temCusto(p) && p.preco > 0 ? (p.preco - p.custo) * 100 / p.preco : null; }
+  /** valor que o cliente pagou (maquininha ou combinado): 0 = sem valor, nota pelo preço do cadastro */
+  function valorAlvo() {
+    var v = S.maq && maqPorId(S.maq);
+    if (v) return v.valor;
+    var c = S.valor ? cents(S.valor) : 0;
+    return c > 0 ? c : 0;
+  }
+  /** conta do cupom: diferença para a maquininha, desconto rateado (igual ao servidor), custo e margem */
+  function conta() {
+    var ls = linhas(), bruto = ls.reduce(function (a, l) { return a + l.total; }, 0), alvo = valorAlvo();
+    var c = { ls: ls, bruto: bruto, alvo: alvo, desc: 0, falta: 0, final: bruto, pctDesc: 0, custo: null, lucro: null, margem: null, margemCad: null };
+    if (alvo && ls.length) { if (alvo > bruto) c.falta = alvo - bruto; else { c.desc = bruto - alvo; c.final = alvo; } }
+    c.pctDesc = bruto ? c.desc * 100 / bruto : 0;
+    c.acimaLimite = c.desc * 100 > bruto * S.maxPct;
+    var resto = c.desc;
+    ls.forEach(function (l, i) {
+      var d = i === ls.length - 1 ? resto : Math.floor(c.desc * l.total / bruto);
+      d = Math.max(0, Math.min(d, l.total - 1)); l.desc = d; resto -= d;
+    });
+    ls.forEach(function (l) {
+      if (resto > 0) { var x = Math.min(l.total - 1 - l.desc, resto); if (x > 0) { l.desc += x; resto -= x; } }
+      l.liq = l.total - l.desc;
+      l.custo = temCusto(l.p) ? l.p.custo * l.q : null;
+      l.margem = l.custo === null || !l.liq ? null : (l.liq - l.custo) * 100 / l.liq;
+    });
+    c.verCusto = souCeo() && ls.some(function (l) { return temCusto(l.p); });
+    if (ls.length && ls.every(function (l) { return temCusto(l.p); })) {
+      c.custo = ls.reduce(function (a, l) { return a + l.custo; }, 0);
+      c.lucro = c.final - c.custo;
+      c.margem = c.final ? c.lucro * 100 / c.final : null;
+      c.margemCad = bruto ? (bruto - c.custo) * 100 / bruto : null;
+    }
+    c.podeEmitir = ls.length && !c.falta && !c.acimaLimite;
+    return c;
+  }
+  /** quadro da diferença: total do cadastro × valor cobrado, desconto, total da nota e margem */
+  function quadroDiferenca(c) {
+    if (!c.ls.length) return '';
+    var out = '';
+    if (c.alvo) {
+      out += '<div class="summary"><span>Produtos pelo preço K11</span><b>' + money(c.bruto) + '</b></div>' +
+        '<div class="summary"><span>' + (S.maq ? 'Passou na maquininha' : 'Valor cobrado') + '</span><b>' + money(c.alvo) + '</b></div>';
+      if (c.falta) {
+        out += '<div class="nf-dif bad">A maquininha tem <b>' + money(c.falta) + '</b> a mais que o cupom. Falta pôr produto (ou o preço K11 do cadastro está baixo).</div>';
+      } else if (c.desc) {
+        out += '<div class="nf-dif ' + (c.acimaLimite ? 'bad' : 'warn') + '">Dar desconto de <b>' + money(c.desc) + '</b> (' + pct(c.pctDesc) + ') na nota' +
+          (c.acimaLimite ? '<br>Passa de ' + S.maxPct + '%: confira o valor e os produtos.' : '') + '</div>';
+      } else {
+        out += '<div class="nf-dif ok">✓ Bate com o valor cobrado. Sem desconto.</div>';
+      }
+    }
+    out += '<div class="nf-total"><span>Total da nota</span><b>' + money(c.final) + '</b></div>';
+    if (c.verCusto) {
+      if (c.custo === null) {
+        out += '<p class="tiny muted">Margem: falta o custo de algum produto (Preços e margem › Editar).</p>';
+      } else {
+        out += '<div class="nf-margem' + (c.lucro < 0 ? ' bad' : '') + '"><span>Custo <b>' + money(c.custo) + '</b></span><span>Lucro <b>' + money(c.lucro) + '</b></span>' +
+          '<span>Margem <b>' + pct(c.margem) + '</b>' + (c.desc ? ' <small>(sem desconto ' + pct(c.margemCad) + ')</small>' : '') + '</span></div>' +
+          (c.lucro < 0 ? '<p class="nf-troco bad">⚠️ Venda abaixo do custo.</p>' : '');
+      }
+    }
+    return out;
+  }
   function somar(id, d) {
     var p = produto(id);
     if (!p) throw new Error('Produto fora da lista do cupom.');
@@ -191,7 +329,7 @@
     var n = S.ultima;
     if (!n) return '';
     return '<section class="panel nf-ok"><div><span class="eyebrow">✅ NFC-e autorizada</span><h3>Nº ' + esc(n.numero || '—') + ' · série ' + esc(n.serie || '—') +
-      ' · ' + money(n.total) + '</h3><p class="tiny muted">' + esc(PAG_TXT[n.pagamento] || n.pagamento) +
+      ' · ' + money(n.total) + '</h3><p class="tiny muted">' + (n.desconto ? 'desconto ' + money(n.desconto) + ' · ' : '') + esc(PAG_TXT[n.pagamento] || n.pagamento) +
       (n.troco ? ' · <b>troco ' + money(n.troco) + '</b>' : '') + ' · ' + horaDe(n.autorizada_em || n.criado_em) +
       ' · pode cancelar até ' + horaDe(n.cancelar_ate) + '</p></div><div class="nf-acoes">' +
       linkExterno(n.danfe, '🖨️ Abrir cupom para imprimir', 'button small') +
@@ -201,20 +339,27 @@
 
   function telaNova() {
     if (!S.cfg && !S.erro) return avisosConfig() + '<section class="panel"><p class="muted">Carregando os produtos da K11…</p></section>';
-    var termo = semAcentoBusca(S.busca), ls = linhas(), total = totalCupom();
+    var termo = semAcentoBusca(S.busca), c = conta(), ls = c.ls, total = c.final;
     var lista = (S.prods || []).filter(function (p) {
       return !termo || semAcentoBusca(p.nome + ' ' + p.categoria).indexOf(termo) >= 0 || p.ean.indexOf(termo.replace(/\D/g, '') || '§') >= 0;
     });
     var proc = (S.h.notas || []).filter(function (n) { return n.status === 'processando'; }).length;
     var rec = S.pag === 'dinheiro' && S.recebido ? cents(S.recebido) : 0;
     var troco = rec > total ? rec - total : 0;
+    var maqSel = S.maq && maqPorId(S.maq);
+    // barra da diferença em cima da lista: vai mudando a cada produto que entra
+    var barra = !c.alvo ? '' : '<div class="nf-barra' + (c.falta ? ' bad' : c.desc ? (c.acimaLimite ? ' bad' : ' warn') : ' ok') + '">' +
+      '<span>' + (maqSel ? 'Maquininha' : 'Cobrado') + ' <b>' + money(c.alvo) + '</b></span><span>Cupom <b>' + money(c.bruto) + '</b></span>' +
+      '<span>' + (!ls.length ? 'Passe os produtos' : c.falta ? 'Falta <b>' + money(c.falta) + '</b> em produtos' : c.desc ? 'Desconto <b>' + money(c.desc) + '</b>' : '✓ Bateu') + '</span></div>';
     var esquerda = '<section class="panel stack nf-prod"><div class="nf-cab"><h3>Produtos com código de barras</h3>' +
       button(S.carregando ? 'Atualizando…' : '↻ Atualizar', '', 'mini-btn', 'data-nf="recarregar"' + (S.carregando ? ' disabled' : '')) + '</div>' +
+      barra +
       '<label class="field">Leitor de código de barras<input id="nfBip" class="nf-bip" inputmode="numeric" autocomplete="off" placeholder="Passe o leitor ou digite o código e aperte Enter"></label>' +
       '<label class="field">Buscar pelo nome<input id="nfBusca" type="search" autocomplete="off" value="' + esc(S.busca) + '" placeholder="Ex.: Skol, Coca, gelo"></label>' +
       '<div class="nf-lista">' + (lista.length ? lista.map(function (p) {
-        var q = S.cart[p.id] || 0;
+        var q = S.cart[p.id] || 0, mg = souCeo() ? margemCadastro(p) : null;
         return '<div class="nf-item' + (p.pronto ? '' : ' off') + '"><div class="nf-nome"><b>' + esc(p.nome) + '</b><small>' + money(p.preco) +
+          (mg !== null ? ' · margem ' + pct(mg) : '') +
           ' · cód. ' + esc(p.ean) + (p.estoque === null || p.estoque === undefined ? '' : ' · K11: ' + p.estoque + ' un.') +
           (p.pronto ? '' : ' · <span class="nf-falta">falta ' + esc(p.falta.join(', ')) + '</span>') + '</small></div>' +
           '<div class="nf-qtd">' + button('−', '', 'mini-btn', 'data-nf="menos" data-id="' + esc(p.id) + '"' + (q ? '' : ' disabled') + ' aria-label="Tirar 1 ' + esc(p.nome) + '"') +
@@ -223,25 +368,34 @@
       listaSemCodigo() +
       '<p class="tiny muted">Cigarro e isqueiro não saem na nota da K11.</p></section>';
 
+    var campoValor = maqSel
+      ? '<div class="nf-maq-sel"><span>💳 Venda da maquininha · ' + horaDe(maqSel.recebido_em) + (FORMA_MAQ[maqSel.forma] ? ' · ' + FORMA_MAQ[maqSel.forma] : '') +
+        '<b>' + money(maqSel.valor) + '</b></span>' + button('Soltar', '', 'mini-btn', 'data-nf="maq-soltar" title="Fazer a nota sem ligar a esta venda"') + '</div>'
+      : '<label class="field">Valor que passou na maquininha (ou combinado com o cliente)<input id="nfValor" inputmode="decimal" autocomplete="off" value="' + esc(S.valor) +
+        '" placeholder="Ex.: 47,00 · vazio = preço do cadastro"></label>';
     var direita = '<section class="panel stack nf-cupom"><h3>Cupom</h3>' +
       (proc ? notice('⏳ Há ' + proc + ' nota(s) <b>processando</b>. Confira no Histórico antes de emitir de novo a mesma venda.', 'red') : '') +
+      campoValor +
       (ls.length ? ls.map(function (l) {
-        return '<div class="nf-linha"><span>' + l.q + ' × ' + esc(l.p.nome) + '<small>' + money(l.p.preco) + ' cada</small></span><span class="nf-linha-d"><b>' + money(l.total) + '</b>' +
+        var info = money(l.p.preco) + ' cada' +
+          (l.desc ? ' · desconto ' + money(l.desc) + ' → <b>' + money(l.liq) + '</b>' : '') +
+          (c.verCusto ? (l.custo === null ? ' · sem custo' : ' · custo ' + money(l.p.custo) + ' · margem <b class="' + (l.margem < 0 ? 'red-text' : '') + '">' + pct(l.margem) + '</b>') : '');
+        return '<div class="nf-linha"><span>' + l.q + ' × ' + esc(l.p.nome) + '<small>' + info + '</small></span><span class="nf-linha-d"><b>' + money(l.total) + '</b>' +
           button('−', '', 'mini-btn', 'data-nf="menos" data-id="' + esc(l.p.id) + '"') + button('+', '', 'mini-btn', 'data-nf="mais" data-id="' + esc(l.p.id) + '"') + '</span></div>';
       }).join('') : '<p class="muted tiny">Passe o leitor ou toque em “+” nos produtos.</p>') +
-      '<div class="nf-total"><span>Total</span><b>' + money(total) + '</b></div>' +
+      quadroDiferenca(c) + (ls.length ? '' : '<div class="nf-total"><span>Total</span><b>' + money(0) + '</b></div>') +
       '<div class="nf-pags" role="radiogroup" aria-label="Forma de pagamento">' + PAG.map(function (x) {
         return '<button type="button" role="radio" aria-checked="' + (S.pag === x[0]) + '" class="' + (S.pag === x[0] ? 'on' : '') + '" data-nf="pag" data-v="' + x[0] + '">' + x[1] + '</button>';
       }).join('') + '</div>' +
       (S.pag === 'dinheiro' ? '<label class="field">Dinheiro recebido (opcional, para o troco)<input id="nfRecebido" inputmode="decimal" autocomplete="off" value="' + esc(S.recebido) + '" placeholder="Ex.: 50,00"></label>' +
         (rec ? (rec < total ? '<p class="nf-troco bad">Faltam ' + money(total - rec) + '</p>' : '<p class="nf-troco">Troco: <b>' + money(troco) + '</b></p>') : '') : '') +
-      (S.pag === 'debito' || S.pag === 'credito' ? '<p class="tiny muted">Passe na maquininha primeiro e confira se o valor é o mesmo do total.</p>' : '') +
+      ((S.pag === 'debito' || S.pag === 'credito') && !c.alvo ? '<p class="tiny muted">Passe na maquininha primeiro e confira se o valor é o mesmo do total. Se passou outro valor, escreva acima.</p>' : '') +
       '<label class="field">CPF ou CNPJ na nota (só se o cliente pedir)<input id="nfCpf" inputmode="numeric" autocomplete="off" value="' + esc(S.cpf) + '" placeholder="Só números"></label>' +
-      '<div class="form-actions">' + button('🧾 Emitir NFC-e', '', 'button', 'data-nf="emitir"' + (ls.length && S.cfg && S.cfg.pronto ? '' : ' disabled')) +
-      (ls.length ? button('Limpar', '', 'button dark', 'data-nf="limpar"') : '') + '</div>' +
+      '<div class="form-actions">' + button('🧾 Emitir NFC-e', '', 'button', 'data-nf="emitir"' + (c.podeEmitir && S.cfg && S.cfg.pronto ? '' : ' disabled')) +
+      (ls.length || c.alvo ? button('Limpar', '', 'button dark', 'data-nf="limpar"') : '') + '</div>' +
       '<p class="tiny muted">⏰ A nota sai com a data e a hora da emissão. Emita antes da mercadoria sair do balcão.</p></section>';
 
-    return avisosConfig() + cartaoUltima() + '<div class="two-column nf-grid">' + esquerda + direita + '</div>';
+    return avisosConfig() + cartaoUltima() + painelMaq() + '<div class="two-column nf-grid">' + esquerda + direita + '</div>';
   }
   /* produtos da K11 ainda sem código de barras: o CEO cadastra aqui mesmo, passando o leitor */
   function listaSemCodigo() {
@@ -295,7 +449,7 @@
         id: uid(), code: 'B11-' + String(DB.fiscalSeq).padStart(5, '0'),
         created: new Date(quando).toLocaleString('pt-BR', { timeZone: 'America/Cuiaba' }), dateKey: diaDe(quando),
         origin: 'balcao', unit: 'k11', delivery: 'retirada', payment: pag[2], customer: null, lines: lines, needs: needs,
-        total: n.total, fee: 0, status: 'retirado', sellerId: u.id || null, shiftId: null, driverId: null,
+        total: n.total, discount: n.desconto || 0, fee: 0, status: 'retirado', sellerId: u.id || null, shiftId: null, driverId: null,
         approvedBy: n.emitida_por || u.name || 'CEO', canceledBy: null,
         fiscal: {
           status: 'emitido', forma: n.pagamento, tPag: pag[1], cpf: n.cpf || '',
@@ -406,9 +560,11 @@
       (n.status === 'processando' ? button('Conferir agora', '', 'mini-btn', 'data-nf="conferir" data-id="' + esc(n.id) + '"') : '') +
       button(aberto ? 'Fechar detalhes' : 'Detalhes', '', 'mini-btn', 'data-nf="detalhes" data-id="' + esc(n.id) + '" aria-expanded="' + !!aberto + '"');
     var det = !aberto ? '' : '<div class="nf-det">' +
-      '<table class="data-table"><tr><th>Produto</th><th>Qtd</th><th>Unit.</th><th>Total</th></tr>' + (n.itens || []).map(function (i) {
-        return '<tr><td>' + esc(i.nome) + '<br><small class="muted">cód. ' + esc(i.ean || '') + ' · NCM ' + esc(i.ncm || '') + '</small></td><td>' + i.q + '</td><td>' + money(i.preco) + '</td><td>' + money(i.total) + '</td></tr>';
+      '<table class="data-table"><tr><th>Produto</th><th>Qtd</th><th>Unit.</th><th>Total</th>' + (n.desconto ? '<th>Desconto</th><th>Na nota</th>' : '') + '</tr>' + (n.itens || []).map(function (i) {
+        return '<tr><td>' + esc(i.nome) + '<br><small class="muted">cód. ' + esc(i.ean || '') + ' · NCM ' + esc(i.ncm || '') + '</small></td><td>' + i.q + '</td><td>' + money(i.preco) + '</td><td>' + money(i.total) + '</td>' +
+          (n.desconto ? '<td>' + money(i.desconto || 0) + '</td><td>' + money(i.total - (i.desconto || 0)) + '</td>' : '') + '</tr>';
       }).join('') + '</table>' +
+      (n.desconto ? '<p class="tiny">Preço do cadastro ' + money(n.total_bruto) + ' · desconto <b>' + money(n.desconto) + '</b> · valor da nota <b>' + money(n.total) + '</b></p>' : '') +
       '<p class="tiny">Pagamento: <b>' + esc(PAG_TXT[n.pagamento] || n.pagamento) + '</b>' + (n.recebido ? ' · recebido ' + money(n.recebido) + ' · troco ' + money(n.troco || 0) : '') +
       (n.cpf ? ' · CPF/CNPJ ' + esc(n.cpf) : ' · consumidor sem CPF') + '</p>' +
       '<p class="tiny">Emitida por <b>' + esc(n.emitida_por || '—') + '</b> em ' + esc(new Date(n.criado_em).toLocaleString('pt-BR', { timeZone: 'America/Cuiaba' })) +
@@ -421,22 +577,22 @@
       '<span class="pill ' + s[1] + '">' + s[0] + '</span></div>' +
       '<p class="nf-itens">' + esc(itens) + '</p>' +
       ((n.status === 'recusada' || n.status === 'erro') && n.mensagem ? '<p class="nf-motivo">' + esc(n.mensagem) + '</p>' : '') +
-      '<div class="nf-nota-pe"><span>' + esc(PAG_TXT[n.pagamento] || n.pagamento) + (n.troco ? ' · troco ' + money(n.troco) : '') + ' · ' + esc(n.emitida_por || '') + '</span><b>' + money(n.total) + '</b></div>' +
+      '<div class="nf-nota-pe"><span>' + esc(PAG_TXT[n.pagamento] || n.pagamento) + (n.troco ? ' · troco ' + money(n.troco) : '') + (n.desconto ? ' · desconto ' + money(n.desconto) : '') + ' · ' + esc(n.emitida_por || '') + '</span><b>' + money(n.total) + '</b></div>' +
       '<div class="nf-acoes">' + acoes + '</div>' + det + '</article>';
   }
 
   async function excelHist() {
     var lista = filtradas();
     if (!lista.length) throw new Error('Nenhuma nota para exportar.');
-    var cab = ['Data', 'Hora', 'Número', 'Série', 'Situação', 'Pagamento', 'Valor', 'Troco', 'CPF/CNPJ', 'Itens', 'Chave de acesso', 'Emitida por', 'Cancelada em', 'Motivo / mensagem'];
+    var cab = ['Data', 'Hora', 'Número', 'Série', 'Situação', 'Pagamento', 'Valor', 'Desconto', 'Troco', 'CPF/CNPJ', 'Itens', 'Chave de acesso', 'Emitida por', 'Cancelada em', 'Motivo / mensagem'];
     var rows = [cab.map(function (t) { return H(t); })].concat(lista.slice().reverse().map(function (n) {
       return [diaDe(n.criado_em).split('-').reverse().join('/'), horaDe(n.criado_em), n.numero || '', n.serie || '', (SIT[n.status] || [n.status])[0],
-        PAG_TXT[n.pagamento] || n.pagamento, M(n.total), M(n.troco || 0), n.cpf || '', (n.itens || []).map(function (i) { return i.q + 'x ' + i.nome; }).join(' / '),
+        PAG_TXT[n.pagamento] || n.pagamento, M(n.total), M(n.desconto || 0), M(n.troco || 0), n.cpf || '', (n.itens || []).map(function (i) { return i.q + 'x ' + i.nome; }).join(' / '),
         n.chave || '', n.emitida_por || '', n.cancelada_em ? new Date(n.cancelada_em).toLocaleString('pt-BR', { timeZone: 'America/Cuiaba' }) : '',
         n.status === 'cancelada' ? (n.justificativa || '') : (n.status === 'autorizada' ? '' : (n.mensagem || ''))];
     }));
     var p = periodo();
-    await buildXlsx([{ name: 'Relação NFC-e K11', rows: rows, freeze: 1, widths: [11, 7, 9, 6, 13, 11, 11, 9, 16, 50, 50, 18, 18, 40] }], 'K11-NFCe-' + p[0] + '_a_' + p[1] + '.xlsx');
+    await buildXlsx([{ name: 'Relação NFC-e K11', rows: rows, freeze: 1, widths: [11, 7, 9, 6, 13, 11, 11, 10, 9, 16, 50, 50, 18, 18, 40] }], 'K11-NFCe-' + p[0] + '_a_' + p[1] + '.xlsx');
   }
 
   /** planilha no formato do "Fechamento K11" (colunas Produto e Vendido): só notas autorizadas do período */
@@ -459,9 +615,11 @@
 
   /* ---------------- janelas: emitir e cancelar ---------------- */
   function abrirEmitir() {
-    var ls = linhas(), total = totalCupom();
+    var c = conta(), ls = c.ls, total = c.final;
     if (!ls.length) throw new Error('Adicione produtos ao cupom.');
     if (!S.cfg || !S.cfg.pronto) throw new Error('A emissão ainda não está configurada no Supabase.');
+    if (c.falta) throw new Error('O valor cobrado é ' + money(c.falta) + ' maior que os produtos do cupom. Falta pôr produto.');
+    if (c.acimaLimite) throw new Error('Desconto acima de ' + S.maxPct + '% do total: confira o valor cobrado e os produtos.');
     var rec = S.pag === 'dinheiro' && S.recebido ? cents(S.recebido) : 0;
     if (rec && rec < total) throw new Error('O dinheiro recebido é menor que o total.');
     var doc = digits(S.cpf);
@@ -470,8 +628,12 @@
     popup('Emitir NFC-e da K11',
       '<form id="nfEmitirForm" class="stack" autocomplete="off">' +
       (S.cfg.ambiente !== 'producao' ? notice('Ambiente de <b>teste</b>: a nota não tem valor fiscal.') : '') +
-      '<div class="nf-resumo">' + ls.map(function (l) { return '<div class="nf-linha"><span>' + l.q + ' × ' + esc(l.p.nome) + '</span><b>' + money(l.total) + '</b></div>'; }).join('') +
-      '<div class="nf-total"><span>Total</span><b>' + money(total) + '</b></div>' +
+      '<div class="nf-resumo">' + ls.map(function (l) {
+        return '<div class="nf-linha"><span>' + l.q + ' × ' + esc(l.p.nome) + (l.desc ? '<small>' + money(l.total) + ' − desconto ' + money(l.desc) + '</small>' : '') + '</span><b>' + money(l.liq) + '</b></div>';
+      }).join('') +
+      (c.desc ? '<div class="summary"><span>Preço do cadastro</span><b>' + money(c.bruto) + '</b></div><div class="summary"><span>Desconto na nota</span><b>− ' + money(c.desc) + '</b></div>' : '') +
+      '<div class="nf-total"><span>Total da nota</span><b>' + money(total) + '</b></div>' +
+      (S.maq && maqPorId(S.maq) ? '<p class="tiny">💳 Ligada à venda da maquininha das ' + horaDe(maqPorId(S.maq).recebido_em) + '.</p>' : '') +
       '<p class="tiny">Pagamento: <b>' + esc(PAG_TXT[S.pag]) + '</b>' + (rec ? ' · recebido ' + money(rec) + ' · troco <b>' + money(rec - total) + '</b>' : '') +
       (doc ? ' · CPF/CNPJ na nota' : ' · sem CPF') + '</p></div>' +
       campoSenha('O CEO digita aqui') +
@@ -500,10 +662,13 @@
     var btn = document.getElementById('nfEmitirBtn');
     S.enviando = true; if (btn) { btn.disabled = true; btn.textContent = 'Emitindo na Sefaz…'; } msgModal('');
     try {
+      var alvo = valorAlvo();
       var j = await api('emitir', {
         chave: S.chave,
         itens: linhas().map(function (l) { return { id: l.p.id, q: l.q }; }),
         pagamento: S.pag,
+        valor: alvo || undefined,
+        maquininha_id: S.maq || undefined,
         recebido: S.pag === 'dinheiro' && S.recebido ? cents(S.recebido) : undefined,
         cpf: digits(S.cpf) || undefined,
         senha: senha
@@ -513,9 +678,10 @@
       if (n && n.status === 'autorizada') {
         if (registrarVenda(n)) save();
         closeModal();
-        S.ultima = n; S.cart = {}; S.recebido = ''; S.cpf = ''; S.chave = null;
+        S.ultima = n; S.cart = {}; S.recebido = ''; S.cpf = ''; S.chave = null; S.valor = ''; S.maq = null;
         toast('✅ NFC-e nº ' + (n.numero || '') + ' autorizada.');
         rerender();
+        carregarMaq(true);
         setTimeout(function () { var b = document.getElementById('nfBip'); if (b) b.focus(); }, 60);
         return;
       }
@@ -604,6 +770,7 @@
   function tela() {
     if (!podeUsar()) return notice('Somente o gerente e o CEO usam o cupom fiscal da K11.');
     carregarInicio(false);
+    if (S.m.vendas === null && !S.m.carregando) carregarMaq(false);
     if (S.aba === 'hist') carregarHist(false);
     else if (!S.h.notas && !S.h.carregando) carregarHist(false);
     return '<div class="nf">' + topo() + (S.aba === 'hist' ? telaHist() : telaNova()) + '</div>';
@@ -697,7 +864,23 @@
       if (a === 'recarregar') { carregarInicio(true); return; }
       if (a === 'mais') { somar(id, 1); rerender(); return; }
       if (a === 'menos') { somar(id, -1); rerender(); return; }
-      if (a === 'limpar') { S.cart = {}; S.recebido = ''; S.cpf = ''; mexeu(); rerender(); return; }
+      if (a === 'limpar') { S.cart = {}; S.recebido = ''; S.cpf = ''; S.valor = ''; S.maq = null; mexeu(); rerender(); return; }
+      if (a === 'maq-recarregar') { carregarMaq(true); return; }
+      if (a === 'maq-todas') { S.m.verTodas = !S.m.verTodas; rerender(); return; }
+      if (a === 'maq-usar') {
+        usarMaq(id); rerender(); window.scrollTo({ top: 0 });
+        setTimeout(function () { var x = document.getElementById('nfBip'); if (x) x.focus(); }, 40);
+        return;
+      }
+      if (a === 'maq-soltar') { S.maq = null; mexeu(); rerender(); return; }
+      if (a === 'maq-ignorar' || a === 'maq-voltar') {
+        b.disabled = true;
+        var jm = await api('maquininha_ignorar', { id: id, voltar: a === 'maq-voltar' });
+        S.m.vendas = jm.vendas || []; S.m.erro = '';
+        if (S.maq === id) { S.maq = null; S.valor = ''; mexeu(); }
+        toast(a === 'maq-voltar' ? 'Venda voltou para "sem nota".' : 'Venda ignorada (não precisa de nota).');
+        rerender(); return;
+      }
       if (a === 'pag') { S.pag = PAG_TXT[v] ? v : 'dinheiro'; mexeu(); rerender(); return; }
       if (a === 'emitir') { abrirEmitir(); return; }
       if (a === 'fechar-ultima') { S.ultima = null; rerender(); setTimeout(function () { var x = document.getElementById('nfBip'); if (x) x.focus(); }, 40); return; }
@@ -747,6 +930,7 @@
     if (t.id === 'nfBusca') { S.busca = t.value; rerender(); return; }
     if (t.id === 'nfHistBusca') { S.h.busca = t.value; rerender(); return; }
     if (t.id === 'nfRecebido') { S.recebido = t.value; mexeu(); clearTimeout(S.tRec); S.tRec = setTimeout(rerender, 400); return; }
+    if (t.id === 'nfValor') { S.valor = t.value; mexeu(); clearTimeout(S.tVal); S.tVal = setTimeout(rerender, 400); return; }
     if (t.id === 'nfCpf') { S.cpf = t.value; mexeu(); return; }
   }, true);
 
@@ -771,6 +955,13 @@
     if (id === 'nfEmitirForm') { e.preventDefault(); e.stopImmediatePropagation(); enviarEmissao(f); return; }
     if (id === 'nfCancelarForm') { e.preventDefault(); e.stopImmediatePropagation(); enviarCancelamento(f); return; }
   }, true);
+
+  /* vendas novas da maquininha: confere a cada 20 s enquanto o cupom fiscal está na tela */
+  setInterval(function () {
+    if (document.hidden || !document.querySelector('.nf') || !podeUsar()) return;
+    if (document.getElementById('nfEmitirForm') || document.getElementById('nfCancelarForm')) return;   // janela aberta
+    carregarMaq(false);
+  }, 20000);
 
   /* contagem regressiva do prazo de cancelamento */
   setInterval(function () {

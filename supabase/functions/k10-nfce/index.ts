@@ -16,15 +16,26 @@
 //   NFCE_TRIBUTACAO               opcional: "produto" (padrão: tabela fiscal, CSOSN 500/CFOP 5405/PIS 08 + CEST) ou "simples" (CSOSN 102/CFOP 5102)
 //   NFCE_ORIGENS                  opcional: sites que podem chamar a função (padrão: k10delivery.com.br)
 //   K10_SERVICE_KEY               opcional: chave secreta (sb_secret_...) se a SUPABASE_SERVICE_ROLE_KEY não funcionar
+//   MAQUININHA_SEGREDO            opcional: senha longa (20+ letras/números) que o script do Gmail usa para mandar
+//                                 os valores da maquininha Sicredi da K11 (tabela k10_maquininha)
 //
 // Ações (POST com JSON { acao: ... }):
 //   papel      → { papel, nome } de quem está logado (qualquer pessoa ativa da equipe)
-//   inicio     → configuração + produtos da K11 que têm código de barras
-//   emitir     → { chave, itens:[{id,q}], pagamento, recebido?, cpf?, senha } emite a NFC-e
+//   inicio     → configuração + produtos da K11 que têm código de barras (o custo só vai para o CEO)
+//   emitir     → { chave, itens:[{id,q}], pagamento, valor?, maquininha_id?, recebido?, cpf?, senha } emite a NFC-e
+//                valor = quanto o cliente pagou (ex.: o que passou na maquininha). Se for menor que o preço K11
+//                do cadastro, a diferença vira desconto na nota (rateado entre os itens), até 30% do total.
 //   consultar  → { id } confere na Focus uma nota que ficou "processando"
 //   cancelar   → { id, motivo, senha } cancela em até 30 minutos
 //   historico  → { de, ate } notas do período (datas AAAA-MM-DD, horário de Cuiabá)
 //   equipe_gerente → { login, nome, senha? } (só CEO) libera alguém como gerente (com senha, cria o login também)
+//   maquininha_lista    → vendas da maquininha (últimos 3 dias) com a situação: sem nota, com nota, ignorada
+//   maquininha_ignorar  → { id, voltar? } tira (ou devolve) uma venda da lista de "sem nota"
+//   maquininha_registrar → { vendas:[{origem_id, valor, forma?, detalhe?, recebido_em?}] } chamada pelo script do
+//                          Gmail, sem login, com o cabeçalho x-k10-segredo = MAQUININHA_SEGREDO
+//   notas_drive          → { dias? } (mesmo segredo) notas autorizadas/canceladas que ainda não estão no Drive,
+//                          com o XML, para o script salvar na pasta K10 do Google Drive
+//   notas_drive_ok       → { salvas:[{id,status}] } (mesmo segredo) marca as notas que o script já salvou
 
 const SB_URL = (Deno.env.get('SUPABASE_URL') || '').replace(/\/+$/, '');
 
@@ -68,6 +79,8 @@ const ORIGENS = (Deno.env.get('NFCE_ORIGENS') || 'https://k10delivery.com.br,htt
   .split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean);
 
 const PRAZO_CANCELAR_MIN = 30;
+const MAX_DESCONTO_PCT = 30;              // desconto maior que isso na nota é quase sempre valor digitado errado
+const SEGREDO_MAQ = (Deno.env.get('MAQUININHA_SEGREDO') || '').trim();
 const MAX_FALHAS_SENHA = 5;
 const BLOQUEIO_MIN = 15;
 const TEXTO_HOMOLOGACAO = 'NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL';
@@ -186,6 +199,9 @@ async function banco(caminho: string, op: Opcoes = {}): Promise<any> {
   try { j = texto ? JSON.parse(texto) : null; } catch (_) { j = null; }
   if (!r.ok) {
     const msg = String((j && (j.message || j.hint)) || r.status);
+    if (/k10_maquininha|drive_salvo/.test(msg) && /(does not exist|schema cache|não existe)/i.test(msg)) {
+      throw new Falha(503, 'Falta criar a tabela da maquininha: rode o arquivo supabase/k10_maquininha.sql no SQL Editor do Supabase.', { sem_tabela: true });
+    }
     if (/k10_nfce/.test(msg) && /(does not exist|schema cache|não existe)/i.test(msg)) {
       throw new Falha(503, 'Falta criar as tabelas das notas: rode o arquivo supabase/k10_nfce.sql no SQL Editor do Supabase.');
     }
@@ -251,6 +267,7 @@ async function conferirSenhaCeo(p: Pessoa, senha: unknown) {
 type Produto = {
   id: string; nome: string; categoria: string; preco: number; estoque: number | null;
   ean: string; ncm: string; cest: string; csosn: string; cfop: string; pis: string; origem: string;
+  custo: number | null;                    // custo de compra (centavos) · só vai para o CEO
   pronto: boolean; falta: string[];
 };
 
@@ -301,7 +318,8 @@ async function produtosK11(): Promise<{ lista: Produto[]; porId: Map<string, Pro
     }
     const origem = /^[0-8]$/.test(String(f.origem ?? '')) ? String(f.origem) : (ncm.startsWith('220830') ? '2' : '0');
     const estoque = pr.stock11 === null || pr.stock11 === undefined ? null : Math.round(Number(pr.stock11));
-    lista.push({ id, nome, categoria, preco, estoque, ean, ncm, cest, csosn, cfop, pis, origem, pronto: !falta.length, falta });
+    const custo = typeof pr.cost === 'number' && Number.isFinite(pr.cost) && pr.cost >= 0 ? Math.round(pr.cost) : null;
+    lista.push({ id, nome, categoria, preco, estoque, ean, ncm, cest, csosn, cfop, pis, origem, custo, pronto: !falta.length, falta });
   }
   lista.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   semCodigoLista.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
@@ -337,6 +355,8 @@ function urlFocus(caminho: unknown): string | null {
 function paraSite(n: any) {
   const autorizada = n.autorizada_em ? new Date(n.autorizada_em).getTime() : 0;
   const limite = autorizada ? autorizada + PRAZO_CANCELAR_MIN * 60000 : 0;
+  const itens = Array.isArray(n.itens) ? n.itens : [];
+  const desconto = itens.reduce((s: number, i: any) => s + (Number(i?.desconto) || 0), 0);
   return {
     id: n.id,
     ambiente: n.ambiente,
@@ -345,6 +365,8 @@ function paraSite(n: any) {
     serie: n.serie,
     chave: n.chave,
     total: n.total,
+    desconto,                                   // centavos de desconto na nota (0 = preço do cadastro)
+    total_bruto: n.total + desconto,            // total pelo preço K11 do cadastro
     pagamento: n.pagamento,
     recebido: n.recebido,
     troco: n.troco,
@@ -448,6 +470,168 @@ async function aplicarResposta(nota: any, http: number, j: any, rede: boolean) {
   return await atualizar(nota.id, { status: 'erro', mensagem: mensagemFocus(j) });
 }
 
+/* ---------------- desconto na nota ----------------
+   Reparte o desconto entre os itens, proporcional ao valor de cada um (o último fica com o resto
+   dos centavos). Nenhum item fica com valor zero. Grava em cada item: desconto e liquido. */
+function ratearDesconto(itens: any[], desconto: number) {
+  const bruto = itens.reduce((s, it) => s + it.total, 0);
+  let resto = desconto;
+  itens.forEach((it, i) => {
+    let d = i === itens.length - 1 ? resto : Math.floor(desconto * it.total / bruto);
+    d = Math.max(0, Math.min(d, it.total - 1));
+    it.desconto = d;
+    resto -= d;
+  });
+  for (const it of itens) {                    // sobra de centavos (item que bateu no limite)
+    if (resto <= 0) break;
+    const x = Math.min(it.total - 1 - it.desconto, resto);
+    if (x > 0) { it.desconto += x; resto -= x; }
+  }
+  if (resto > 0) throw new Falha(400, 'Desconto grande demais para estes produtos.');
+  for (const it of itens) it.liquido = it.total - it.desconto;
+}
+
+/* ---------------- vendas da maquininha Sicredi (lidas do Gmail) ---------------- */
+const FORMAS_MAQ = ['credito', 'debito', 'pix'];
+
+async function buscarMaquininha(id: unknown) {
+  const s = String(id || '');
+  if (!/^[0-9a-f-]{36}$/i.test(s)) throw new Falha(400, 'Venda da maquininha inválida.');
+  const r = await banco('k10_maquininha?select=*&id=eq.' + q(s));
+  if (!Array.isArray(r) || !r[0]) throw new Falha(404, 'Venda da maquininha não encontrada. Atualize a lista.');
+  return r[0];
+}
+
+/** situação da venda olhando a nota ligada: sem nota, processando, com nota (autorizada) ou ignorada */
+async function estadoMaquininha(m: any, notas?: Map<string, any>): Promise<string> {
+  if (m.status === 'ignorada') return 'ignorada';
+  if (!m.nota_id) return 'pendente';
+  let n = notas ? notas.get(m.nota_id) : null;
+  if (!notas) { const r = await banco('k10_nfce?select=id,status,numero&id=eq.' + q(m.nota_id)); n = Array.isArray(r) ? r[0] : null; }
+  if (!n) return 'pendente';
+  if (n.status === 'autorizada') return 'com_nota';
+  if (n.status === 'processando') return 'processando';
+  return 'pendente';                           // recusada, erro ou cancelada: precisa de nota de novo
+}
+
+async function maquininhaLista() {
+  const desde = new Date(Date.now() - 3 * 864e5).toISOString();
+  const r = await banco('k10_maquininha?select=*&recebido_em=gte.' + q(desde) + '&order=recebido_em.desc&limit=200');
+  const lista = Array.isArray(r) ? r : [];
+  const ids = [...new Set(lista.map((m: any) => m.nota_id).filter(Boolean))];
+  const notas = new Map<string, any>();
+  if (ids.length) {
+    const ns = await banco('k10_nfce?select=id,status,numero&id=in.(' + ids.map(q).join(',') + ')');
+    for (const n of Array.isArray(ns) ? ns : []) notas.set(n.id, n);
+  }
+  const vendas = [];
+  for (const m of lista) {
+    const estado = await estadoMaquininha(m, notas);
+    const n = m.nota_id ? notas.get(m.nota_id) : null;
+    vendas.push({
+      id: m.id, valor: m.valor, forma: m.forma || '', detalhe: m.detalhe || '', recebido_em: m.recebido_em,
+      estado, nota_numero: estado === 'com_nota' && n ? n.numero : null, marcado_por: m.marcado_por || null,
+    });
+  }
+  return { vendas, ligada: !!SEGREDO_MAQ };
+}
+
+async function maquininhaIgnorar(p: Pessoa, b: any) {
+  const m = await buscarMaquininha(b.id);
+  const voltar = b.voltar === true;
+  if (!voltar && (await estadoMaquininha(m)) === 'com_nota') throw new Falha(400, 'Essa venda já tem nota.');
+  await banco('k10_maquininha?id=eq.' + q(m.id), {
+    method: 'PATCH', prefer: 'return=minimal',
+    body: { status: voltar ? 'pendente' : 'ignorada', marcado_por: p.nome, atualizado_em: agoraIso() },
+  });
+  return maquininhaLista();
+}
+
+/** o script do Gmail/Drive não tem login no portal: entra só com o segredo MAQUININHA_SEGREDO */
+async function conferirSegredoScript(req: Request) {
+  if (SEGREDO_MAQ.length < 20) throw new Falha(503, 'Cadastre o secret MAQUININHA_SEGREDO (20 letras/números ou mais) na função k10-nfce.');
+  const enviado = String(req.headers.get('x-k10-segredo') || '');
+  if (!enviado || !(await iguais(enviado, SEGREDO_MAQ))) throw new Falha(401, 'Segredo da maquininha incorreto.');
+}
+
+/** chamada pelo script do Gmail (sem login): grava os valores lidos dos e-mails da maquininha */
+async function maquininhaRegistrar(req: Request, b: any) {
+  await conferirSegredoScript(req);
+  const vendas = Array.isArray(b.vendas) ? b.vendas.slice(0, 50) : [];
+  const linhas: any[] = [];
+  for (const v of vendas) {
+    const origem = String(v?.origem_id || '');
+    const valor = Math.round(Number(v?.valor));
+    if (!/^[\w.:@<>+=-]{6,200}$/.test(origem)) continue;
+    if (!Number.isInteger(valor) || valor < 1 || valor > 1000000) continue;
+    const forma = FORMAS_MAQ.includes(String(v?.forma)) ? String(v.forma) : null;
+    const quando = new Date(String(v?.recebido_em || ''));
+    const ok = !isNaN(quando.getTime()) && quando.getTime() > Date.now() - 7 * 864e5 && quando.getTime() < Date.now() + 600000;
+    linhas.push({
+      origem_id: origem, valor, forma,
+      detalhe: String(v?.detalhe || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 140) || null,
+      recebido_em: ok ? quando.toISOString() : agoraIso(),
+    });
+  }
+  if (linhas.length) {
+    await banco('k10_maquininha?on_conflict=origem_id', {
+      method: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal', body: linhas,
+    });
+  }
+  return { ok: true, recebidas: vendas.length, gravadas: linhas.length };
+}
+
+/** chamada pelo script do Drive (sem login): notas autorizadas/canceladas que ainda não foram salvas na
+ *  pasta K10 do Google Drive (coluna drive_salvo diferente da situação), com o XML oficial. */
+async function notasParaDrive(req: Request, b: any) {
+  await conferirSegredoScript(req);
+  const dias = Math.min(Math.max(Math.round(Number(b.dias) || 7), 1), 31);
+  const desde = new Date(Date.now() - dias * 864e5).toISOString();
+  const r = await banco('k10_nfce?select=id,numero,serie,chave,status,ambiente,total,itens,pagamento,criado_em,autorizada_em,cancelada_em,justificativa,' +
+    'caminho_xml,caminho_danfe,caminho_xml_cancelamento,drive_salvo&status=in.(autorizada,cancelada)&criado_em=gte.' + q(desde) + '&order=criado_em.asc&limit=2000');
+  const pendentes = (Array.isArray(r) ? r : []).filter((n: any) => n.drive_salvo !== n.status);
+  const lote = pendentes.slice(0, 15);
+  const notas = [];
+  for (const n of lote) {
+    const itens = Array.isArray(n.itens) ? n.itens : [];
+    notas.push({
+      id: n.id, numero: n.numero, serie: n.serie, chave: n.chave, status: n.status, ambiente: n.ambiente,
+      total: n.total, desconto: itens.reduce((s: number, i: any) => s + (Number(i?.desconto) || 0), 0),
+      pagamento: n.pagamento, criado_em: n.criado_em, autorizada_em: n.autorizada_em, cancelada_em: n.cancelada_em,
+      justificativa: n.justificativa, danfe: n.caminho_danfe,
+      itens: itens.map((i: any) => ({ nome: i.nome, q: i.q, preco: i.preco, total: i.total, desconto: i.desconto || 0 })),
+      xml: await baixarFocus(n.caminho_xml),
+      xml_cancelamento: n.status === 'cancelada' ? await baixarFocus(n.caminho_xml_cancelamento) : null,
+    });
+  }
+  return { notas, restam: pendentes.length - lote.length };
+}
+
+/** o script avisa quais notas já estão no Drive: b.salvas = [{ id, status }] */
+async function notasDriveOk(req: Request, b: any) {
+  await conferirSegredoScript(req);
+  const salvas = (Array.isArray(b.salvas) ? b.salvas : []).slice(0, 50);
+  let marcadas = 0;
+  for (const s of salvas) {
+    const id = String(s?.id || ''), st = String(s?.status || '');
+    if (!/^[0-9a-f-]{36}$/i.test(id) || !['autorizada', 'cancelada'].includes(st)) continue;
+    await banco('k10_nfce?id=eq.' + q(id) + '&status=eq.' + q(st), { method: 'PATCH', prefer: 'return=minimal', body: { drive_salvo: st } });
+    marcadas++;
+  }
+  return { ok: true, marcadas };
+}
+
+/** baixa um arquivo da Focus NFe (XML) com o token; null se não vier */
+async function baixarFocus(url: string | null): Promise<string | null> {
+  if (!url || !/^https:\/\/(api|homologacao)\.focusnfe\.com\.br\//.test(url)) return null;
+  try {
+    const r = await fetch(url, { headers: FOCUS_TOKEN ? { Authorization: 'Basic ' + btoa(FOCUS_TOKEN + ':') } : {}, signal: AbortSignal.timeout(20000) });
+    if (!r.ok) return null;
+    const t = await r.text();
+    return t.trim().startsWith('<') ? t : null;
+  } catch (_) { return null; }
+}
+
 /* ---------------- ações ---------------- */
 async function emitir(p: Pessoa, b: any) {
   const cfg = configuracao();
@@ -496,6 +680,35 @@ async function emitir(p: Pessoa, b: any) {
   }
   if (!(total > 0)) throw new Falha(400, 'Total inválido.');
   if (total > 1000000) throw new Falha(400, 'Total acima de R$ 10.000,00: confira as quantidades.');
+  const totalBruto = total;
+
+  // venda da maquininha (lida do e-mail): a nota tem que sair com o mesmo valor
+  let maq: any = null;
+  if (b.maquininha_id) {
+    maq = await buscarMaquininha(b.maquininha_id);
+    const estado = await estadoMaquininha(maq);
+    if (estado === 'com_nota' || estado === 'processando') throw new Falha(409, 'Essa venda da maquininha já tem nota. Atualize a lista.');
+    if (b.valor === undefined || b.valor === null || b.valor === '') b.valor = maq.valor;
+    if (Math.round(Number(b.valor)) !== maq.valor) {
+      throw new Falha(400, `O valor da nota tem que ser o mesmo da maquininha (R$ ${reais(maq.valor).replace('.', ',')}).`);
+    }
+  }
+
+  // valor cobrado menor que o preço do cadastro: a diferença vira desconto na nota
+  let desconto = 0;
+  if (b.valor !== undefined && b.valor !== null && b.valor !== '') {
+    const valor = Math.round(Number(b.valor));
+    if (!Number.isInteger(valor) || valor < 1) throw new Falha(400, 'Valor cobrado inválido.');
+    if (valor > totalBruto) {
+      throw new Falha(400, `O valor cobrado (R$ ${reais(valor).replace('.', ',')}) é maior que os produtos do cupom (R$ ${reais(totalBruto).replace('.', ',')}). Falta pôr produto no cupom.`);
+    }
+    desconto = totalBruto - valor;
+    if (desconto * 100 > totalBruto * MAX_DESCONTO_PCT) {
+      throw new Falha(400, `Desconto de R$ ${reais(desconto).replace('.', ',')} passa de ${MAX_DESCONTO_PCT}% do total. Confira o valor cobrado e os produtos.`);
+    }
+  }
+  ratearDesconto(itens, desconto);
+  total = totalBruto - desconto;
 
   let recebido: number | null = null, troco = 0;
   if (pagamento === 'dinheiro' && b.recebido !== undefined && b.recebido !== null && b.recebido !== '') {
@@ -527,6 +740,15 @@ async function emitir(p: Pessoa, b: any) {
       return { nota: paraSite(again[0]), repetida: true };
     }
     throw e;
+  }
+  // liga a venda da maquininha a esta nota (se a nota for recusada, a venda volta para "sem nota")
+  if (maq) {
+    try {
+      await banco('k10_maquininha?id=eq.' + q(maq.id), {
+        method: 'PATCH', prefer: 'return=minimal',
+        body: { nota_id: nota.id, status: 'pendente', marcado_por: p.nome, atualizado_em: agoraIso() },
+      });
+    } catch (e) { console.error('k10-nfce maquininha', e instanceof Error ? e.message : e); }   // não segura a nota
   }
 
   // 2) monta a NFC-e
@@ -562,6 +784,7 @@ async function emitir(p: Pessoa, b: any) {
         valor_bruto: reais(it.total),
         icms_origem: it.origem,
       };
+      if (it.desconto > 0) linha.valor_desconto = reais(it.desconto);
       if (TRIBUTACAO === 'produto') {
         linha.cfop = it.cfop;
         linha.icms_situacao_tributaria = it.csosn;
@@ -727,15 +950,7 @@ async function xmlsDasNotas(b: any) {
   if (!ids.length) return { xmls: [] };
   const linhas = await banco('k10_nfce?select=id,numero,serie,chave,status,ambiente,caminho_xml,caminho_xml_cancelamento&id=in.(' + ids.map(q).join(',') + ')');
   const notas = (Array.isArray(linhas) ? linhas : []).filter((n: any) => n.caminho_xml);
-  const baixar = async (url: string | null) => {
-    if (!url || !/^https:\/\/(api|homologacao)\.focusnfe\.com\.br\//.test(url)) return null;
-    try {
-      const r = await fetch(url, { headers: FOCUS_TOKEN ? { Authorization: 'Basic ' + btoa(FOCUS_TOKEN + ':') } : {}, signal: AbortSignal.timeout(20000) });
-      if (!r.ok) return null;
-      const t = await r.text();
-      return t.trim().startsWith('<') ? t : null;
-    } catch (_) { return null; }
-  };
+  const baixar = baixarFocus;
   const saida: any[] = [];
   for (let i = 0; i < notas.length; i += 6) {
     const lote = notas.slice(i, i + 6);
@@ -757,6 +972,11 @@ Deno.serve(async (req: Request) => {
     if (Number(req.headers.get('content-length') || 0) > 65536) throw new Falha(413, 'Pedido grande demais.');
     const b = await req.json().catch(() => ({}));
     const acao = String(b?.acao || '');
+    // o script do Gmail não tem login no portal: entra só com o segredo da maquininha
+    if (acao === 'maquininha_registrar') return responder(req, 200, await maquininhaRegistrar(req, b));
+    if (acao === 'script_ping') { await conferirSegredoScript(req); return responder(req, 200, { ok: true }); }
+    if (acao === 'notas_drive') return responder(req, 200, await notasParaDrive(req, b));
+    if (acao === 'notas_drive_ok') return responder(req, 200, await notasDriveOk(req, b));
     const p = await quemChama(req);
 
     if (acao === 'papel') return responder(req, 200, { papel: p.papel, nome: p.nome });
@@ -774,9 +994,14 @@ Deno.serve(async (req: Request) => {
         config: configuracao(),
         sem_codigo: semCodigo,
         sem_codigo_lista: semCodigoLista,
-        produtos: lista.map(({ csosn: _a, cfop: _b, pis: _c, origem: _d, ...resto }) => resto),
+        // custo de compra só para o CEO (o gerente vê a diferença e o desconto, não a margem)
+        produtos: lista.map(({ csosn: _a, cfop: _b, pis: _c, origem: _d, custo, ...resto }) =>
+          p.papel === 'admin' ? { ...resto, custo } : resto),
+        desconto_max_pct: MAX_DESCONTO_PCT,
       });
     }
+    if (acao === 'maquininha_lista') return responder(req, 200, await maquininhaLista());
+    if (acao === 'maquininha_ignorar') return responder(req, 200, await maquininhaIgnorar(p, b));
     if (acao === 'emitir') return responder(req, 200, await emitir(p, b));
     if (acao === 'consultar') return responder(req, 200, await consultar(b));
     if (acao === 'cancelar') return responder(req, 200, await cancelar(p, b));

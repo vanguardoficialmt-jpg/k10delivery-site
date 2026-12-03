@@ -87,3 +87,31 @@
 .nf-semcod-ean{width:170px;min-height:38px;border-radius:10px;border:1px dashed #2ec0ff;background:#0f1428;color:#fff;padding:6px 10px;font-size:14px;letter-spacing:.5px}
 .nf-mes{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap}
 .nf-mes .field{max-width:220px}
+
+/* 02/12/2026 · vendas da maquininha Sicredi (Gmail) + diferença, desconto e margem no cupom */
+.nf-maq{border:2px solid #2ec0ff!important;background:#0d1a2e!important}
+.nf-maq-n{display:inline-block;margin-left:4px;padding:2px 10px;border-radius:999px;background:#2ec0ff;color:#06121f;font-size:13px;font-weight:900}
+.nf-maq-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 6px;border-bottom:1px solid #1f3350;border-radius:10px}
+.nf-maq-item.on{background:#12324a}
+.nf-maq-item>span:first-child{display:grid;gap:2px}
+.nf-maq-item b{font-size:18px;color:#fff}
+.nf-maq-item small{font-size:11px;color:var(--muted)}
+.nf-maq-usar{background:#2ec0ff!important;color:#06121f!important;border-color:#2ec0ff!important;font-weight:900}
+.nf-maq-usando{font-size:13px!important;color:#a7ffcd!important}
+.nf-maq-sel{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:12px;background:#12324a;border:1px solid #2ec0ff}
+.nf-maq-sel span{display:grid;gap:2px;font-size:12px;color:#cfe9ff}
+.nf-maq-sel b{font-size:20px;color:#fff}
+.nf-barra{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 12px;padding:10px 12px;border-radius:12px;font-size:13px;position:sticky;top:86px;z-index:3}
+.nf-barra b{font-size:15px}
+.nf-barra.ok{background:#123d29;color:#a7ffcd;border:1px solid #2a7a52}
+.nf-barra.warn{background:#4a3712;color:#ffe29f;border:1px solid #8a6a22}
+.nf-barra.bad{background:#4a1620;color:#ffb4bd;border:1px solid #9b2c3c}
+.nf-dif{padding:9px 12px;border-radius:10px;font-size:14px;line-height:1.35}
+.nf-dif.ok{background:#123d29;color:#a7ffcd}
+.nf-dif.warn{background:#4a3712;color:#ffe29f}
+.nf-dif.bad{background:#4a1620;color:#ffb4bd}
+.nf-margem{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 12px;padding:9px 12px;border-radius:10px;background:#161c33;border:1px solid #2c3352;font-size:13px}
+.nf-margem b{color:#fff}
+.nf-margem small{color:var(--muted)}
+.nf-margem.bad{border-color:#9b2c3c}
+.nf-cupom .summary{font-size:14px}

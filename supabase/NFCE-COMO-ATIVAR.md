@@ -69,7 +69,9 @@ A pasta `supabase/` **não** vai para a Hostinger.
 ## Regras que o sistema garante
 
 - Cigarro e isqueiro nunca saem na nota da K11 (nem aparecem na lista).
-- Preço é o **preço K11** do cadastro; o site não consegue mudar valor da nota.
+- Preço é o **preço K11** do cadastro. Se o cliente pagou menos (ex.: R$ 47,00 na maquininha e R$ 48,00 no
+  cadastro), a diferença sai como **desconto** na nota, até 30% do total. A nota nunca sai acima do cadastro.
+  Vendas da maquininha Sicredi lidas do Gmail: veja `MAQUININHA-SICREDI-COMO-ATIVAR.md`.
 - Senha do CEO errada 5 vezes: emitir e cancelar ficam bloqueados por 15 minutos para aquele usuário.
 - Cancelar só até **30 minutos** depois da autorização, com motivo e senha do CEO.
 - A mesma venda enviada duas vezes (internet caiu, toque duplo) não vira duas notas.
