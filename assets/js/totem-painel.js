@@ -22,7 +22,12 @@
   var SB = window.K10_SB || {};
   var FN = (window.K10_TOTEM && window.K10_TOTEM.url) || (String(SB.url || '').replace(/\/+$/, '') + '/functions/v1/k10-totem');
   var PAGINA_TOTEM = 'totem-4cfcdb9833.html';
-  var FORMA = { pix: '⚡ Pix', debito: '💳 Débito', credito: '💳 Crédito', dinheiro: '💵 Dinheiro' };
+  var FORMA = { pix: '⚡ Pix', debito: '💳 Débito', credito: '💳 Crédito', dinheiro: '💵 Dinheiro', fiado: '📒 Fiado', misto: '🔀 Dividido' };
+  /** forma da venda; a dividida (03/12/2026) mostra as partes: "🔀 Pix R$ 20,00 + Débito R$ 30,00" */
+  function formaP(c) {
+    if (c && c.forma === 'misto' && c.pagamentos && c.pagamentos.length) return '🔀 ' + c.pagamentos.map(function (x) { return String(FORMA[x.forma] || x.forma).replace(/^\S+\s/, '') + ' ' + brl(x.valor); }).join(' + ');
+    return FORMA[c && c.forma] || (c && c.forma) || '';
+  }
   var SIT = {
     aguardando: ['Aguardando', 'warning'], cancelando: ['Cancelando', 'warning'], pago: ['Pago', 'ok'], falhou: ['Não aprovado', 'bad'],
     cancelado: ['Cancelado', 'bad'], expirado: ['Tempo esgotado', 'bad'], verificar: ['Verificar', 'warning']
@@ -92,7 +97,7 @@
   /* ---------------- cartões ---------------- */
   function itensHtml(c) { return '<ul class="tp-itens">' + (c.itens || []).map(function (i) { return '<li><b>' + i.q + '×</b> ' + esc(i.nome) + '</li>'; }).join('') + '</ul>'; }
   function cartaoPago(c) {
-    return '<article class="tp-card"><div class="tp-card-top"><span class="tp-cod">' + esc(c.codigo) + '</span><span class="tp-card-info"><b>' + brl(c.total) + '</b><small>' + esc(FORMA[c.forma] || c.forma) + ' · pago ' + esc(ha(c.pago_em || c.criado_em)) + '</small></span></div>' +
+    return '<article class="tp-card"><div class="tp-card-top"><span class="tp-cod">' + esc(c.codigo) + '</span><span class="tp-card-info"><b>' + brl(c.total) + '</b><small>' + esc(formaP(c)) + ' · pago ' + esc(ha(c.pago_em || c.criado_em)) + '</small></span></div>' +
       itensHtml(c) + '<button type="button" class="tp-entregue" data-tp="entregue" data-id="' + esc(c.id) + '">✅ Entregue ao cliente</button></article>';
   }
   function cartaoDinheiro(c) {
@@ -227,8 +232,8 @@
       (T.recentes.length ? '<div class="table-wrap"><table class="data-table"><tr><th>Pedido</th><th>Hora</th><th>Pagamento</th><th>Total</th><th>Situação</th><th>Entrega</th></tr>' +
         T.recentes.map(function (c) {
           var s = SIT[c.status] || [c.status, 'warning'];
-          if (c.status === 'aguardando') s = c.forma === 'dinheiro' ? ['A receber no balcão', 'warning'] : ['Na maquininha', 'warning'];
-          return '<tr><td><b>' + esc(c.codigo) + '</b></td><td>' + hora(c.criado_em) + '</td><td>' + esc(FORMA[c.forma] || c.forma) + '</td><td>' + brl(c.total) + '</td>' +
+          if (c.status === 'aguardando') s = c.forma === 'dinheiro' ? ['A receber no balcão', 'warning'] : c.travado ? ['Falta receber ' + brl(c.falta || 0), 'warning'] : ['Na maquininha', 'warning'];
+          return '<tr><td><b>' + esc(c.codigo) + '</b></td><td>' + hora(c.criado_em) + '</td><td>' + esc(formaP(c)) + '</td><td>' + brl(c.total) + '</td>' +
             '<td><span class="pill ' + s[1] + '">' + esc(s[0]) + '</span>' + (c.mensagem && c.status !== 'pago' ? '<br><small class="muted">' + esc(c.mensagem) + '</small>' : '') + '</td>' +
             '<td>' + (c.entregue_em ? '✅ ' + hora(c.entregue_em) + (c.entregue_por ? ' · ' + esc(c.entregue_por) : '') : c.status === 'pago' ? '⏳ falta entregar' : '—') + '</td></tr>';
         }).join('') + '</table></div>' : '');
@@ -247,17 +252,21 @@
         '<div class="kpi"><small>Diferença no dinheiro</small><b class="tp-dif-v ' + (soma.dif === 0 ? 'zero' : soma.dif > 0 ? 'mais' : 'menos') + '">' + (soma.dif > 0 ? '+' : '') + brl(soma.dif) + '</b></div></div>' +
         '<div class="table-wrap"><table class="data-table tp-rel"><tr><th>Caixa</th><th>Abertura</th><th>Fechamento</th><th>Pix</th><th>Débito</th><th>Crédito</th><th>Dinheiro</th><th>Total</th><th>Troco inicial</th><th>Devia ter</th><th>Contado</th><th>Diferença</th><th></th></tr>' +
         l.map(function (cx) {
-          var r = cx.resumo || {}, f = r.formas || {}, aberto = !cx.fechado_em;
+          var r = cx.resumo || {}, f = r.formas || {}, aberto = !cx.fechado_em, naGaveta = r.conferencia === 'na_gaveta';
+          // gaveta da loja (03/12/2026): quem fechou antes não conta; o último conta a gaveta de todos
+          var devia = brl(r.esperado_dinheiro) + (r.gaveta_caixas && r.gaveta_caixas.length > 1 ? '<br><small class="muted">gaveta: ' + esc(r.gaveta_caixas.map(function (x) { return x.nome; }).join(' + ')) + '</small>' : '');
+          var contadoTd = aberto ? '—' : naGaveta ? '<small class="muted">ficou na gaveta</small>' : brl(r.contado);
+          var difTd = naGaveta && !aberto ? '<small class="muted">' + (r.gaveta_contada_por ? 'contada por ' + esc(r.gaveta_contada_por) + (r.gaveta_conferencia ? ' (' + esc(r.gaveta_conferencia) + ')' : '') : 'falta contar a gaveta') + '</small>' : dif(r.diferenca || 0, aberto);
           var linha = '<tr><td><b>' + esc(NOME_LOJA[cx.loja] || 'K10') + '</b><br><small class="muted">' + esc(quemCaixa(cx)) + '</small></td><td>' + dataHora(cx.aberto_em) + '<br><small class="muted">' + esc(cx.aberto_por || '') + '</small></td><td>' + (aberto ? '<span class="pill warning">Aberto</span>' : dataHora(cx.fechado_em) + '<br><small class="muted">' + esc(cx.fechado_por || '') + '</small>') + '</td>' +
             ['pix', 'debito', 'credito', 'dinheiro'].map(function (k) { return '<td>' + brl((f[k] || {}).total || 0) + '</td>'; }).join('') +
-            '<td><b>' + brl(r.total) + '</b></td><td>' + brl(r.troco_inicial) + '</td><td>' + brl(r.esperado_dinheiro) + '</td><td>' + (aberto ? '—' : brl(r.contado)) + '</td><td>' + dif(r.diferenca || 0, aberto) + '</td>' +
+            '<td><b>' + brl(r.total) + '</b></td><td>' + brl(r.troco_inicial) + '</td><td>' + devia + '</td><td>' + contadoTd + '</td><td>' + difTd + '</td>' +
             '<td><button type="button" class="link-btn" data-tp="vendas" data-id="' + esc(cx.id) + '">' + (T.abertos[cx.id] ? 'ocultar' : 'vendas') + '</button></td></tr>';
           if (cx.observacao) linha += '<tr class="tp-obs"><td colspan="13">📝 ' + esc(cx.observacao) + '</td></tr>';
           if (T.abertos[cx.id]) {
             var v = T.vendas[cx.id];
             linha += '<tr class="tp-vendas"><td colspan="13">' + (!v ? 'Carregando…' : !v.length ? 'Nenhuma venda.' : '<table class="data-table"><tr><th>Pedido</th><th>Hora</th><th>Pagamento</th><th>Itens</th><th>Total</th><th>Situação</th><th>Recebeu / entregou</th></tr>' + v.map(function (c) {
               var s = SIT[c.status] || [c.status, 'warning'];
-              return '<tr><td><b>' + esc(c.codigo) + '</b></td><td>' + hora(c.criado_em) + '</td><td>' + esc(FORMA[c.forma] || c.forma) + '</td><td>' + esc((c.itens || []).map(function (i) { return i.q + '× ' + i.nome; }).join(', ')) + '</td><td>' + brl(c.total) + '</td><td><span class="pill ' + s[1] + '">' + esc(s[0]) + '</span></td><td>' + esc(c.recebido_por || c.entregue_por || '—') + '</td></tr>';
+              return '<tr><td><b>' + esc(c.codigo) + '</b></td><td>' + hora(c.criado_em) + '</td><td>' + esc(formaP(c)) + '</td><td>' + esc((c.itens || []).map(function (i) { return i.q + '× ' + i.nome; }).join(', ')) + '</td><td>' + brl(c.total) + '</td><td><span class="pill ' + s[1] + '">' + esc(s[0]) + '</span></td><td>' + esc(c.recebido_por || c.entregue_por || '—') + '</td></tr>';
             }).join('') + '</table>') + '</td></tr>';
           }
           return linha;
@@ -276,7 +285,7 @@
       var r = cx.resumo || {}, f = r.formas || {};
       return [NOME_LOJA[cx.loja] || 'K10', quemCaixa(cx), dataHora(cx.aberto_em), cx.aberto_por || '', cx.fechado_em ? dataHora(cx.fechado_em) : 'aberto', cx.fechado_por || '',
         M((f.pix || {}).total || 0), M((f.debito || {}).total || 0), M((f.credito || {}).total || 0), M((f.dinheiro || {}).total || 0), M(r.total || 0), r.vendas || 0,
-        M(r.troco_inicial || 0), M(r.esperado_dinheiro || 0), cx.fechado_em ? M(r.contado || 0) : '', cx.fechado_em ? M(r.diferenca || 0) : '', cx.observacao || ''];
+        M(r.troco_inicial || 0), M(r.esperado_dinheiro || 0), cx.fechado_em ? (r.conferencia === 'na_gaveta' ? 'ficou na gaveta' : M(r.contado || 0)) : '', cx.fechado_em && r.conferencia !== 'na_gaveta' ? M(r.diferenca || 0) : '', cx.observacao || ''];
     }));
     await buildXlsx([{ name: 'Caixas do totem', rows: rows, freeze: 1, widths: [8, 22, 15, 16, 15, 16, 11, 11, 11, 11, 13, 8, 12, 16, 11, 11, 40] }], 'K10-caixas-' + T.mes + (T.relLoja ? '-' + T.relLoja : '') + '.xlsx');
   }

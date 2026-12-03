@@ -112,9 +112,19 @@
     return { c: c, falta: falta };
   }
   function vazio() { return { n: 0, total: 0, recebido: 0, fiado: 0, nFiado: 0, custo: 0, lucro: 0, lucroFiado: 0, falta: 0, desc: 0, formas: {} }; }
+  /** venda dividida no balcão (03/12/2026): payments = [{forma, valor}] */
+  function partes(o) { return Array.isArray(o.payments) && o.payments.length ? o.payments : null; }
   function somar(g, o) {
-    var c = custoPedido(o), t = Number(o.total) || 0, f = fiado(o), l = t - c.c;
+    var c = custoPedido(o), t = Number(o.total) || 0, f = fiado(o), l = t - c.c, pts = partes(o);
     g.n++; g.total += t; g.custo += c.c; g.lucro += l; g.falta += c.falta; g.desc += Number(o.discount) || 0;
+    if (pts) {
+      // cada parte na sua forma; a parte do fiado conta como "no fiado" (com o lucro proporcional)
+      var fv = pts.reduce(function (a, p) { return a + (p.forma === 'fiado' ? Number(p.valor) || 0 : 0); }, 0);
+      if (fv) { g.fiado += fv; g.nFiado++; g.lucroFiado += t ? Math.round(l * fv / t) : 0; }
+      g.recebido += t - fv;
+      pts.forEach(function (p) { var k = FORMAS[p.forma] ? p.forma : 'outro'; g.formas[k] = (g.formas[k] || 0) + (Number(p.valor) || 0); });
+      return;
+    }
     if (f) { g.fiado += t; g.nFiado++; g.lucroFiado += l; } else g.recebido += t;
     var fm = forma(o); g.formas[fm] = (g.formas[fm] || 0) + t;
   }

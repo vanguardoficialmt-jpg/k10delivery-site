@@ -1,4 +1,5 @@
 // K10 Delivery · função k10-totem (Supabase Edge Function) · 30/11/2026 · maquininha da K11 em 02/12/2026
+// 03/12/2026: pagamento dividido no balcão (forma 'misto': Pix + cartão + dinheiro + fiado na mesma venda)
 //
 // Autoatendimento da K10 e da K11.
 //   - Totem (tablet de autoatendimento da K10, usuário "totem"): o cliente escolhe, paga na maquininha
@@ -33,14 +34,20 @@
 // Ações (POST com JSON { acao: ... }):
 //   papel       → quem está usando, loja(s) e modo (totem ou balcão)
 //   inicio      → { loja? } produtos da loja, caixa, maquininha, desconto máximo
-//   cobrar      → { chave, loja?, itens:[{id,q}] | comanda_id, forma: pix|debito|credito|dinheiro|fiado,
+//   cobrar      → { chave, loja?, itens:[{id,q}] | comanda_id, forma: pix|debito|credito|dinheiro|fiado|misto,
+//                   pagamentos?:[{forma,valor}] (misto: venda dividida, 2 a 6 partes que somam o total),
 //                   manual?, recebido?, desconto?:{valor|pct, motivo}, autoriza?:{login,senha},
 //                   acrescimo?:{valor|pct, motivo, senha}, fiado_cliente_id?, autoriza_fiado?:{login,senha} }
 //   foto        → { loja, imagem (base64 JPEG), tipo } produtos e quantidades reconhecidos na foto (Gemini)
 //   minha_senha → { atual, nova } o próprio funcionário troca a senha (obrigatório depois da senha provisória)
-//   situacao / desistir → { id } cobrança na maquininha
+//   situacao / desistir → { id } cobrança na maquininha (na dividida, desistir cancela só a parte da maquininha)
+//   misto_parte  → { id, forma, manual?, recebido?, fiado_cliente_id?, autoriza_fiado? } venda dividida parada:
+//                  recebe o que falta de outro jeito (ou tenta de novo na maquininha)
+//   misto_cancelar → { id } cancela a venda dividida parada (com parte paga, fica "verificar" com o que devolver)
 //   avisos      → pedidos do totem esperando no balcão (portal)                  (admin, driver)
 //   caixa_ver / caixa_abrir / caixa_fechar → caixa do totem (portal e tablet) ou, com { modo:'balcao', loja },
+//                 o caixa do funcionário com a GAVETA DA LOJA compartilhada (03/12/2026: o dinheiro de todos soma;
+//                 quem fecha antes não conta, o último conta a gaveta inteira),
 //                 o caixa do próprio funcionário. Fechar pede a senha sempre. O CEO fecha qualquer caixa com { id }.
 //   entregue / receber / cancelar_dinheiro → pedidos do totem no balcão
 //   comandas, comanda_abrir {loja,nome}, comanda_itens {id,versao,itens}, comanda_renomear {id,nome},
@@ -104,8 +111,12 @@ const FORMAS: Record<string, { tipo: string; nome: string }> = {
   credito: { tipo: 'credit_card', nome: 'Crédito' },
   dinheiro: { tipo: '', nome: 'Dinheiro' },          // pago no balcão, sem maquininha
   fiado: { tipo: '', nome: 'Fiado' },                // só no balcão, com cliente cadastrado
+  misto: { tipo: '', nome: 'Dividido' },             // 03/12/2026: só no balcão, em partes (extras.pagamentos)
 };
 const FORMAS_CAIXA = ['pix', 'debito', 'credito', 'dinheiro', 'fiado'];
+// pagamento dividido (03/12/2026): cada parte tem forma e valor; Pix/débito/crédito passam uma de cada vez na maquininha
+const FORMAS_MAQ = ['pix', 'debito', 'credito'];
+const MAX_PARTES = 6;
 const DINHEIRO_EXPIRA_H = 4;       // pedido em dinheiro do totem não pago no balcão some depois de 4 horas
 // mostrar_todos: todo o catálogo aparece no totem (inclusive tabacaria e produto desativado no site), sem conferir estoque.
 // desconto_max_pct: desconto que o funcionário dá sozinho; acima disso, só com a senha do CEO.
@@ -510,7 +521,311 @@ function paraTela(c: any) {
     acrescimo: c.acrescimo || 0, acrescimo_por: c.acrescimo_por || null, acrescimo_motivo: c.acrescimo_motivo || null,
     recebido: c.recebido ?? null, troco: c.recebido != null ? Math.max(0, c.recebido - c.total) : null,
     fiado_cliente_id: c.fiado_cliente_id || null, comanda_id: c.comanda_id || null, manual: !!(c.extras && c.extras.manual),
+    ...(c.forma === 'misto' ? infoMisto(c) : {}),
   };
+}
+
+/* ---------------- pagamento dividido (misto) ---------------- */
+/** partes da venda dividida (cópia, para mexer sem estragar o original) */
+function partesDe(c: any): any[] {
+  const l = c && c.extras && Array.isArray(c.extras.pagamentos) ? c.extras.pagamentos : [];
+  return l.map((x: any) => ({ ...x }));
+}
+/** parte cobrada na maquininha desta loja (Pix, débito ou crédito que não foi lançado à mão) */
+const naMaq = (x: any) => FORMAS_MAQ.includes(x.forma) && !x.manual;
+const somaPartes = (l: any[], f: (x: any) => boolean = () => true) => l.filter(f).reduce((a, x) => a + (Number(x.valor) || 0), 0);
+function infoMisto(c: any) {
+  const pts = partesDe(c);
+  const ativa = pts.findIndex((x) => x.status === 'aguardando');
+  const din = somaPartes(pts, (x) => x.forma === 'dinheiro');
+  return {
+    pagamentos: pts.map((x) => ({ forma: x.forma, valor: x.valor, status: x.status, manual: !!x.manual, msg: x.msg || null })),
+    parte_atual: ativa,
+    travado: !!(c.extras && c.extras.travado) && c.status === 'aguardando',
+    falta: somaPartes(pts, (x) => naMaq(x) && x.status !== 'pago'),
+    pago_maquininha: somaPartes(pts, (x) => naMaq(x) && x.status === 'pago'),
+    prazo_em: ativa >= 0 && pts[ativa].enviado_em ? new Date(new Date(pts[ativa].enviado_em).getTime() + 5 * 60000).toISOString() : null,
+    troco: c.recebido != null && din ? Math.max(0, c.recebido - din) : null,
+    historico: c.extras && Array.isArray(c.extras.historico) ? c.extras.historico.map((x: any) => ({ forma: x.forma, valor: x.valor, msg: x.msg || null })) : [],
+  };
+}
+/** quanto de cada forma entrou numa venda paga (a dividida entra por parte) */
+function formasDaVenda(c: any): { forma: string; valor: number }[] {
+  if (c.forma !== 'misto') return [{ forma: c.forma, valor: c.total }];
+  return partesDe(c).map((x) => ({ forma: String(x.forma), valor: Number(x.valor) || 0 }));
+}
+async function salvarMisto(c: any, pts: any[], campos: Record<string, unknown> = {}) {
+  const { travado, ...resto } = campos as any;
+  const extras = { ...(c.extras || {}), pagamentos: pts };
+  if (travado !== undefined) extras.travado = !!travado;
+  return await atualizar(c.id, { ...resto, extras });
+}
+/** fiado de uma parte (ou de toda a venda): confere cliente e limite; acima do limite só com a senha do CEO */
+async function checarFiado(p: Pessoa, b: any, valor: number) {
+  if (!uuidOk(b.fiado_cliente_id)) throw new Falha(400, 'Escolha o cliente do fiado.');
+  const cli = um(await banco('k10_fiado_saldos?select=*&id=eq.' + q(String(b.fiado_cliente_id))));
+  if (!cli) throw new Falha(404, 'Cliente do fiado não encontrado.');
+  let autorizado: string | null = null;
+  if (cli.bloqueado || cli.limite <= 0 || cli.saldo + valor > cli.limite) {
+    const disp = Math.max(0, cli.limite - cli.saldo);
+    const msg = cli.bloqueado ? cli.nome + ' está bloqueado no fiado.' :
+      cli.limite <= 0 ? cli.nome + ' ainda não tem limite de fiado liberado pelo CEO.' :
+      'A parte no fiado (' + brl(valor) + ') passa do limite de ' + cli.nome + ': deve ' + brl(cli.saldo) + ' de ' + brl(cli.limite) + ' (disponível ' + brl(disp) + ').';
+    if (!b.autoriza_fiado) throw new Falha(403, msg + ' Só com a senha do CEO.', { precisa_ceo: true, fiado: { saldo: cli.saldo, limite: cli.limite, disponivel: disp, bloqueado: cli.bloqueado } });
+    autorizado = (await conferirCeo(p, b.autoriza_fiado, 'fiado acima do limite')).nome;
+  }
+  return { cli, autorizado };
+}
+function recebidoDinheiro(b: any, din: number): number | null {
+  if (!din || b.recebido === undefined || b.recebido === null || b.recebido === '') return null;
+  const r = Math.round(Number(b.recebido));
+  if (!Number.isFinite(r) || r < din) throw new Falha(400, 'O dinheiro recebido é menor que a parte em dinheiro (' + brl(din) + ').');
+  if (r > din + 100000) throw new Falha(400, 'Valor recebido alto demais. Confira.');
+  return r;
+}
+
+/** venda dividida no balcão: monta as partes, confere o fiado e começa pela primeira parte da maquininha */
+async function cobrarMisto(p: Pessoa, b: any, base: Record<string, unknown>, total: number, loja: string, caixa: any, cfg: Config) {
+  const lista = Array.isArray(b.pagamentos) ? b.pagamentos : [];
+  if (lista.length < 2) throw new Falha(400, 'Para dividir, coloque pelo menos duas partes.');
+  if (lista.length > MAX_PARTES) throw new Falha(400, 'Divida em no máximo ' + MAX_PARTES + ' partes.');
+  const partes = lista.map((x: any) => {
+    const forma = String((x && x.forma) || '');
+    if (!FORMAS_CAIXA.includes(forma)) throw new Falha(400, 'Forma de pagamento inválida numa das partes.');
+    const valor = Math.round(Number(x.valor));
+    if (!Number.isFinite(valor) || valor <= 0) throw new Falha(400, 'Valor inválido numa das partes.');
+    return { forma, valor, manual: FORMAS_MAQ.includes(forma) && (!!b.manual || !!x.manual), status: 'pendente', tentativa: 0 };
+  });
+  const soma = somaPartes(partes);
+  if (soma !== total) throw new Falha(400, 'As partes somam ' + brl(soma) + ', mas a venda é ' + brl(total) + '. Confira os valores.', { soma_partes: soma, total });
+  const extra: Record<string, unknown> = {};
+  extra.recebido = recebidoDinheiro(b, somaPartes(partes, (x) => x.forma === 'dinheiro'));
+  const fiado = somaPartes(partes, (x) => x.forma === 'fiado');
+  if (fiado) {
+    const r = await checarFiado(p, b, fiado);
+    extra.fiado_cliente_id = r.cli.id;
+    extra.fiado_autorizado_por = r.autorizado;
+  }
+  const temMaq = partes.some(naMaq);
+  const maq = maqDa(cfg, loja);
+  if (temMaq) {
+    if (!maq.id || !tokenDa(loja)) throw new Falha(409, 'A maquininha da ' + NOME_LOJA[loja] + ' não está conectada. Conecte a maquininha ou marque "Já cobrei em outra maquininha".', { sem_maquininha: true });
+    await fecharAbertas(maq.id as string, caixa.id);
+  }
+  const nova = um(await banco('k10_totem_cobrancas', {
+    method: 'POST', prefer: 'return=representation',
+    body: { ...base, ...extra, terminal_id: temMaq ? maq.id : null, extras: { pagamentos: partes, travado: false } },
+  }));
+  return { cobranca: paraTela(temMaq ? await enviarParte(nova) : await concluirMisto(nova, p.nome)) };
+}
+
+/** manda para a maquininha a próxima parte que falta (uma de cada vez); sem parte pendente, conclui a venda */
+async function enviarParte(c: any): Promise<any> {
+  const pts = partesDe(c);
+  const i = pts.findIndex((x) => naMaq(x) && x.status === 'pendente');
+  if (i < 0) return pts.some((x) => x.status === 'aguardando') ? c : await concluirMisto(c);
+  const pt = pts[i], daMaq = pts.filter(naMaq), n = daMaq.indexOf(pt) + 1;
+  const temPago = pts.some((x) => naMaq(x) && x.status === 'pago');
+  const base = {
+    type: 'point',
+    external_reference: ('k10totem_' + c.codigo + '_p' + (i + 1) + '_' + String(c.id).slice(0, 8)).slice(0, 64),
+    expiration_time: EXPIRA,
+    transactions: { payments: [{ amount: reais(pt.valor) }] },
+  };
+  const corpo = {
+    ...base,
+    description: (lojaMp(c.loja) === 'k11' ? 'K11 balcao ' : 'K10 balcao ') + c.codigo + ' parte ' + n + '/' + daMaq.length,
+    config: {
+      point: { terminal_id: c.terminal_id, print_on_terminal: 'seller_ticket' },
+      ...(pt.forma === 'pix' ? {} : { payment_method: { default_type: FORMAS[pt.forma].tipo } }),
+    },
+  };
+  const chave = c.id + '-p' + i + '-' + (pt.tentativa || 0);
+  let { http, j, rede } = await mp('POST', '/v1/orders', corpo, { 'X-Idempotency-Key': chave }, c.loja);
+  if (!rede && http === 400 && /unsupported_properties|property_value|not supported/i.test(mensagemMp(j))) {
+    ({ http, j, rede } = await mp('POST', '/v1/orders', { ...base, config: { point: { terminal_id: c.terminal_id } } }, { 'X-Idempotency-Key': chave + '-s' }, c.loja));
+  }
+  if (rede || http >= 500) {
+    if (temPago) {
+      pt.msg = 'A cobrança não chegou na maquininha.';
+      return await salvarMisto(c, pts, { travado: true, mp_order_id: null, mensagem: 'A parte de ' + brl(pt.valor) + ' não chegou na maquininha. Toque em Tentar de novo.' });
+    }
+    await atualizar(c.id, { mensagem: 'Sem resposta do Mercado Pago ao enviar a cobrança.' });
+    throw new Falha(504, 'O Mercado Pago não respondeu. Toque de novo em Receber.');
+  }
+  if (http < 200 || http >= 300 || !j || !j.id) {
+    const msg = explicarErroMp(http, j);
+    console.error('k10-totem: parte recusada', http, mensagemMp(j));
+    pt.status = 'falhou'; pt.msg = msg.slice(0, 200);
+    return await falhouParte(c, pts, msg, 'falhou', { mp_status: 'erro_' + http }, true);
+  }
+  pt.status = 'aguardando'; pt.mp_order_id = String(j.id); pt.mp_status = String(j.status || 'created'); pt.enviado_em = agoraIso(); pt.msg = null;
+  return await salvarMisto(c, pts, { travado: false, mp_order_id: pt.mp_order_id, mp_status: pt.mp_status, mensagem: null });
+}
+
+/**
+ * uma parte da maquininha não passou. Sem nenhuma parte paga, a venda inteira falha (nada foi cobrado, igual a antes).
+ * Com parte já paga, a venda fica esperando o funcionário decidir como receber o que falta (ou cancelar).
+ */
+async function falhouParte(c: any, pts: any[], msg: string, final: string, base: Record<string, unknown>, lancar = false) {
+  if (!pts.some((x) => naMaq(x) && x.status === 'pago')) {
+    const f = await salvarMisto(c, pts, { ...base, travado: false, mp_order_id: null, status: final, mensagem: msg.slice(0, 300) });
+    if (lancar) throw new Falha(502, msg, { cobranca: { ...paraTela(f), mensagem: msg } });
+    return f;
+  }
+  const falta = somaPartes(pts, (x) => naMaq(x) && x.status !== 'pago');
+  return await salvarMisto(c, pts, { ...base, travado: true, mp_order_id: null, mensagem: ('Falta receber ' + brl(falta) + '. ' + msg).slice(0, 300) });
+}
+
+/** confere a parte que está na maquininha; paga, manda a próxima ou conclui */
+async function conferirMisto(c: any): Promise<any> {
+  const pts = partesDe(c);
+  const i = pts.findIndex((x) => x.status === 'aguardando');
+  if (i < 0) {
+    if (!pts.some((x) => naMaq(x) && x.status !== 'pago')) return await concluirMisto(c);
+    if (c.extras && c.extras.travado) return c;                        // esperando o funcionário
+    const idade = Date.now() - new Date(c.atualizado_em || c.criado_em).getTime();
+    if (idade < 180000) return c;
+    if (!pts.some((x) => naMaq(x) && x.status === 'pago')) {
+      return await atualizar(c.id, { status: 'falhou', mensagem: 'A cobrança não chegou na maquininha. Se o cliente pagou, confira no app do Mercado Pago.' });
+    }
+    return await salvarMisto(c, pts, { travado: true, mp_order_id: null, mensagem: 'A próxima parte não chegou na maquininha. Toque em Tentar de novo.' });
+  }
+  const pt = pts[i];
+  const { http, j, rede } = await mp('GET', '/v1/orders/' + encodeURIComponent(pt.mp_order_id), undefined, {}, c.loja);
+  if (rede || http >= 500 || !j) return c;
+  if (http === 404) {
+    pt.status = 'falhou'; pt.msg = 'A cobrança não existe mais no Mercado Pago.';
+    return await falhouParte(c, pts, pt.msg, 'falhou', { mp_status: 'not_found' });
+  }
+  if (http >= 400) return c;
+  const st = String(j.status || '');
+  const pg = j.transactions && Array.isArray(j.transactions.payments) ? j.transactions.payments[0] || {} : {};
+  const det = String(pg.status_detail || j.status_detail || '');
+  pt.mp_status = st;
+  pt.mp_detalhe = [pg.status, det].filter(Boolean).join(' · ').slice(0, 200) || null;
+  const base = { mp_status: st, mp_detalhe: pt.mp_detalhe };
+  if (st === 'processed' || (st === 'action_required' && /^(processed|accredited|approved)$/.test(String(pg.status || '')))) {
+    pt.status = 'pago'; pt.pago_em = agoraIso(); pt.msg = null;
+    const novo = await salvarMisto(c, pts, { ...base, mp_order_id: null, mensagem: null });
+    return await enviarParte(novo);                                    // a próxima parte, ou conclui a venda
+  }
+  if (st === 'failed') { pt.status = 'falhou'; pt.msg = MOTIVOS_FALHA[det] || 'Pagamento não aprovado na maquininha.'; return await falhouParte(c, pts, pt.msg, 'falhou', base); }
+  if (st === 'canceled') { pt.status = 'falhou'; pt.msg = 'Cobrança cancelada.'; return await falhouParte(c, pts, pt.msg, 'cancelado', base); }
+  if (st === 'expired') { pt.status = 'falhou'; pt.msg = 'O tempo para pagar acabou.'; return await falhouParte(c, pts, pt.msg, 'expirado', base); }
+  if (st === 'refunded') return await atualizar(c.id, { ...base, status: 'verificar', mensagem: 'Um pagamento desta venda foi devolvido no Mercado Pago. Confira com o CEO.' });
+  if (st !== String(c.mp_status || '') || pt.mp_detalhe !== (c.mp_detalhe || null)) return await salvarMisto(c, pts, base);
+  return c;
+}
+
+/** tudo da maquininha pago: dinheiro, fiado e partes à mão entram agora e a venda vira pedido (baixa o estoque) */
+async function concluirMisto(c: any, quem?: string | null): Promise<any> {
+  if (c.status === 'pago') return c.pedido_id ? c : await registrarPago(c);
+  if (c.status !== 'aguardando') return c;
+  const pts = partesDe(c);
+  if (pts.some((x) => naMaq(x) && x.status !== 'pago')) return c;
+  const agora = agoraIso(), nome = quem || c.operador_nome || c.criado_por;
+  for (const x of pts) if (x.status !== 'pago') { x.status = 'pago'; x.pago_em = agora; }
+  await banco('k10_totem_cobrancas?id=eq.' + q(c.id) + '&status=eq.aguardando', {
+    method: 'PATCH', prefer: 'return=minimal',
+    body: { extras: { ...(c.extras || {}), pagamentos: pts, travado: false }, mp_order_id: null, mensagem: null, recebido_por: nome, atualizado_em: agora },
+  });
+  if (pts.some((x) => x.forma === 'fiado')) {
+    // o limite do fiado já foi conferido (ou liberado pelo CEO) quando a venda foi montada
+    const r = await banco('rpc/k10_fiado_confirmar', { method: 'POST', body: { p_id: c.id, p_liberar_acima: true } });
+    if (!r || r.ok !== true) throw new Falha(409, 'Não deu para lançar a parte do fiado. Tente de novo.');
+  } else {
+    await banco('k10_totem_cobrancas?id=eq.' + q(c.id) + '&status=eq.aguardando', {
+      method: 'PATCH', prefer: 'return=minimal',
+      body: { status: 'pago', pago_em: agora, entregue_em: agora, entregue_por: nome, atualizado_em: agora },
+    });
+  }
+  return await registrarPago(await buscarCobranca(c.id));
+}
+
+function donoDaVenda(p: Pessoa, c: any) {
+  if (c.canal !== 'balcao') throw new Falha(400, 'Esta venda não é do balcão.');
+  if (p.papel !== 'admin' && c.operador_email !== p.email) throw new Falha(403, 'Esta venda é do caixa de ' + (c.operador_nome || 'outra pessoa') + '.');
+}
+
+/** venda dividida parada (uma parte não passou): recebe o que falta de outro jeito ou tenta de novo na maquininha */
+async function receberResto(p: Pessoa, b: any) {
+  let c = await conferir(await buscarCobranca(b.id));
+  if (c.forma !== 'misto') throw new Falha(400, 'Esta venda não é dividida.');
+  if (c.status !== 'aguardando') return { cobranca: paraTela(c) };
+  donoDaVenda(p, c);
+  const pts = partesDe(c);
+  if (pts.some((x) => x.status === 'aguardando')) throw new Falha(409, 'Uma parte ainda está na maquininha. Espere terminar ou cancele no X vermelho da maquininha.');
+  const resto = pts.filter((x) => naMaq(x) && x.status !== 'pago');
+  const falta = somaPartes(resto);
+  if (!falta) return { cobranca: paraTela(await concluirMisto(c, p.nome)) };
+  const forma = String(b.forma || '');
+  if (!FORMAS_CAIXA.includes(forma)) throw new Falha(400, 'Escolha como receber o que falta.');
+  const manual = FORMAS_MAQ.includes(forma) && !!b.manual;
+  const ficam = pts.filter((x) => !(naMaq(x) && x.status !== 'pago'));
+  const campos: Record<string, unknown> = {};
+  if (forma === 'fiado') {
+    const cliId = c.fiado_cliente_id || b.fiado_cliente_id;
+    if (c.fiado_cliente_id && b.fiado_cliente_id && b.fiado_cliente_id !== c.fiado_cliente_id) throw new Falha(409, 'Esta venda já tem fiado de outro cliente. Use o mesmo cliente.');
+    const r = await checarFiado(p, { ...b, fiado_cliente_id: cliId }, somaPartes(ficam, (x) => x.forma === 'fiado') + falta);
+    campos.fiado_cliente_id = r.cli.id;
+    if (r.autorizado) campos.fiado_autorizado_por = r.autorizado;
+  }
+  if (forma === 'dinheiro') {
+    const rec = recebidoDinheiro(b, somaPartes(ficam, (x) => x.forma === 'dinheiro') + falta);
+    if (rec !== null) campos.recebido = rec;
+  }
+  // a parte que falhou (e as que ainda não passaram) vão para o histórico e viram uma parte só
+  const hist = c.extras && Array.isArray(c.extras.historico) ? c.extras.historico.slice() : [];
+  for (const x of resto) hist.push({ forma: x.forma, valor: x.valor, status: x.status, msg: x.msg || null, mp_order_id: x.mp_order_id || null, em: agoraIso() });
+  const tentativa = Math.max(0, ...pts.map((x) => Number(x.tentativa) || 0)) + 1;
+  const nova = { forma, valor: falta, manual, status: 'pendente', tentativa };
+  const igual = !naMaq(nova) ? ficam.find((x) => x.forma === forma && !!x.manual === manual && x.status !== 'pago') : null;
+  if (igual) igual.valor += falta; else ficam.push(nova);
+  const extras = { ...(c.extras || {}), pagamentos: ficam, historico: hist.slice(-20), travado: false };
+  if (naMaq(nova)) {
+    const cfg = await lerConfig();
+    const maq = maqDa(cfg, c.loja);
+    if (!maq.id || !tokenDa(c.loja)) throw new Falha(409, 'A maquininha da ' + NOME_LOJA[lojaMp(c.loja)] + ' não está conectada. Conecte a maquininha ou marque "Já cobrei em outra maquininha".', { sem_maquininha: true });
+    await fecharAbertas(maq.id as string, c.caixa_id, c.id);
+    c = await atualizar(c.id, { ...campos, extras, terminal_id: maq.id, mp_order_id: null, mensagem: null });
+    return { cobranca: paraTela(await enviarParte(c)) };
+  }
+  c = await atualizar(c.id, { ...campos, extras, mp_order_id: null, mensagem: null });
+  return { cobranca: paraTela(await concluirMisto(c, p.nome)) };
+}
+
+/** cancela a venda dividida parada. Se já passou alguma parte na maquininha, fica "verificar" com o que devolver. */
+async function cancelarMisto(p: Pessoa, b: any) {
+  const c = await conferir(await buscarCobranca(b.id));
+  if (c.forma !== 'misto') throw new Falha(400, 'Esta venda não é dividida.');
+  if (FINAIS.includes(c.status)) return { cobranca: paraTela(c) };
+  donoDaVenda(p, c);
+  const pts = partesDe(c);
+  if (pts.some((x) => x.status === 'aguardando')) throw new Falha(409, 'Uma parte ainda está na maquininha. Cancele no X vermelho da maquininha e tente de novo.');
+  const pagos = pts.filter((x) => naMaq(x) && x.status === 'pago');
+  if (!pagos.length) return { cobranca: paraTela(await atualizar(c.id, { status: 'cancelado', mensagem: 'Venda cancelada por ' + p.nome + '.' })) };
+  const txt = pagos.map((x) => FORMAS[x.forma].nome + ' ' + brl(x.valor)).join(' + ');
+  const msg = 'Venda cancelada por ' + p.nome + ' com ' + brl(somaPartes(pagos)) + ' já pago na maquininha (' + txt + '). ' +
+    'Devolva ao cliente pelo app do Mercado Pago (Atividade › a venda › Devolver dinheiro).';
+  return { cobranca: paraTela(await atualizar(c.id, { status: 'verificar', mensagem: msg.slice(0, 300), extras: { ...(c.extras || {}), travado: false, cancelada_por: p.nome } })) };
+}
+
+/** "Cancelar" na tela da maquininha durante uma venda dividida: cancela só a parte que está na maquininha */
+async function desistirMisto(c: any) {
+  const pts = partesDe(c);
+  const i = pts.findIndex((x) => x.status === 'aguardando');
+  if (i < 0) return { cobranca: paraTela(c) };
+  const pt = pts[i];
+  const r = await mp('POST', '/v1/orders/' + encodeURIComponent(pt.mp_order_id) + '/cancel', undefined,
+    { 'X-Idempotency-Key': 'cancel-' + c.id + '-p' + i + '-' + (pt.tentativa || 0), 'x-allow-cancelable-status': 'at_terminal' }, c.loja);
+  if (r.http >= 200 && r.http < 300) {
+    await esperar(r.http === 202 ? 1500 : 400);
+    const d = await conferir(await buscarCobranca(c.id));
+    const ainda = d.status === 'aguardando' && partesDe(d).some((x) => x.status === 'aguardando');
+    return { cobranca: paraTela(d), ...(ainda ? { aviso: 'Cancelando na maquininha…' } : {}) };
+  }
+  return { cobranca: paraTela(c), aviso: 'Toque no X vermelho da maquininha para cancelar.' };
 }
 
 const FINAIS = ['pago', 'falhou', 'cancelado', 'expirado', 'verificar'];
@@ -524,6 +839,7 @@ const MOTIVOS_FALHA: Record<string, string> = {
 async function conferir(c: any): Promise<any> {
   if (c.status === 'pago') return c.pedido_id ? c : await registrarPago(c);
   if (FINAIS.includes(c.status)) return c;
+  if (c.forma === 'misto') return await conferirMisto(c);
   if (c.forma === 'dinheiro') {
     const idade = Date.now() - new Date(c.criado_em).getTime();
     return idade > DINHEIRO_EXPIRA_H * 3600000 ? await atualizar(c.id, { status: 'expirado', mensagem: 'Não foi pago no balcão.' }) : c;
@@ -611,12 +927,36 @@ function emitirCupomFiscal(_c: any) {
  * (a pessoa desistiu e começou outra). Se a maquininha está com a cobrança de OUTRO caixa
  * (o totem e o balcão usam a mesma Point), não atropela: pede para esperar.
  */
-async function fecharAbertas(terminal: string, caixaId: string) {
+async function fecharAbertas(terminal: string, caixaId: string, ignorar: string | null = null) {
   const desde = new Date(Date.now() - 30 * 60000).toISOString();
-  const abertas = await banco('k10_totem_cobrancas?select=*&forma=in.(pix,debito,credito)&status=in.(aguardando,cancelando)&terminal_id=eq.' + q(terminal) + '&criado_em=gte.' + q(desde) + '&order=criado_em.desc&limit=8');
+  const abertas = await banco('k10_totem_cobrancas?select=*&forma=in.(pix,debito,credito,misto)&status=in.(aguardando,cancelando)&terminal_id=eq.' + q(terminal) + '&criado_em=gte.' + q(desde) + '&order=criado_em.desc&limit=8');
   for (let c of Array.isArray(abertas) ? abertas : []) {
+    if (ignorar && c.id === ignorar) continue;
     c = await conferir(c);
     if (FINAIS.includes(c.status)) continue;
+    if (c.forma === 'misto') {
+      // venda dividida: com parte já paga, não some sozinha (o funcionário termina ou cancela)
+      const pts = partesDe(c), ativa = pts.find((x) => x.status === 'aguardando');
+      const pagas = pts.some((x) => naMaq(x) && x.status === 'pago');
+      if (pagas && c.caixa_id === caixaId) {
+        throw new Falha(409, 'A venda dividida ' + c.codigo + ' ainda tem ' + brl(somaPartes(pts, (x) => naMaq(x) && x.status !== 'pago')) + ' para receber. Termine ou cancele essa venda antes de começar outra.', { misto_pendente: c.id });
+      }
+      if (!ativa) { if (!pagas) await atualizar(c.id, { status: 'falhou', mensagem: 'Substituída por uma compra nova.' }); continue; }
+      if (c.caixa_id !== caixaId && Date.now() - new Date(ativa.enviado_em || c.atualizado_em).getTime() < 5 * 60000) {
+        throw new Falha(409, 'A maquininha está com outra cobrança (' + c.codigo + ', do balcão). Espere terminar ou use outra forma de pagamento.', { maquininha_ocupada: true });
+      }
+      const r = await mp('POST', '/v1/orders/' + encodeURIComponent(ativa.mp_order_id) + '/cancel', undefined,
+        { 'X-Idempotency-Key': 'cancel-' + c.id + '-p' + pts.indexOf(ativa) + '-' + (ativa.tentativa || 0), 'x-allow-cancelable-status': 'at_terminal' }, c.loja);
+      if (r.http >= 200 && r.http < 300) {
+        await esperar(r.http === 202 ? 1500 : 400);
+        c = await conferir(await buscarCobranca(c.id));
+        if (c.status === 'aguardando' && partesDe(c).some((x) => x.status === 'aguardando')) {
+          throw new Falha(409, 'A maquininha ainda está fechando a cobrança anterior (' + c.codigo + '). Espere alguns segundos e tente de novo.');
+        }
+        continue;
+      }
+      throw new Falha(409, 'A maquininha ainda está com a cobrança ' + c.codigo + ' aberta. Toque no X vermelho da maquininha para cancelar e tente de novo.');
+    }
     if (c.caixa_id !== caixaId) {
       if (Date.now() - new Date(c.criado_em).getTime() < 5 * 60000) {
         throw new Falha(409, 'A maquininha está com outra cobrança (' + c.codigo + (c.canal === 'totem' ? ', do totem' : ', do balcão') + '). Espere terminar ou use outra forma de pagamento.', { maquininha_ocupada: true });
@@ -699,11 +1039,17 @@ async function cobrar(p: Pessoa, b: any) {
   if (ja) {
     // mesma compra de novo (ex.: a internet caiu ao enviar): reenvia com a mesma chave, sem duplicar
     const c = await conferir(ja);
+    if (c.forma === 'misto') {
+      const pts = partesDe(c);
+      const parado = pts.some((x) => x.status === 'aguardando' || (naMaq(x) && x.status === 'pago')) || (c.extras && c.extras.travado);
+      if (c.status === 'aguardando' && !parado && c.terminal_id) return { cobranca: paraTela(await enviarParte(c)) };
+      return { cobranca: paraTela(c) };
+    }
     if (c.status === 'aguardando' && !c.mp_order_id && ['pix', 'debito', 'credito'].includes(c.forma) && c.terminal_id) return { cobranca: paraTela(await enviarOrdem(c)) };
     return { cobranca: paraTela(c) };
   }
   const forma = String(b.forma || '');
-  if (!FORMAS[forma]) throw new Falha(400, 'Escolha Pix, débito, crédito, dinheiro ou fiado.');
+  if (!FORMAS[forma]) throw new Falha(400, 'Escolha Pix, débito, crédito, dinheiro, fiado ou dividir.');
   const cfg = await lerConfig();
   return p.papel === 'totem' ? await cobrarTotem(p, b, chave, forma, cfg) : await cobrarBalcao(p, b, chave, forma, cfg);
 }
@@ -711,6 +1057,7 @@ async function cobrar(p: Pessoa, b: any) {
 /* ---- totem (tablet de autoatendimento da K10): igual a antes ---- */
 async function cobrarTotem(p: Pessoa, b: any, chave: string, forma: string, cfg: Config) {
   if (forma === 'fiado') throw new Falha(400, 'Fiado só no balcão.');
+  if (forma === 'misto') throw new Falha(400, 'Pagamento dividido só no balcão.');
   if (await lojaPausada()) throw new Falha(423, 'A K10 está fechada agora. Voltamos já!');
   const caixa = await caixaTotem();
   if (!caixa) throw new Falha(423, 'O caixa do totem está fechado. Peça ajuda no balcão.', { caixa_fechado: true });
@@ -760,6 +1107,9 @@ async function cobrarBalcao(p: Pessoa, b: any, chave: string, forma: string, cfg
   if (ac.acrescimo) Object.assign(base, { acrescimo: ac.acrescimo, acrescimo_motivo: ac.motivo, acrescimo_por: ac.por });
   const agora = agoraIso();
   const pagoAgora = { status: 'pago', pago_em: agora, entregue_em: agora, entregue_por: p.nome, recebido_por: p.nome };
+
+  // 03/12/2026: pagamento dividido (ex.: Pix + débito, dinheiro + fiado)
+  if (forma === 'misto') return await cobrarMisto(p, b, base, total, loja, caixa, cfg);
 
   if (forma === 'dinheiro') {
     let recebido: number | null = null;
@@ -856,6 +1206,7 @@ async function situacao(b: any) {
 async function desistir(b: any) {
   let c = await conferir(await buscarCobranca(b.id));
   if (FINAIS.includes(c.status)) return { cobranca: paraTela(c) };
+  if (c.forma === 'misto') return await desistirMisto(c);
   if (!c.mp_order_id || c.forma === 'dinheiro') return { cobranca: paraTela(await atualizar(c.id, { status: 'cancelado', mensagem: 'Compra cancelada.' })) };
   const r = await mp('POST', '/v1/orders/' + encodeURIComponent(c.mp_order_id) + '/cancel', undefined,
     { 'X-Idempotency-Key': 'cancel-' + c.id, 'x-allow-cancelable-status': 'at_terminal' }, c.loja);
@@ -890,7 +1241,7 @@ async function alertasCeo() {
 }
 async function avisos(p?: Pessoa) {
   const desde = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
-  const abertas = await banco('k10_totem_cobrancas?select=*&forma=in.(pix,debito,credito)&status=in.(aguardando,cancelando)&criado_em=gte.' + q(new Date(Date.now() - 30 * 60000).toISOString()) + '&order=criado_em.asc&limit=6');
+  const abertas = await banco('k10_totem_cobrancas?select=*&forma=in.(pix,debito,credito,misto)&status=in.(aguardando,cancelando)&criado_em=gte.' + q(new Date(Date.now() - 30 * 60000).toISOString()) + '&order=criado_em.asc&limit=6');
   for (const c of Array.isArray(abertas) ? abertas : []) {
     if (Date.now() - new Date(c.atualizado_em).getTime() > 4000) { try { await conferir(c); } catch (_) { /* tenta depois */ } }
   }
@@ -952,13 +1303,21 @@ function centavos(v: unknown, campo: string): number {
 }
 async function resumoCaixa(cx: any) {
   const [l, movs] = await Promise.all([
-    banco('k10_totem_cobrancas?select=forma,status,total,desconto&caixa_id=eq.' + q(cx.id)),
+    banco('k10_totem_cobrancas?select=forma,status,total,desconto,extras&caixa_id=eq.' + q(cx.id)),
     banco('k10_fiado_movimentos?select=tipo,valor,forma&tipo=eq.pagamento&caixa_id=eq.' + q(cx.id)).catch(() => []),
   ]);
   const formas: Record<string, { qtd: number; total: number }> = {};
   for (const f of FORMAS_CAIXA) formas[f] = { qtd: 0, total: 0 };
-  let vendas = 0, total = 0, canceladas = 0, aReceber = 0, naMaquininha = 0, descontos = 0;
+  let vendas = 0, total = 0, canceladas = 0, aReceber = 0, naMaquininha = 0, descontos = 0, divididas = 0, divididasPendentes = 0;
   for (const c of Array.isArray(l) ? l : []) {
+    if (c.forma === 'misto') {
+      if (c.status === 'pago') {
+        for (const x of formasDaVenda(c)) if (formas[x.forma]) { formas[x.forma].qtd++; formas[x.forma].total += x.valor; }
+        vendas++; total += c.total; descontos += c.desconto || 0; divididas++;
+      } else if (c.status === 'aguardando' || c.status === 'cancelando') divididasPendentes++;
+      else canceladas++;
+      continue;
+    }
     if (c.status === 'pago' && formas[c.forma]) { formas[c.forma].qtd++; formas[c.forma].total += c.total; vendas++; total += c.total; descontos += c.desconto || 0; }
     else if (c.status === 'aguardando' && c.forma === 'dinheiro') aReceber++;
     else if (c.status === 'aguardando' || c.status === 'cancelando') naMaquininha++;
@@ -974,6 +1333,7 @@ async function resumoCaixa(cx: any) {
   const esperado = (cx.troco_inicial || 0) + formas.dinheiro.total + fiadoRecebido.dinheiro.total;
   return {
     formas, vendas, total, descontos, nao_concluidas: canceladas, a_receber: aReceber, na_maquininha: naMaquininha,
+    divididas, divididas_pendentes: divididasPendentes,
     fiado_recebido: fiadoRecebido, fiado_recebido_total: fiadoRecebidoTotal,
     troco_inicial: cx.troco_inicial || 0, esperado_dinheiro: esperado,
   };
@@ -985,13 +1345,51 @@ function paraCaixa(cx: any, resumo: any) {
     contado: cx.contado, observacao: cx.observacao || '', resumo,
   };
 }
+/**
+ * GAVETA DA LOJA (03/12/2026): no balcão, quem trabalha ao mesmo tempo na mesma loja (ex.: Pia e Flávio na K11)
+ * usa a MESMA gaveta de dinheiro. Cada um continua com o próprio caixa (vendas por pessoa), mas o dinheiro soma:
+ *  - quem abre com a gaveta já aberta por outra pessoa não lança troco inicial de novo (fica 0);
+ *  - quem fecha antes fecha o turno sem contar (gaveta 'pendente': o dinheiro fica na gaveta);
+ *  - o último a fechar conta a gaveta inteira e confere contra a soma de todos (gaveta 'contada').
+ */
+async function gavetaDe(loja: string) {
+  const desde = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
+  const [abertos, fechados] = await Promise.all([
+    banco('k10_totem_caixas?select=*&tipo=eq.balcao&loja=eq.' + q(loja) + '&fechado_em=is.null&order=aberto_em.asc&limit=20'),
+    banco('k10_totem_caixas?select=*&tipo=eq.balcao&loja=eq.' + q(loja) + '&fechado_em=gte.' + q(desde) + '&order=aberto_em.asc&limit=100'),
+  ]);
+  const pendentes = (Array.isArray(fechados) ? fechados : []).filter((cx: any) => cx.resumo && cx.resumo.gaveta === 'pendente');
+  return { abertos: Array.isArray(abertos) ? abertos : [], pendentes };
+}
+/** como está a gaveta da loja: quem está nela e quanto de dinheiro deve ter (soma de todos) */
+async function gavetaInfo(loja: string, meu: any) {
+  const { abertos, pendentes } = await gavetaDe(loja);
+  const caixas: any[] = [];
+  for (const cx of abertos) {
+    const r = meu && cx.id === meu.id && meu.resumo_atual ? meu.resumo_atual : await resumoCaixa(cx);
+    caixas.push({ id: cx.id, nome: cx.operador_nome || '—', aberto: true, eu: !!meu && cx.id === meu.id, troco_inicial: cx.troco_inicial || 0, dinheiro: r.esperado_dinheiro - (cx.troco_inicial || 0), esperado: r.esperado_dinheiro });
+  }
+  for (const cx of pendentes) {
+    const r = cx.resumo || {};
+    caixas.push({ id: cx.id, nome: cx.operador_nome || '—', aberto: false, eu: false, fechado_em: cx.fechado_em, troco_inicial: cx.troco_inicial || 0, dinheiro: (r.esperado_dinheiro || 0) - (cx.troco_inicial || 0), esperado: r.esperado_dinheiro || 0 });
+  }
+  const outros = caixas.filter((x) => x.aberto && !x.eu).map((x) => x.nome);
+  return {
+    loja, caixas, outros_abertos: outros, ultimo: outros.length === 0,
+    compartilhada: caixas.filter((x) => !x.eu).length > 0,
+    esperado: caixas.reduce((a, x) => a + x.esperado, 0),
+  };
+}
 type Alvo = { tipo: 'totem' | 'balcao'; loja: string; email: string | null; nome: string | null };
 async function caixaDoAlvo(a: Alvo) { return a.tipo === 'totem' ? await caixaTotem() : await caixaBalcao(a.loja, a.email as string); }
 async function abrirCaixa(op: Pessoa, b: any, a: Alvo) {
   const nome = a.tipo === 'totem' ? 'O caixa do totem' : 'O seu caixa da ' + NOME_LOJA[a.loja];
   if (await caixaDoAlvo(a)) throw new Falha(409, nome + ' já está aberto.');
-  const troco = centavos(b.troco ?? 0, 'Troco inicial');
+  let troco = centavos(b.troco ?? 0, 'Troco inicial');
   if (a.tipo === 'balcao') {
+    // gaveta já aberta por outra pessoa da loja: o troco já está lá dentro (não conta duas vezes)
+    const g = await gavetaDe(a.loja);
+    if (g.abertos.length || g.pendentes.length) troco = 0;
     // no máximo N funcionários com o caixa aberto ao mesmo tempo na mesma loja (o CEO não conta)
     const cfg = await lerConfig();
     const r = await banco('rpc/k10_caixa_balcao_abrir', {
@@ -1024,12 +1422,14 @@ async function abrirCaixa(op: Pessoa, b: any, a: Alvo) {
 }
 async function fecharCaixa(op: Pessoa, b: any, cx: any) {
   if (!cx) throw new Falha(409, 'Não há caixa aberto.');
+  if (cx.tipo === 'balcao') return await fecharCaixaBalcao(op, b, cx);
   const contado = centavos(b.contado, 'Dinheiro contado');
   // confere quem ainda está na maquininha antes de fechar
   const abertas = await banco('k10_totem_cobrancas?select=*&caixa_id=eq.' + q(cx.id) + '&status=in.(aguardando,cancelando)');
   for (const c of Array.isArray(abertas) ? abertas : []) { if (c.forma !== 'dinheiro') { try { await conferir(c); } catch (_) { /* segue */ } } }
   const resumo = await resumoCaixa(cx);
   if (resumo.na_maquininha) throw new Falha(409, 'Tem cliente pagando na maquininha agora. Espere terminar e feche de novo.');
+  if (resumo.divididas_pendentes) throw new Falha(409, 'Tem venda dividida esperando o resto do pagamento. Termine ou cancele essa venda antes de fechar o caixa.');
   if (resumo.a_receber) throw new Falha(409, 'Ainda tem ' + resumo.a_receber + ' pedido(s) em dinheiro sem receber. Receba ou cancele antes de fechar.');
   const dif = contado - resumo.esperado_dinheiro;
   const final = { ...resumo, contado, diferenca: dif, conferencia: dif === 0 ? 'bateu' : dif < 0 ? 'faltou' : 'sobrou' };
@@ -1039,6 +1439,49 @@ async function fecharCaixa(op: Pessoa, b: any, cx: any) {
   });
   const fechado = um(r) || cx;
   return { caixa: paraCaixa(fechado, final) };
+}
+/** fechar o caixa do balcão com a gaveta da loja (ver gavetaDe) */
+async function fecharCaixaBalcao(op: Pessoa, b: any, cx: any) {
+  const abertas = await banco('k10_totem_cobrancas?select=*&caixa_id=eq.' + q(cx.id) + '&status=in.(aguardando,cancelando)');
+  for (const c of Array.isArray(abertas) ? abertas : []) { if (c.forma !== 'dinheiro') { try { await conferir(c); } catch (_) { /* segue */ } } }
+  const resumo = await resumoCaixa(cx);
+  if (resumo.na_maquininha) throw new Falha(409, 'Tem cliente pagando na maquininha agora. Espere terminar e feche de novo.');
+  if (resumo.divididas_pendentes) throw new Falha(409, 'Tem venda dividida esperando o resto do pagamento. Termine ou cancele essa venda antes de fechar o caixa.');
+  if (resumo.a_receber) throw new Falha(409, 'Ainda tem ' + resumo.a_receber + ' pedido(s) em dinheiro sem receber. Receba ou cancele antes de fechar.');
+  const obs = texto(b.obs, 300) || null;
+  const agora = agoraIso();
+  const g = await gavetaDe(cx.loja);
+  const outros = g.abertos.filter((x: any) => x.id !== cx.id);
+  const fechar = async (final: any, contado: number | null) => {
+    const r = await banco('k10_totem_caixas?id=eq.' + q(cx.id) + '&fechado_em=is.null', {
+      method: 'PATCH', prefer: 'return=representation', body: { fechado_em: agora, fechado_por: op.nome, contado, resumo: final, observacao: obs },
+    });
+    return um(r) || cx;
+  };
+  if (outros.length) {
+    // ainda tem gente trabalhando com a mesma gaveta: fecha o turno sem contar (o dinheiro fica na gaveta)
+    const nomes = outros.map((x: any) => x.operador_nome || '—');
+    const final = { ...resumo, contado: null, diferenca: null, conferencia: 'na_gaveta', gaveta: 'pendente', gaveta_com: nomes };
+    return { caixa: paraCaixa(await fechar(final, null), final), gaveta: 'pendente', gaveta_com: nomes };
+  }
+  // último da gaveta: conta tudo e confere contra a soma de todos que usaram a gaveta
+  const contado = centavos(b.contado, 'Dinheiro contado');
+  const pend = g.pendentes.filter((x: any) => x.id !== cx.id);
+  const caixas = [{ id: cx.id, nome: cx.operador_nome || op.nome, esperado: resumo.esperado_dinheiro }]
+    .concat(pend.map((x: any) => ({ id: x.id, nome: x.operador_nome || '—', esperado: (x.resumo && x.resumo.esperado_dinheiro) || 0 })));
+  const esperado = caixas.reduce((a2, x) => a2 + x.esperado, 0);
+  const dif = contado - esperado;
+  const conferencia = dif === 0 ? 'bateu' : dif < 0 ? 'faltou' : 'sobrou';
+  const final: any = { ...resumo, contado, diferenca: dif, conferencia };
+  if (pend.length) Object.assign(final, { esperado_proprio: resumo.esperado_dinheiro, esperado_dinheiro: esperado, gaveta: 'contada', gaveta_caixas: caixas });
+  const fechado = await fechar(final, contado);
+  for (const x of pend) {
+    await banco('k10_totem_caixas?id=eq.' + q(x.id), {
+      method: 'PATCH', prefer: 'return=minimal',
+      body: { resumo: { ...(x.resumo || {}), gaveta: 'contada', gaveta_contada_por: op.nome, gaveta_contada_em: agora, gaveta_caixa: cx.id, gaveta_conferencia: conferencia, gaveta_diferenca: dif } },
+    }).catch((e) => console.error('k10-totem gaveta', e instanceof Error ? e.message : e));
+  }
+  return { caixa: paraCaixa(fechado, final), gaveta: pend.length ? 'contada' : null };
 }
 async function verCaixa(op: Pessoa, a: Alvo) {
   const caixa = await caixaDoAlvo(a);
@@ -1051,10 +1494,13 @@ async function verCaixa(op: Pessoa, a: Alvo) {
   }
   let ultimas: any[] = [];
   if (caixa) ultimas = await banco('k10_totem_cobrancas?select=*&caixa_id=eq.' + q(caixa.id) + '&status=eq.pago&order=criado_em.desc&limit=15') || [];
+  const resumo = caixa ? await resumoCaixa(caixa) : null;
+  let gaveta = null;
+  if (a.tipo === 'balcao') { try { gaveta = await gavetaInfo(a.loja, caixa ? { ...caixa, resumo_atual: resumo } : null); } catch (e) { console.error('k10-totem gaveta', e instanceof Error ? e.message : e); } }
   return {
     operador: { nome: op.nome, papel: op.papel },
-    tipo: a.tipo, loja: a.loja,
-    caixa: caixa ? paraCaixa(caixa, await resumoCaixa(caixa)) : null,
+    tipo: a.tipo, loja: a.loja, gaveta,
+    caixa: caixa ? paraCaixa(caixa, resumo) : null,
     a_receber: aReceber.filter((c: any) => c.status === 'aguardando').map(paraTela),
     pendentes: pendentes.map(paraTela),
     ultimas: ultimas.map(paraTela),
@@ -1501,13 +1947,15 @@ function somar(alvo: any, c: any) {
   alvo.vendas++; alvo.total += c.total; alvo.subtotal += c.subtotal ?? c.total; alvo.descontos += c.desconto || 0;
   if (c.desconto) alvo.qtd_descontos++;
   alvo.acrescimos += c.acrescimo || 0; if (c.acrescimo) alvo.qtd_acrescimos++;
-  if (c.forma === 'fiado') alvo.fiado_vendido += c.total;
-  if (alvo.formas[c.forma]) { alvo.formas[c.forma].qtd++; alvo.formas[c.forma].total += c.total; }
+  for (const x of formasDaVenda(c)) {
+    if (x.forma === 'fiado') alvo.fiado_vendido += x.valor;
+    if (alvo.formas[x.forma]) { alvo.formas[x.forma].qtd++; alvo.formas[x.forma].total += x.valor; }
+  }
   if (c.canal === 'balcao') alvo.balcao += c.total; else alvo.totem += c.total;
 }
 async function painel(b: any) {
   const { mes, ini, fim } = limitesDoMes(b.mes);
-  const camposCob = 'id,codigo,loja,canal,forma,total,subtotal,desconto,desconto_motivo,desconto_autorizado_por,operador_nome,operador_email,criado_por,pago_em,criado_em';
+  const camposCob = 'id,codigo,loja,canal,forma,total,subtotal,desconto,desconto_motivo,desconto_autorizado_por,operador_nome,operador_email,criado_por,pago_em,criado_em,extras';
   const filtroCob = '&status=eq.pago&pago_em=gte.' + q(ini) + '&pago_em=lt.' + q(fim) + '&order=pago_em.desc&limit=20000';
   const [cobs, movs, abertos, saldos, comandas] = await Promise.all([
     banco('k10_totem_cobrancas?select=' + camposCob + ',acrescimo,acrescimo_motivo,acrescimo_por' + filtroCob)
@@ -1534,7 +1982,7 @@ async function painel(b: any) {
     const quem = c.canal === 'balcao' ? (c.operador_nome || c.criado_por || '—') : 'Totem (autoatendimento)';
     const k = loja + '|' + quem;
     pessoas[k] = pessoas[k] || { nome: quem, loja, canal: c.canal || 'totem', vendas: 0, total: 0, descontos: 0, acrescimos: 0, fiado: 0 };
-    pessoas[k].vendas++; pessoas[k].total += c.total; pessoas[k].descontos += c.desconto || 0; pessoas[k].acrescimos += c.acrescimo || 0; if (c.forma === 'fiado') pessoas[k].fiado += c.total;
+    pessoas[k].vendas++; pessoas[k].total += c.total; pessoas[k].descontos += c.desconto || 0; pessoas[k].acrescimos += c.acrescimo || 0; pessoas[k].fiado += formasDaVenda(c).filter((x) => x.forma === 'fiado').reduce((a, x) => a + x.valor, 0);
     if (c.acrescimo) acrescimos.push({ codigo: c.codigo, loja, em: c.pago_em, por: c.acrescimo_por || c.operador_nome || c.criado_por, subtotal: c.subtotal ?? c.total, acrescimo: c.acrescimo, total: c.total, forma: c.forma, motivo: c.acrescimo_motivo || '' });
     if (c.desconto) descontos.push({ codigo: c.codigo, loja, em: c.pago_em, por: c.operador_nome || c.criado_por, subtotal: c.subtotal ?? (c.total + c.desconto), desconto: c.desconto, total: c.total, motivo: c.desconto_motivo || '', autorizado_por: c.desconto_autorizado_por || null });
   }
@@ -1794,6 +2242,10 @@ async function tratar(req: Request): Promise<Response> {
         papel: p.papel, nome: p.nome, login: p.login, loja: p.loja, lojas: lojasDe(p), modo: p.papel === 'totem' ? 'totem' : 'balcao', desconto_max_pct: cfg.opcoes.desconto_max_pct,
         trocar_senha: p.papel !== 'totem' && p.papel !== 'admin' && !!p.senha_provisoria,
       });
+    }
+    if (acao === 'misto_parte' || acao === 'misto_cancelar') {
+      if (p.papel === 'totem' || !operador) throw new Falha(403, 'Somente os funcionários do balcão.');
+      return ok(acao === 'misto_parte' ? await receberResto(p, b) : await cancelarMisto(p, b));
     }
     if (['inicio', 'cobrar', 'situacao', 'desistir'].includes(acao)) {
       if (!podeTela) throw new Falha(403, 'Este acesso não é do autoatendimento.');

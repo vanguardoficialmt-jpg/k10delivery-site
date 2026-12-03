@@ -319,3 +319,49 @@
   .tb-g2{grid-template-columns:1fr}
   .tb-f-acoes .tb-mini{flex-basis:100%}
 }
+
+/* ---------- pagamento dividido (03/12/2026): botão 🔀 Dividir, partes e "falta receber" ---------- */
+.tb-formas{grid-template-columns:repeat(6,minmax(0,1fr))}
+.tb-formas.tb-formas-5{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media (min-width:861px){.tb-formas:not(.tb-formas-5) .tt-forma b{font-size:21px}}
+.tt-forma.f-misto{background:linear-gradient(160deg,#5b6b8f,#2b3a5e);box-shadow:0 8px 0 #18223d,0 24px 30px -16px #2b3a5eaa}
+.tb-mx{display:grid;gap:10px;padding:12px 14px 14px;border-radius:16px;background:var(--bg2);box-shadow:inset 0 0 0 1px var(--linha)}
+.tb-mx-st{padding:10px 14px;border-radius:12px;background:#fff8ee;color:#8a4600;font-weight:800;font-size:17px;box-shadow:inset 0 0 0 2px #f6c27a}
+.tb-mx-st b{font-size:20px}
+.tb-mx-st.ok{background:#ecfdf3;color:var(--go2);box-shadow:inset 0 0 0 2px #9be3b6}
+.tb-mx-st.mal{background:#fff0f2;color:#b3142b;box-shadow:inset 0 0 0 2px #f6c3ca}
+.tb-mx-l{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.tb-mx-l li{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:#fff;box-shadow:inset 0 0 0 1px var(--linha)}
+.tb-mx-l li>span{flex:1;min-width:0;display:grid;font-weight:800;font-size:17px;color:var(--navy)}
+.tb-mx-l li>span small{font-weight:600;font-size:13px;color:var(--mut)}
+.tb-mx-l li>b{font:900 20px/1 Inter,sans-serif;color:var(--navy);white-space:nowrap}
+.tb-mx-l li.ok{background:#f3fcf6}
+.tb-mx-l li.mal{background:#fff5f6;box-shadow:inset 0 0 0 2px #f6c3ca}
+.tb-mx-l li.mal small{color:#b3142b}
+.tb-mx-l li.agora{box-shadow:inset 0 0 0 2px var(--azul);background:#eef4ff}
+.tb-mx-x{flex:none;width:40px;height:40px;border:0;border-radius:10px;background:#fff0f2;color:#b3142b;font-weight:900;font-size:16px}
+.tb-mx-add{display:grid;gap:8px}
+.tb-mx-seg{grid-template-columns:repeat(5,minmax(0,1fr));margin-top:0}
+.tb-mx-lin input{flex:1;min-width:0;height:54px;padding:0 14px;border:0;border-radius:14px;background:#fff;font-weight:800;font-size:20px;box-shadow:inset 0 0 0 2px #cdd7ea}
+.tb-mx-bt{flex:none;min-height:54px;font-size:17px;padding:0 16px}
+.tb-mx-prog{margin:6px 0 2px;text-align:left}
+.tb-mx-aviso{margin:4px 0 8px;padding:10px 14px;border-radius:12px;background:#fff0f2;color:#8f1023;font-weight:700;font-size:16px;box-shadow:inset 0 0 0 2px #f6c3ca}
+.tb-mx-tit{margin:12px 0 0;font-weight:800;font-size:18px;color:var(--navy)}
+.tb-px-canc{color:#b3142b}
+@media (max-width:860px){
+  .tb-formas{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .tb-formas.tb-formas-5{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .tb-mx-seg{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .tb-mx-seg button{height:48px}
+  .tb-mx-lin{flex-wrap:wrap}.tb-mx-bt{width:100%}
+}
+
+/* ---------- gaveta da loja compartilhada (03/12/2026) ---------- */
+.tb-gav{margin:10px 0 4px;padding:12px 14px;border-radius:16px;background:#f3f7ff;box-shadow:inset 0 0 0 2px #b9cff8}
+.tb-gav>b{display:block;margin-bottom:6px;color:var(--navy);font-size:16px}
+.tb-gav ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.tb-gav li{display:flex;justify-content:space-between;gap:10px;font-weight:700;color:var(--navy)}
+.tb-gav li small{color:var(--mut);font-weight:600}
+.tb-gav .tb-gav-tot{margin-top:4px;padding-top:6px;border-top:1px dashed #b9cff8;font-weight:900}
+.tb-gav .tb-gav-tot b{font-size:20px}
+.tb-gav-info{margin:8px 0;padding:10px 12px;border-radius:12px;background:#eef4ff;color:#0b2f80;font-weight:700;font-size:15px}
