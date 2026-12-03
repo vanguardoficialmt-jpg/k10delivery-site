@@ -200,7 +200,7 @@
       var on = S.maq === v.id;
       var st = v.estado === 'com_nota' ? '<span class="pill ok">Nota ' + esc(v.nota_numero || '') + '</span>'
         : v.estado === 'processando' ? '<span class="pill warning">Processando</span>'
-        : v.estado === 'ignorada' ? '<span class="pill">Ignorada</span>' : '';
+        : v.estado === 'ignorada' ? '<span class="pill">Ignorada · sem nota</span>' : '';
       var acoes = v.estado === 'pendente'
         ? (on ? '<b class="nf-maq-usando">✓ No cupom</b>' : button('Fazer a nota', '', 'mini-btn nf-maq-usar', 'data-nf="maq-usar" data-id="' + esc(v.id) + '"')) +
           button('Ignorar', '', 'mini-btn', 'data-nf="maq-ignorar" data-id="' + esc(v.id) + '" title="Ex.: venda de teste ou que não leva nota"')
@@ -208,10 +208,12 @@
       return '<div class="nf-maq-item' + (on ? ' on' : '') + '"><span><b>' + money(v.valor) + '</b><small>' + esc(diaTxt(diaDe(v.recebido_em))) + ' · ' + horaDe(v.recebido_em) +
         (FORMA_MAQ[v.forma] ? ' · ' + FORMA_MAQ[v.forma] : '') + '</small></span><span class="nf-acoes">' + st + acoes + '</span></div>';
     };
+    var nComNota = outras.filter(function (v) { return v.estado === 'com_nota'; }).length, nIgn = outras.length - nComNota;
+    var resumo = [nComNota ? nComNota + ' com nota' : '', nIgn ? nIgn + ' ignorada' + (nIgn > 1 ? 's' : '') : ''].filter(Boolean).join(' · ');
     return '<section class="panel stack nf-maq"><div class="nf-cab"><h3>💳 Maquininha Sicredi · ' +
-      (pend.length ? '<span class="nf-maq-n">' + pend.length + ' sem nota</span>' : 'tudo com nota') + '</h3><div class="nf-acoes">' +
+      (pend.length ? '<span class="nf-maq-n">' + pend.length + ' sem nota</span>' : 'nenhuma esperando nota') + '</h3><div class="nf-acoes">' +
       button(M.carregando ? 'Atualizando…' : '↻', '', 'mini-btn', 'data-nf="maq-recarregar" aria-label="Atualizar vendas da maquininha"' + (M.carregando ? ' disabled' : '')) +
-      (outras.length ? button(M.verTodas ? 'Esconder as com nota' : 'Ver com nota (' + outras.length + ')', '', 'mini-btn', 'data-nf="maq-todas"') : '') + '</div></div>' +
+      (outras.length ? button(M.verTodas ? 'Esconder as anteriores' : 'Ver anteriores (' + resumo + ')', '', 'mini-btn', 'data-nf="maq-todas"') : '') + '</div></div>' +
       (pend.length ? pend.map(linha).join('') : '<p class="tiny muted">Nenhuma venda da maquininha esperando nota. Elas aparecem aqui sozinhas quando o e-mail da Sicredi chega.</p>') +
       (M.verTodas ? outras.map(linha).join('') : '') +
       (M.erro ? '<p class="tiny muted">⚠️ ' + esc(M.erro) + '</p>' : '') + '</section>';
