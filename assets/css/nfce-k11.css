@@ -115,3 +115,11 @@
 .nf-margem small{color:var(--muted)}
 .nf-margem.bad{border-color:#9b2c3c}
 .nf-cupom .summary{font-size:14px}
+/* 04/12/2026 · aba "Produtos com nota" */
+.nf-prodnota .data-table td,.nf-prodnota .data-table th{vertical-align:middle}
+.nf-prodnota .nf-num{text-align:right;white-space:nowrap}
+.nf-prodnota .nf-tot td{border-top:2px solid #3b4158}
+.nf-prodnota small{font-size:11px}
+.nf-datas label{display:flex;align-items:center;gap:6px;font-weight:800;font-size:12px}
+.nf-datas input[type=date]{min-height:38px;border-radius:10px;border:1px solid #3b4158;background:#0f1428;color:#fff;padding:6px 10px}
+.nf-chips>small{margin-right:2px}

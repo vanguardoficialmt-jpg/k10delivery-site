@@ -7,7 +7,12 @@
      pela função k10-nfce no Supabase. O site manda quais produtos, quantos e (se houver) o valor cobrado.
    - 02/12/2026: vendas da maquininha Sicredi (lidas do Gmail) aparecem em cima do cupom; o valor cobrado
      menor que o cadastro vira desconto na nota (rateado igual ao servidor), com diferença e margem na tela.
-   - Cadastro de produtos (Editar produto) ganha o campo "Código de barras". */
+   - Cadastro de produtos (Editar produto) ganha o campo "Código de barras".
+   - 04/12/2026: a nota fiscal NÃO é venda. Ela só documenta para o fisco o que já foi vendido no
+     autoatendimento/balcão, então não entra nas vendas da K11, no caixa, no estoque nem na Visão geral.
+     As vendas "B11-…" que as notas criavam foram tiradas (banco + aparelho) e o banco recusa novas.
+     Nova aba "📦 Produtos com nota": quantidade de cada produto que já saiu em nota, para bater com as compras.
+     O pacote do contador agora é montado direto das notas (tabela k10_nfce). */
 (function () {
   'use strict';
   if ((window.K10_MODE || document.documentElement.getAttribute('data-k10-mode')) !== 'equipe') return;
@@ -30,8 +35,11 @@
     cart: {}, busca: '', pag: 'dinheiro', recebido: '', cpf: '', ultima: null, chave: null, enviando: false,
     valor: '', maq: null, maxPct: 30,
     m: { vendas: null, ligada: false, erro: '', semTabela: false, carregando: false, tentouEm: 0, vistos: null, verTodas: false },
-    h: { per: 'hoje', mes: diaCuiaba().slice(0, 7), st: 'todas', busca: '', notas: null, carga: '', carregando: false, erro: '', de: '', ate: '' }
+    h: { per: 'hoje', mes: diaCuiaba().slice(0, 7), st: 'todas', busca: '', notas: null, carga: '', carregando: false, erro: '', de: '', ate: '' },
+    p: { per: 'mes', mes: diaCuiaba().slice(0, 7), de: diaCuiaba().slice(0, 8) + '01', ate: diaCuiaba(), busca: '', ordem: 'qtd', notas: null, carga: '', carregando: false, erro: '', tentouEm: 0 },
+    pc: { mes: '', notas: null, carregando: false, erro: '', tentouEm: 0 }
   };
+  var INICIO_NOTAS = '2026-11-01';   // antes disso não existe nota da K11
 
   /* ---------------- utilidades ---------------- */
   function souGerente() { try { var u = user(); return !!u && u.role === 'gerente'; } catch (e) { return false; } }
@@ -140,7 +148,6 @@
     try {
       var j = await api('historico', { de: p[0], ate: p[1] });
       S.h.notas = j.notas || []; S.h.carga = chave; S.h.de = j.de; S.h.ate = j.ate;
-      conciliar(S.h.notas);
     } catch (e) { S.h.erro = e.message; } finally { S.h.carregando = false; rerender(); }
   }
   function guardarNaLista(n) {
@@ -314,7 +321,8 @@
       (c && c.cnpj ? ' (<b>' + esc(c.cnpj) + '</b>)' : '') + '. Só o gerente e o CEO emitem, e cada nota pede a senha do CEO.</p></div>' + amb + '</div>' +
       '<div class="nf-abas" role="tablist">' +
       '<button type="button" role="tab" data-nf="aba" data-v="nova" class="' + (S.aba === 'nova' ? 'on' : '') + '">🛒 Nova nota</button>' +
-      '<button type="button" role="tab" data-nf="aba" data-v="hist" class="' + (S.aba === 'hist' ? 'on' : '') + '">📚 Histórico de notas</button></div>';
+      '<button type="button" role="tab" data-nf="aba" data-v="hist" class="' + (S.aba === 'hist' ? 'on' : '') + '">📚 Histórico de notas</button>' +
+      '<button type="button" role="tab" data-nf="aba" data-v="prod" class="' + (S.aba === 'prod' ? 'on' : '') + '">📦 Produtos com nota</button></div>';
   }
 
   function avisosConfig() {
@@ -429,65 +437,43 @@
     clearTimeout(S.tLista); S.tLista = setTimeout(function () { carregarInicio(true); }, 3500);
   }
 
-  /* ---------------- nota autorizada vira venda do Balcão K11 (só CEO, só produção) ----------------
-     Guarda número, série, chave e o link do XML na venda, baixa o estoque da K11 e entra no pacote do contador.
-     Nota cancelada cancela a venda e devolve o estoque. Notas do gerente entram quando o CEO abre o histórico. */
-  function vendaDaNota(n) { return (DB.orders || []).find(function (o) { return o.fiscal && o.fiscal.nfceId === n.id; }) || null; }
-  function registrarVenda(n) {
-    if (!souCeo() || !n || n.ambiente !== 'producao' || (n.status !== 'autorizada' && n.status !== 'cancelada')) return false;
-    var o = vendaDaNota(n), mudou = false;
-    if (!o) {
-      try { fxInit(); } catch (e) { /* tabela fiscal */ }
-      var lines = (n.itens || []).filter(function (i) { return item(i.id); }).map(function (i) {
-        return { key: 'p:' + i.id, name: i.nome, q: i.q, price: i.preco, photo: i.id, components: [[i.id, i.q]] };
-      });
-      if (!lines.length) return false;
-      var needs = {};
-      lines.forEach(function (l) { needs[l.photo] = (needs[l.photo] || 0) + l.q; });
-      Object.keys(needs).forEach(function (id) { var p = item(id); if (p && p.stock11 !== null && p.stock11 !== undefined) p.stock11 = Math.max(0, p.stock11 - needs[id]); });
-      DB.fiscalSeq = (DB.fiscalSeq || 0) + 1;
-      var quando = n.autorizada_em || n.criado_em, u = user() || {}, pag = FX_PAG[n.pagamento] || [n.pagamento, '', n.pagamento];
-      o = {
-        id: uid(), code: 'B11-' + String(DB.fiscalSeq).padStart(5, '0'),
-        created: new Date(quando).toLocaleString('pt-BR', { timeZone: 'America/Cuiaba' }), dateKey: diaDe(quando),
-        origin: 'balcao', unit: 'k11', delivery: 'retirada', payment: pag[2], customer: null, lines: lines, needs: needs,
-        total: n.total, discount: n.desconto || 0, fee: 0, status: 'retirado', sellerId: u.id || null, shiftId: null, driverId: null,
-        approvedBy: n.emitida_por || u.name || 'CEO', canceledBy: null,
-        fiscal: {
-          status: 'emitido', forma: n.pagamento, tPag: pag[1], cpf: n.cpf || '',
-          emitente: Object.assign({}, (DB.fiscal && DB.fiscal.emitente) || {}),
-          itens: lines.map(function (l) { return Object.assign({ id: l.photo }, fxProd(l.photo)); }),
-          registradoEm: Date.now(), numero: n.numero, serie: n.serie, chave: n.chave, nfceId: n.id,
-          xmlUrl: n.xml, danfe: n.danfe, autorizadaEm: n.autorizada_em
-        }
-      };
-      DB.orders.unshift(o);
-      mudou = true;
-    }
-    if (n.status === 'cancelada' && o.status !== 'cancelado') {
-      Object.keys(o.needs || {}).forEach(function (pid) { var p = item(pid); if (p && p.stock11 !== null && p.stock11 !== undefined) p.stock11 += o.needs[pid]; });
-      o.status = 'cancelado'; o.canceledBy = n.cancelada_por || 'CEO';
-      o.canceledAt = new Date(n.cancelada_em || Date.now()).toLocaleDateString('pt-BR', { timeZone: 'America/Cuiaba' });
-      o.fiscal = o.fiscal || {}; o.fiscal.canceladaNaSefaz = true; o.fiscal.justificativa = n.justificativa || ''; o.fiscal.xmlCancelUrl = n.xml_cancelamento || null;
-      mudou = true;
-    }
-    return mudou;
+  /* ---------------- a nota fiscal NÃO é venda (04/12/2026) ----------------
+     A venda de verdade é a do autoatendimento/balcão (já conta no caixa, na Visão geral e no estoque).
+     O cupom fiscal só documenta essa venda para o fisco: não cria venda, não mexe no caixa nem no estoque.
+     Antes, cada NFC-e autorizada virava uma venda "B11-…" (com fiscal.nfceId) e a venda contava duas vezes.
+     Aqui essas vendas saem da memória do aparelho; no banco elas já foram apagadas e a trava
+     k10_pedidos_sem_nfce recusa qualquer venda nova criada a partir de nota. */
+  function vendaDeNota(o) { return !!(o && o.fiscal && o.fiscal.nfceId); }
+  function tirarVendasDeNota() {
+    try {
+      if (!Array.isArray(DB.orders) || !DB.orders.some(vendaDeNota)) return 0;
+      var n = 0;
+      for (var i = DB.orders.length - 1; i >= 0; i--) if (vendaDeNota(DB.orders[i])) { DB.orders.splice(i, 1); n++; }
+      if (n) save();
+      return n;
+    } catch (e) { return 0; }
   }
-  function conciliar(notas) {
-    if (!souCeo() || !notas || !notas.length) return;
-    var mudou = false;
-    notas.slice().reverse().forEach(function (n) { if (registrarVenda(n)) mudou = true; });
-    if (mudou) { save(); }
-  }
-  /* uma vez por abertura do portal, depois que o banco carregou: confere os últimos 31 dias */
+  /* confere logo depois que o banco carrega e de novo de vez em quando (outra aba antiga pode ter mandado) */
   function conciliarMes() {
-    if (S.conciliado || !souCeo()) return;
+    if (S.conciliado) return;
     S.conciliado = true;
-    setTimeout(async function () {
-      if (window.__k10Bloq) return;
-      try { var hoje = diaCuiaba(); var j = await api('historico', { de: somaDias(hoje, -30), ate: hoje }); conciliar(j.notas || []); } catch (e) { S.conciliado = false; }
-    }, 10000);
+    setTimeout(function () { if (tirarVendasDeNota()) rerender(); }, 4000);
   }
+  setInterval(function () { if (tirarVendasDeNota()) rerender(); }, 60000);
+
+  /** notas de um período longo: a função k10-nfce entrega até 3 meses por vez, então busca em pedaços */
+  async function notasEntre(de, ate) {
+    var todas = [], vistas = {}, ini = de;
+    while (ini <= ate) {
+      var fim = somaDias(ini, 89);
+      if (fim > ate) fim = ate;
+      var j = await api('historico', { de: ini, ate: fim });
+      (j.notas || []).forEach(function (n) { if (!vistas[n.id]) { vistas[n.id] = true; todas.push(n); } });
+      ini = somaDias(fim, 1);
+    }
+    return todas;
+  }
+  function ultimoDiaMes(ym) { return somaDias(somaDias(ym + '-01', 32).slice(0, 8) + '01', -1); }
 
   function semAcentoBusca(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim(); }
 
@@ -532,7 +518,7 @@
     if (!h.notas) return filtros + '<section class="panel"><p class="muted">Carregando as notas…</p></section>';
 
     var kpis = '<div class="kpi-grid nf-kpis">' +
-      kpi('Autorizadas', String(aut.length), money(soma(aut)) + ' em vendas') +
+      kpi('Autorizadas', String(aut.length), money(soma(aut)) + ' em notas') +
       kpi('Canceladas', String(can.length), money(soma(can))) +
       kpi('Recusadas / não emitidas', String(rec.length), rec.length ? 'veja o motivo em cada uma' : 'nenhuma') +
       kpi('Ticket médio', aut.length ? money(Math.round(soma(aut) / aut.length)) : '—', 'das autorizadas') + '</div>' +
@@ -615,6 +601,127 @@
       'K11-vendido-por-produto-' + p[0] + '_a_' + p[1] + '.xlsx');
   }
 
+  /* ---------------- 📦 produtos com nota (04/12/2026) ----------------
+     Quanto de cada produto já saiu em NFC-e autorizada no período, para bater com as compras de bebida.
+     Só notas de produção; nota cancelada não entra. */
+  function periodoProd() {
+    var hoje = diaCuiaba(), P = S.p, ok = function (d) { return /^\d{4}-\d{2}-\d{2}$/.test(d || ''); };
+    if (P.per === 'hoje') return [hoje, hoje];
+    if (P.per === '7d') return [somaDias(hoje, -6), hoje];
+    if (P.per === 'mes') return [hoje.slice(0, 8) + '01', hoje];
+    if (P.per === 'escolher') {
+      var m = /^\d{4}-\d{2}$/.test(P.mes) ? P.mes : hoje.slice(0, 7), u = ultimoDiaMes(m);
+      return [m + '-01' > hoje ? hoje : m + '-01', u > hoje ? hoje : u];
+    }
+    if (P.per === 'datas') {
+      var ate = ok(P.ate) ? P.ate : hoje, de = ok(P.de) ? P.de : ate;
+      if (ate > hoje) ate = hoje;
+      if (de > ate) de = ate;
+      if (de < INICIO_NOTAS) de = INICIO_NOTAS;
+      return [de, ate];
+    }
+    return [INICIO_NOTAS, hoje];   // desde a 1ª nota
+  }
+  async function carregarProd(forcar) {
+    var p = periodoProd(), chave = p.join('|'), P = S.p;
+    if (P.carregando) return;
+    if (!forcar && P.carga === chave && (P.notas || (P.erro && Date.now() - P.tentouEm < 30000))) return;
+    P.carregando = true; P.erro = ''; P.tentouEm = Date.now();
+    try { P.notas = await notasEntre(p[0], p[1]); }
+    catch (e) { P.erro = e.message; P.notas = null; }
+    finally { P.carga = chave; P.carregando = false; rerender(); }
+  }
+  function liquidoItem(i) {
+    if (i && typeof i.liquido === 'number') return i.liquido;
+    return (Number(i && i.total) || 0) - (Number(i && i.desconto) || 0);
+  }
+  /** soma por produto das notas autorizadas (produção) */
+  function somaProdutos(notas) {
+    var m = {}, r = { lista: [], nAut: 0, nCan: 0, total: 0, un: 0 };
+    (notas || []).forEach(function (n) {
+      if (n.ambiente === 'homologacao') return;
+      if (n.status === 'cancelada') { r.nCan++; return; }
+      if (n.status !== 'autorizada') return;
+      r.nAut++; r.total += Number(n.total) || 0;
+      var nesta = {};
+      (n.itens || []).forEach(function (i) {
+        var k = i.id || i.nome || '?';
+        var x = m[k] || (m[k] = { id: i.id || '', nome: i.nome || i.id || '—', ean: i.ean || '', q: 0, v: 0, notas: 0 });
+        x.q += Number(i.q) || 0; x.v += liquidoItem(i);
+        if (!x.ean && i.ean) x.ean = i.ean;
+        if (!nesta[k]) { nesta[k] = true; x.notas++; }
+        r.un += Number(i.q) || 0;
+      });
+    });
+    r.lista = Object.keys(m).map(function (k) { return m[k]; });
+    return r;
+  }
+  function ordenarProd(l) {
+    return l.slice().sort(S.p.ordem === 'nome'
+      ? function (a, b) { return a.nome.localeCompare(b.nome, 'pt-BR'); }
+      : function (a, b) { return b.q - a.q || a.nome.localeCompare(b.nome, 'pt-BR'); });
+  }
+  function dataBR(ymd) { return ymd ? ymd.split('-').reverse().join('/') : ''; }
+
+  function telaProd() {
+    var P = S.p, p = periodoProd(), hoje = diaCuiaba();
+    var chips = [['hoje', 'Hoje'], ['7d', '7 dias'], ['mes', 'Este mês'], ['escolher', 'Escolher mês'], ['datas', 'Entre datas'], ['tudo', 'Desde a 1ª nota']];
+    var filtros = '<section class="panel stack nf-filtros"><div class="nf-cab"><h3>📦 Produtos que já saíram em nota</h3><div class="nf-acoes">' +
+      button(P.carregando ? 'Atualizando…' : '↻ Atualizar', '', 'mini-btn', 'data-nf="prod-recarregar"' + (P.carregando ? ' disabled' : '')) +
+      button('⬇️ Excel', '', 'mini-btn', 'data-nf="prod-excel"' + (P.notas && P.notas.length ? '' : ' disabled')) + '</div></div>' +
+      '<p class="tiny muted">Quantidade de cada produto nas notas <b>autorizadas</b> do período, para bater com as mercadorias que você comprou. Nota cancelada não entra. A nota não é venda: as vendas continuam sendo as do autoatendimento.</p>' +
+      '<div class="nf-chips" aria-label="Período">' + chips.map(function (c) {
+        return '<button type="button" data-nf="prod-per" data-v="' + c[0] + '" class="' + (P.per === c[0] ? 'on' : '') + '">' + c[1] + '</button>';
+      }).join('') +
+      (P.per === 'escolher' ? '<input type="month" id="nfProdMes" value="' + esc(P.mes) + '" min="' + INICIO_NOTAS.slice(0, 7) + '" max="' + hoje.slice(0, 7) + '" aria-label="Mês">' : '') + '</div>' +
+      (P.per === 'datas' ? '<div class="nf-chips nf-datas"><label>De <input type="date" id="nfProdDe" value="' + esc(p[0]) + '" min="' + INICIO_NOTAS + '" max="' + hoje + '"></label>' +
+        '<label>até <input type="date" id="nfProdAte" value="' + esc(p[1]) + '" min="' + INICIO_NOTAS + '" max="' + hoje + '"></label></div>' : '') +
+      '<div class="nf-chips" aria-label="Ordem"><small class="muted">Ordenar:</small>' +
+      '<button type="button" data-nf="prod-ordem" data-v="qtd" class="' + (P.ordem !== 'nome' ? 'on' : '') + '">Mais quantidade</button>' +
+      '<button type="button" data-nf="prod-ordem" data-v="nome" class="' + (P.ordem === 'nome' ? 'on' : '') + '">Nome (A–Z)</button></div>' +
+      '<input id="nfProdBusca" type="search" class="input" autocomplete="off" value="' + esc(P.busca) + '" placeholder="Buscar produto ou código de barras">' +
+      '<p class="tiny muted">Período: ' + dataBR(p[0]) + (p[1] !== p[0] ? ' a ' + dataBR(p[1]) : '') + '</p></section>';
+
+    if (P.erro && P.carga === p.join('|')) return filtros + notice('⚠️ ' + esc(P.erro) + ' ' + button('Tentar de novo', '', 'mini-btn', 'data-nf="prod-recarregar"'), 'red');
+    if (!P.notas || P.carga !== p.join('|')) return filtros + '<section class="panel"><p class="muted">Carregando as notas…</p></section>';
+
+    var r = somaProdutos(P.notas), t = semAcentoBusca(P.busca), tn = t.replace(/\D/g, '');
+    var lista = ordenarProd(r.lista.filter(function (x) {
+      return !t || semAcentoBusca(x.nome).indexOf(t) >= 0 || (tn.length >= 3 && String(x.ean).indexOf(tn) >= 0);
+    }));
+    var kpis = '<div class="kpi-grid nf-kpis">' +
+      kpi('Notas autorizadas', String(r.nAut), money(r.total) + ' nas notas') +
+      kpi('Produtos diferentes', String(r.lista.length), 'que saíram em nota') +
+      kpi('Unidades em nota', String(r.un), 'somando todos os produtos') +
+      kpi('Canceladas', String(r.nCan), r.nCan ? 'não entram na conta' : 'nenhuma') + '</div>';
+    if (!r.lista.length) return filtros + kpis + '<section class="panel empty-state"><strong>Nenhum produto em nota nesse período</strong><p>Os produtos aparecem aqui quando a nota é autorizada.</p></section>';
+    var tq = 0, tv = 0;
+    var corpo = lista.map(function (x) {
+      tq += x.q; tv += x.v;
+      return '<tr><td><b>' + esc(x.nome) + '</b>' + (x.ean ? '<br><small class="muted">cód. ' + esc(x.ean) + '</small>' : '') + '</td>' +
+        '<td class="nf-num"><b>' + x.q + '</b></td><td class="nf-num">' + x.notas + '</td><td class="nf-num">' + money(x.v) + '</td></tr>';
+    }).join('');
+    var tabela = '<section class="panel nf-prodnota"><div class="table-wrap"><table class="data-table">' +
+      '<thead><tr><th>Produto</th><th class="nf-num">Qtd. em nota</th><th class="nf-num">Notas</th><th class="nf-num">Valor nas notas</th></tr></thead><tbody>' + corpo +
+      '<tr class="nf-tot"><td><b>Total' + (t ? ' (da busca)' : '') + '</b></td><td class="nf-num"><b>' + tq + '</b></td><td></td><td class="nf-num"><b>' + money(tv) + '</b></td></tr>' +
+      '</tbody></table></div><p class="tiny muted">Valor já com o desconto que saiu na nota. “Notas” = em quantas notas o produto apareceu.</p></section>';
+    return filtros + kpis + tabela;
+  }
+
+  async function excelProd() {
+    var r = somaProdutos(S.p.notas || []), p = periodoProd();
+    if (!r.lista.length) throw new Error('Nenhum produto em nota autorizada no período.');
+    var lista = ordenarProd(r.lista), tq = 0, tv = 0;
+    var rows = [[H('Produto'), H('Código de barras'), H('Qtd. em nota'), H('Nº de notas'), H('Valor nas notas'), H('ID')]].concat(lista.map(function (x) {
+      tq += x.q; tv += x.v;
+      return [x.nome, x.ean || '', x.q, x.notas, M(x.v), x.id];
+    }));
+    rows.push([H('Total'), '', H(tq), '', M(tv), '']);
+    rows.push(['Período ' + dataBR(p[0]) + ' a ' + dataBR(p[1]) + ' · ' + r.nAut + ' nota(s) autorizada(s) · canceladas não entram', '', '', '', '', '']);
+    await buildXlsx([{ name: 'Produtos com nota K11', freeze: 1, widths: [40, 18, 13, 11, 15, 20], rows: rows }],
+      'K11-produtos-com-nota-' + p[0] + '_a_' + p[1] + '.xlsx');
+  }
+
   /* ---------------- janelas: emitir e cancelar ---------------- */
   function abrirEmitir() {
     var c = conta(), ls = c.ls, total = c.final;
@@ -678,7 +785,6 @@
       var n = j.nota;
       guardarNaLista(n);
       if (n && n.status === 'autorizada') {
-        if (registrarVenda(n)) save();
         closeModal();
         S.ultima = n; S.cart = {}; S.recebido = ''; S.cpf = ''; S.chave = null; S.valor = ''; S.maq = null;
         toast('✅ NFC-e nº ' + (n.numero || '') + ' autorizada.');
@@ -734,7 +840,6 @@
     try {
       var j = await api('cancelar', { id: id, motivo: motivo, senha: senha });
       guardarNaLista(j.nota);
-      if (registrarVenda(j.nota)) save();
       if (S.ultima && S.ultima.id === id) S.ultima = null;
       closeModal(); toast('Nota nº ' + ((j.nota && j.nota.numero) || '') + ' cancelada.'); rerender();
     } catch (e) {
@@ -775,7 +880,8 @@
     if (S.m.vendas === null && !S.m.carregando) carregarMaq(false);
     if (S.aba === 'hist') carregarHist(false);
     else if (!S.h.notas && !S.h.carregando) carregarHist(false);
-    return '<div class="nf">' + topo() + (S.aba === 'hist' ? telaHist() : telaNova()) + '</div>';
+    if (S.aba === 'prod') carregarProd(false);
+    return '<div class="nf">' + topo() + (S.aba === 'hist' ? telaHist() : S.aba === 'prod' ? telaProd() : telaNova()) + '</div>';
   }
 
   var _fiscal = staffFiscal;
@@ -786,11 +892,23 @@
       h += painelConfig();
       try { fxInit(); h += '<h3 class="dashboard-sub">🏷️ Cadastro fiscal dos produtos (só CEO)</h3>' + notaTributacao() + fxProdutosPanel(); } catch (e) { console.warn('fiscal', e); }
       try {
-        var vendas = fxVendas(fxMonth), validas = vendas.filter(function (o) { return o.status !== 'cancelado'; });
-        var soma = validas.reduce(function (a, o) { return a + o.total; }, 0);
+        carregarPacote(false);
+        var PC = S.pc, pronto = PC.mes === fxMonth && PC.notas;
+        var aut = pronto ? PC.notas.filter(function (n) { return n.status === 'autorizada'; }) : [];
+        var nCan = pronto ? PC.notas.filter(function (n) { return n.status === 'cancelada'; }).length : 0;
+        var soma = aut.reduce(function (a, n) { return a + (Number(n.total) || 0); }, 0);
+        var txt = pronto
+          ? aut.length + ' NFC-e autorizada(s) neste mês · ' + money(soma) + (nCan ? ' · ' + nCan + ' cancelada(s)' : '') +
+            '. A nota fiscal não conta como venda nem entra no caixa: as vendas da K11 são as do autoatendimento.'
+          : PC.erro && PC.mes === fxMonth ? '⚠️ Não consegui buscar as notas do mês: ' + esc(PC.erro) : 'Buscando as notas do mês…';
         h += '<h3 class="dashboard-sub">📦 Pacote do contador</h3><section class="panel nf-mes"><label class="field">Mês do pacote<input type="month" id="fxMes" value="' + esc(fxMonth) + '" max="' + diaCuiaba().slice(0, 7) + '"></label>' +
-          '<p class="tiny muted">' + validas.length + ' venda(s) do balcão K11 com cupom neste mês · ' + money(soma) + '. Cada NFC-e autorizada vira uma venda do balcão e baixa o estoque da K11.</p></section>' +
-          fxPacotePanel(validas, soma).replace('Os XMLs oficiais dos cupons entram no pacote quando o serviço de emissão estiver conectado.', 'Os XMLs oficiais das NFC-e (e dos cancelamentos) entram no pacote automaticamente.');
+          '<p class="tiny muted">' + txt + '</p></section>' +
+          fxPacotePanel(aut.map(function (n) { return { total: n.total, fiscal: { forma: n.pagamento } }; }), soma)
+            .replace('Os XMLs oficiais dos cupons entram no pacote quando o serviço de emissão estiver conectado.', 'Os XMLs oficiais das NFC-e (e dos cancelamentos) entram no pacote automaticamente.')
+            .replace('O app monta um arquivo .zip com as vendas,', 'O app monta um arquivo .zip com as notas,')
+            .replace('As vendas do balcão pagas no cartão ou PIX somam', 'As notas pagas no cartão ou PIX somam')
+            .replace('a mais na maquininha (pode ter venda sem cupom)', 'a mais na maquininha (pode ter venda sem nota)')
+            .replace('a mais no app', 'a mais nas notas');
       } catch (e) { console.warn('pacote', e); }
       conciliarMes();
     }
@@ -814,30 +932,95 @@
     var h = _staff.apply(this, arguments);
     return h.replace('🧾 Balcão K11 (sem NFC-e)', '🧾 Cupom fiscal K11');
   };
+  /* notas do mês do pacote (só produção) */
+  async function carregarPacote(forcar) {
+    var PC = S.pc, ym = fxMonth;
+    if (PC.carregando || !souCeo()) return;
+    if (!forcar && PC.mes === ym && (PC.notas || (PC.erro && Date.now() - PC.tentouEm < 30000))) return;
+    PC.carregando = true; PC.erro = ''; PC.tentouEm = Date.now();
+    try { PC.notas = await notasDoMes(ym); }
+    catch (e) { PC.erro = e.message; PC.notas = null; }
+    finally { PC.mes = ym; PC.carregando = false; rerender(); }
+  }
+  async function notasDoMes(ym) {
+    var hoje = diaCuiaba(), ate = ultimoDiaMes(ym);
+    if (ym + '-01' > hoje) return [];
+    if (ate > hoje) ate = hoje;
+    return (await notasEntre(ym + '-01', ate)).filter(function (n) { return n.ambiente !== 'homologacao'; });
+  }
+
+  /* Pacote do contador montado direto das notas (tabela k10_nfce), sem depender de venda nenhuma. */
   if (typeof fxPacote === 'function') {
-    var _pacote = fxPacote;
     fxPacote = async function () {
-      var comNota = fxVendas(fxMonth).filter(function (o) { return o.fiscal && o.fiscal.nfceId; });
-      var extras = [];
-      if (comNota.length) {
-        var j = await api('xmls', { ids: comNota.map(function (o) { return o.fiscal.nfceId; }) });
-        extras = j.xmls || [];
-        var faltam = comNota.length - extras.filter(function (x) { return x.xml; }).length;
+      if (typeof JSZip === 'undefined') throw new Error('Biblioteca de arquivos não carregou.');
+      var ym = fxMonth;
+      var notas = (await notasDoMes(ym)).filter(function (n) { return n.status === 'autorizada' || n.status === 'cancelada'; })
+        .sort(function (a, b) { return String(a.autorizada_em || a.criado_em).localeCompare(String(b.autorizada_em || b.criado_em)); });
+      var aut = notas.filter(function (n) { return n.status === 'autorizada'; });
+      var soma = aut.reduce(function (a, n) { return a + (Number(n.total) || 0); }, 0);
+      var xmls = {};
+      if (notas.length) {
+        var j = await api('xmls', { ids: notas.map(function (n) { return n.id; }) });
+        (j.xmls || []).forEach(function (x) { xmls[x.id] = x; });
+        var faltam = notas.filter(function (n) { return !(xmls[n.id] && xmls[n.id].xml); }).length;
         if (faltam > 0) toast(faltam + ' XML(s) não vieram da Focus NFe agora. Gere o pacote de novo mais tarde.', true);
       }
-      var porId = {};
-      extras.forEach(function (x) { porId[x.id] = x; });
-      var original = DB.orders, base = 'K11-contador-' + fxMonth, gerar = JSZip.prototype.generateAsync;
-      DB.orders = original.map(function (o) {
-        var x = o.fiscal && o.fiscal.nfceId && porId[o.fiscal.nfceId];
-        return x && x.xml ? Object.assign({}, o, { fiscal: Object.assign({}, o.fiscal, { xml: x.xml }) }) : o;
+      var e = (DB.fiscal && DB.fiscal.emitente) || {};
+      var forma = function (n) { return (FX_PAG[n.pagamento] || [n.pagamento || ''])[0]; };
+      var quando = function (n) { return n.autorizada_em || n.criado_em; };
+      var dia = function (iso) { return iso ? dataBR(diaDe(iso)) : ''; };
+      var fp = function (id) { try { return fxProd(id) || {}; } catch (x) { return {}; } };
+
+      var porForma = {};
+      aut.forEach(function (n) { var k = forma(n); porForma[k] = (porForma[k] || 0) + (Number(n.total) || 0); });
+      var resumo = [[H('Pacote do contador · NFC-e da K11'), ''], ['Mês', ym], ['Emitente', e.razao || '(preencher)'],
+        ['CNPJ', e.cnpj || (S.cfg && S.cfg.cnpj) || '(preencher)'], ['Inscrição estadual', e.ie || '(preencher)'],
+        ['Endereço', [e.endereco, [e.cidade, e.uf].filter(Boolean).join('-'), e.cep].filter(Boolean).join(' · ')],
+        ['Regime', e.crt === '1' ? 'Simples Nacional' : 'Regime normal'], ['', ''], [H('Notas'), ''],
+        ['NFC-e autorizadas', aut.length], ['Total das notas autorizadas', M(soma)]]
+        .concat(Object.keys(porForma).map(function (k) { return [k, M(porForma[k])]; }))
+        .concat([['NFC-e canceladas', notas.length - aut.length]]);
+      if (fxMaq) resumo.push(['', ''], [H('Conferência maquininha'), ''], ['Total na planilha da maquininha', M(fxMaq.total)]);
+
+      var rel = [[H('Docto'), H('Dt. emissão'), H('Hora'), H('Dt. canc.'), H('CFOP'), H('Destinatário'), H('Chave'), H('Situação'), H('Forma de pagamento'), H('Valor docto')]];
+      var itens = [[H('Nº nota'), H('Data'), H('Hora'), H('Situação'), H('Pagamento'), H('Produto'), H('Cód. barras'), H('NCM'), H('CEST'), H('CSOSN'), H('CFOP'), H('PIS/COFINS'), H('Qtd'), H('Preço unit.'), H('Desconto'), H('Total item')]];
+      notas.forEach(function (n) {
+        var cfops = {}, sit = n.status === 'cancelada' ? 'CANCELADA' : 'AUTORIZADA';
+        (n.itens || []).forEach(function (i) {
+          var f = fp(i.id);
+          cfops[i.cfop || f.cfop || ''] = true;
+          itens.push([n.numero || '', dia(quando(n)), horaDe(quando(n)), sit, forma(n), i.nome || i.id, i.ean || f.ean || '', i.ncm || f.ncm || '', i.cest || f.cest || '',
+            i.csosn || f.csosn || '', i.cfop || f.cfop || '', i.pis || f.pis || '', Number(i.q) || 0, M(Number(i.preco) || 0), M(Number(i.desconto) || 0), M(liquidoItem(i))]);
+        });
+        rel.push([n.numero || '', dia(quando(n)), horaDe(quando(n)), n.status === 'cancelada' ? dia(n.cancelada_em) : '', Object.keys(cfops).filter(Boolean).join('/'),
+          n.cpf ? 'CPF/CNPJ ' + n.cpf : 'CONSUMIDOR FINAL', n.chave || '', sit, forma(n), M(Number(n.total) || 0)]);
       });
-      JSZip.prototype.generateAsync = function () {
-        var z = this;
-        extras.forEach(function (x) { if (x.xml_cancelamento) z.file(base + '/' + (x.chave || x.id) + '-cancelamento.xml', x.xml_cancelamento); });
-        return gerar.apply(this, arguments);
-      };
-      try { return await _pacote.apply(this, arguments); } finally { DB.orders = original; JSZip.prototype.generateAsync = gerar; }
+      var pr = somaProdutos(notas);
+      var prods = [[H('Produto'), H('Código de barras'), H('Qtd. em nota'), H('Nº de notas'), H('Valor nas notas')]]
+        .concat(pr.lista.sort(function (a, b) { return b.q - a.q; }).map(function (x) { return [x.nome, x.ean || '', x.q, x.notas, M(x.v)]; }));
+
+      var xlsx = await fxCapturarXlsx([
+        { name: 'Relação NFC-e', rows: rel, freeze: 1, widths: [10, 12, 8, 12, 8, 22, 48, 13, 22, 14] },
+        { name: 'Resumo', rows: resumo, widths: [34, 40] },
+        { name: 'Notas e itens', rows: itens, freeze: 1, widths: [9, 11, 7, 12, 20, 34, 16, 11, 10, 8, 8, 10, 6, 12, 11, 12] },
+        { name: 'Produtos com nota', rows: prods, freeze: 1, widths: [40, 18, 13, 11, 15] },
+        fxSheetProdutos()]);
+      var z = new JSZip(), base = 'K11-contador-' + ym, faltaXml = notas.some(function (n) { return !(xmls[n.id] && xmls[n.id].xml); });
+      z.file(base + '/LEIA-ME.txt', 'Pacote do contador · NFC-e da K11 · ' + ym + '\r\nGerado em ' + now() + ' pelo app K10 Delivery.\r\n\r\n' +
+        '- <chave>-procNfe.xml: XML oficial de cada NFC-e do mês (as autorizadas e as que depois foram canceladas).\r\n' +
+        '- <chave>-cancelamento.xml: XML do cancelamento, quando a nota foi cancelada.\r\n' +
+        '- notas-K11-' + ym + '.xlsx: relação das NFC-e, resumo por forma de pagamento, itens de cada nota com NCM/CEST/CSOSN/CFOP, quantidade por produto e tabela fiscal dos produtos.\r\n' +
+        '- maquininha/ e extrato-bancario/: relatórios da maquininha e extrato do banco do mês, se anexados.\r\n' +
+        (faltaXml ? '\r\nATENÇÃO: algum XML não veio da Focus NFe na hora de gerar. Gere o pacote de novo.\r\n' : ''));
+      z.file(base + '/notas-K11-' + ym + '.xlsx', xlsx);
+      (fxFiles.maq || []).forEach(function (f) { z.file(base + '/maquininha/' + f.name, f); });
+      (fxFiles.ext || []).forEach(function (f) { z.file(base + '/extrato-bancario/' + f.name, f); });
+      notas.forEach(function (n) {
+        var x = xmls[n.id];
+        if (x && x.xml) z.file(base + '/' + (n.chave || n.id) + '-procNfe.xml', x.xml);
+        if (x && x.xml_cancelamento) z.file(base + '/' + (n.chave || n.id) + '-cancelamento.xml', x.xml_cancelamento);
+      });
+      await downloadBlob(await z.generateAsync({ type: 'blob', compression: 'DEFLATE' }), base + '.zip');
     };
   }
 
@@ -856,7 +1039,11 @@
     e.preventDefault(); e.stopImmediatePropagation();
     var a = b.dataset.nf, v = b.dataset.v, id = b.dataset.id;
     try {
-      if (a === 'aba') { S.aba = v === 'hist' ? 'hist' : 'nova'; if (S.aba === 'hist') carregarHist(true); rerender(); window.scrollTo({ top: 0 }); return; }
+      if (a === 'aba') { S.aba = v === 'hist' || v === 'prod' ? v : 'nova'; if (S.aba === 'hist') carregarHist(true); rerender(); window.scrollTo({ top: 0 }); return; }
+      if (a === 'prod-per') { S.p.per = v; S.p.notas = null; S.p.erro = ''; rerender(); return; }
+      if (a === 'prod-ordem') { S.p.ordem = v === 'nome' ? 'nome' : 'qtd'; rerender(); return; }
+      if (a === 'prod-recarregar') { carregarProd(true); return; }
+      if (a === 'prod-excel') { await excelProd(); return; }
       if (a === 'olho') {
         var campo = b.parentNode && b.parentNode.querySelector('input');
         if (campo) { var mostrar = campo.type === 'password'; campo.type = mostrar ? 'text' : 'password'; b.classList.toggle('on', mostrar); b.setAttribute('aria-label', mostrar ? 'Esconder senha' : 'Mostrar senha'); campo.focus(); }
@@ -897,7 +1084,6 @@
         b.disabled = true;
         var j = await api('consultar', { id: id });
         guardarNaLista(j.nota);
-        if (registrarVenda(j.nota)) save();
         toast(j.nota && j.nota.status === 'autorizada' ? '✅ Nota autorizada.' : j.nota && j.nota.status === 'processando' ? '⏳ Ainda processando. Confira de novo em instantes.' : 'Situação: ' + ((SIT[j.nota && j.nota.status] || ['—'])[0]));
         rerender(); return;
       }
@@ -931,6 +1117,7 @@
     if (!t || !t.id) return;
     if (t.id === 'nfBusca') { S.busca = t.value; rerender(); return; }
     if (t.id === 'nfHistBusca') { S.h.busca = t.value; rerender(); return; }
+    if (t.id === 'nfProdBusca') { S.p.busca = t.value; rerender(); return; }
     if (t.id === 'nfRecebido') { S.recebido = t.value; mexeu(); clearTimeout(S.tRec); S.tRec = setTimeout(rerender, 400); return; }
     if (t.id === 'nfValor') { S.valor = t.value; mexeu(); clearTimeout(S.tVal); S.tVal = setTimeout(rerender, 400); return; }
     if (t.id === 'nfCpf') { S.cpf = t.value; mexeu(); return; }
@@ -940,6 +1127,11 @@
     var t = e.target;
     if (t && t.getAttribute && t.getAttribute('data-nf-ean')) { salvarEanDaLista(t); return; }
     if (t && t.id === 'nfMes') { S.h.mes = t.value || S.h.mes; S.h.notas = null; carregarHist(true); rerender(); return; }
+    if (t && t.id === 'nfProdMes') { S.p.mes = t.value || S.p.mes; S.p.notas = null; rerender(); return; }
+    if (t && (t.id === 'nfProdDe' || t.id === 'nfProdAte')) {
+      if (t.id === 'nfProdDe') S.p.de = t.value || S.p.de; else S.p.ate = t.value || S.p.ate;
+      S.p.notas = null; rerender(); return;
+    }
     // código de barras na tabela fiscal: confere antes de salvar
     if (t && t.dataset && t.dataset.fxp && t.dataset.f === 'ean') {
       var v = digits(t.value), erro = eanProblema(t.dataset.fxp, v);
