@@ -180,8 +180,8 @@
       var st = x.aberto <= 0 ? '<span class="fc-chip ok">pago ' + h(dataBr(x.quitadoEm)) + ' · ' + x.dias + ' dia' + (x.dias === 1 ? '' : 's') + '</span>' :
         x.pago > 0 ? '<span class="fc-chip">falta ' + brl(x.aberto) + '</span>' : '<span class="fc-chip">em aberto</span>';
       var venc = x.vencimento || '', atras = x.aberto > 0 && venc && venc < hj;
-      var itens = x.itens ? x.itens.map(function (i) { return i.q + '× ' + h(i.nome); }).join(', ') : h(x.obs || (x.origem === 'divida' ? 'Dívida anterior (sem mercadoria)' : ''));
-      return '<tr class="' + (atras ? 'fc-atras' : '') + '"><td>' + h(dataBr(x.dia)) + '<small>' + h(x.codigo || (x.origem === 'divida' ? 'dívida antiga' : '')) + '</small></td>' +
+      var itens = x.origem === 'divida' ? '📜 ' + h(x.obs || 'Dívida anterior (sem mercadoria)') : x.itens ? x.itens.map(function (i) { return i.q + '× ' + h(i.nome); }).join(', ') : h(x.obs || '');
+      return '<tr class="' + (atras ? 'fc-atras' : '') + '"><td>' + h(dataBr(x.dia)) + '<small>' + h(x.origem === 'divida' ? 'dívida antiga' : x.codigo || '') + '</small></td>' +
         '<td class="fc-itens">' + itens + (x.acrescimo ? ' <small class="fc-mais">+ ' + brl(x.acrescimo) + ' a mais</small>' : '') + '</td>' +
         '<td><b>' + brl(x.valor) + '</b></td><td class="' + (x.semCusto ? 'muted' : 'green-text') + '">' + (x.semCusto ? 'sem lucro informado' : brl(x.lucro)) + '</td>' +
         '<td>' + (x.aberto > 0 ? '<input type="date" class="fc-venc" data-fc-venc="' + h(x.id) + '" value="' + h(venc) + '" aria-label="Data de pagamento">' + (atras ? '<small class="red-text">' + FI.entre(venc, hj) + ' dia(s) atrasado</small>' : '') : h(venc ? dataBr(venc) : '—')) + '</td>' +

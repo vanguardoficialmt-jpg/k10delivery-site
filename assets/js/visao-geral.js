@@ -107,6 +107,8 @@
     var m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(String(o.created || ''));
     return m ? m[3] + '-' + m[2] + '-' + m[1] : '';
   }
+  /** dívida antiga lançada como produto no balcão (ex.: 30/11): não é venda */
+  function divida(o) { return !!(FI && o && FI.ehDivida(o.id)); }
   function concluida(o) { return o && (o.status === 'entregue' || o.status === 'retirado'); }
   function emAndamento(o) { return o && ['pendente', 'aprovado', 'preparando', 'separando', 'pronto', 'saiu', 'em_rota', 'rota', 'aceito'].indexOf(o.status) >= 0; }
   function canal(o) {
@@ -168,7 +170,7 @@
     var R = { tudo: vazio(), auto10: vazio(), auto11: vazio(), site: vazio(), k11: vazio(), pessoas: {}, produtos: {}, andamento: { n: 0, total: 0 } };
     (DB.orders || []).forEach(function (o) {
       var d = diaDo(o);
-      if (d < I.de || d > I.ate) return;
+      if (d < I.de || d > I.ate || divida(o)) return;
       if (!concluida(o)) { if (emAndamento(o) && canal(o) === 'site') { R.andamento.n++; R.andamento.total += Number(o.total) || 0; } return; }
       somar(R.tudo, o); somar(R[canal(o)], o);
       if (o.origin === 'totem' || o.unit === 'k11') {
@@ -220,7 +222,7 @@
       lista.push(b); porDia[k] = b;
     }
     (DB.orders || []).forEach(function (o) {
-      if (!concluida(o)) return;
+      if (!concluida(o) || divida(o)) return;
       var b = porDia[diaDo(o)];
       if (!b) return;
       var g = vazio(); somar(g, o);
@@ -239,7 +241,7 @@
   function barrasDosMeses() {
     var hj = hoje().slice(0, 7), meses = {}, lista = [];
     (DB.orders || []).forEach(function (o) {
-      if (!concluida(o)) return;
+      if (!concluida(o) || divida(o)) return;
       var ym = diaDo(o).slice(0, 7);
       if (!ym) return;
       var b = meses[ym] || (meses[ym] = { k: ym, total: 0, custo: 0, lucro: 0, fiado: 0, fiadoPago: 0, n: 0 });

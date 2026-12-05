@@ -47,6 +47,8 @@
     return j;
   };
 
+  /** venda do balcão que na verdade era dívida antiga lançada como produto: não é venda nem "saiu no fiado" */
+  F.ehDivida = function (id) { return !!(id && F._dividas && F._dividas[id]); };
   F.ouvir = function (fn) { if (typeof fn === 'function') F.ouvintes.push(fn); };
   function avisar() { F.ouvintes.forEach(function (fn) { try { fn(); } catch (e) { /* segue */ } }); }
 
@@ -57,6 +59,8 @@
     F.indo = true;
     F.promessa = F.rpc('k10_fiado_ceo', {}).then(function (d) {
       F.dados = d; F.erro = ''; F.semBanco = false; F.versao++; F._calc = null;
+      F._dividas = {};
+      (d && d.movimentos || []).forEach(function (m) { if (m.tipo === 'compra' && m.origem === 'divida' && m.cobranca_id) F._dividas[m.cobranca_id] = 1; });
     }, function (e) {
       F.erro = (e && e.message) || 'Não consegui carregar o fiado.';
       F.semBanco = !!(e && e.semFuncao);
