@@ -37,7 +37,7 @@
   function brlC(c) {          // curto, para o eixo e os rótulos do gráfico
     var v = Number(c || 0) / 100, a = Math.abs(v);
     if (a >= 1e6) return 'R$ ' + (v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mi';
-    if (a >= 1e3) return 'R$ ' + (v / 1e3).toLocaleString('pt-BR', { maximumFractionDigits: a >= 1e4 ? 0 : 1 }) + ' mil';
+    if (a >= 1e3) return 'R$ ' + (v / 1e3).toLocaleString('pt-BR', { maximumFractionDigits: a >= 1e4 ? 0 : 2 }) + ' mil';
     return 'R$ ' + v.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
   }
   function pc(x) { return Number.isFinite(x) ? (x * 100).toFixed(1).replace('.', ',') + '%' : '—'; }
@@ -268,7 +268,7 @@
   function grafico(lista, sel, porMes) {
     BARRAS = {};
     if (!lista.length) return '<p class="tiny muted">Sem dias para mostrar.</p>';
-    var slot = porMes ? 44 : 26, esq = 54, dir = 10, cima = 18, baixo = 34, alt = 200;
+    var slot = Math.max(porMes ? 44 : 26, Math.min(70, Math.floor(900 / lista.length))), esq = 54, dir = 10, cima = 18, baixo = 34, alt = 200;
     var W = Math.max(esq + dir + lista.length * slot, 320), H = alt;
     var max = teto(Math.max.apply(null, lista.map(function (b) { return Math.max(b.custo + Math.max(0, b.lucro), b.total); })));
     var y = function (v) { return cima + (1 - Math.max(0, v) / max) * (H - cima - baixo); }, base = y(0);
@@ -280,7 +280,7 @@
     });
     lista.forEach(function (b, i) {
       BARRAS[b.k] = b;
-      var x0 = esq + i * slot, bw = Math.min(porMes ? 26 : 16, slot - 8), x = x0 + (slot - bw) / 2, on = b.k === sel;
+      var x0 = esq + i * slot, bw = Math.min(porMes ? 26 : 22, slot - 8), x = x0 + (slot - bw) / 2, on = b.k === sel;
       if (on) s += '<rect class="vg-selbg" x="' + (x0 + 1) + '" y="' + (cima - 8) + '" width="' + (slot - 2) + '" height="' + (H - cima - baixo + 8 + 30) + '" rx="6"/>';
       var custoAlto = b.lucro < 0 ? b.total : b.custo, yc = y(custoAlto);
       if (custoAlto > 0) s += '<rect class="vg-b-custo" x="' + x + '" y="' + yc + '" width="' + bw + '" height="' + Math.max(1, base - yc) + '" rx="2"/>';

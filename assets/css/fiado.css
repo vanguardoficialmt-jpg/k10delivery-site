@@ -79,3 +79,4 @@ g:hover>.fc-hit{fill:#ffffff0a}
   .fc-hrow{grid-template-columns:1fr}
   .fc-itens{max-width:200px}
 }
+.fc .vg-kpi strong{white-space:nowrap;font-size:clamp(17px,1.7vw,24px)}

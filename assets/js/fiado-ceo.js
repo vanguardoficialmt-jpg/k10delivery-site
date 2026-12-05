@@ -137,6 +137,7 @@
     }
     F.compras.forEach(function (c) { if (c.origem === 'divida') return; var b = mapa[inicioSemana(c.dia)]; if (b) { b.saiu += c.valor; b.lucroSaiu += c.lucro; } });
     F.pecas.forEach(function (p) { if (p.estorno) return; var b = mapa[inicioSemana(p.dia)]; if (b) { b.pago += p.valor; b.lucro += p.lucro; } });
+    while (lista.length > 4 && !lista[0].saiu && !lista[0].pago) lista.shift();      // sem semanas vazias no começo
     return lista;
   }
   function graficoSemanas(lista) {
@@ -210,7 +211,7 @@
         '<td><b class="' + (c.saldo > 0 ? 'vg-fi' : '') + '">' + brl(c.saldo) + '</b>' + (c.limite && c.saldo > c.limite ? '<small class="red-text">acima do limite</small>' : '') + '</td>' +
         '<td>' + (c.limite ? brl(c.limite) : '<small class="muted">sem limite</small>') + '</td>' +
         '<td>' + situacaoCli(c, hj) + (c.atrasado > 0 ? '<small class="red-text">' + brl(c.atrasado) + ' atrasado</small>' : '') + '</td>' +
-        '<td class="green-text">' + (c.saldo > 0 ? brl(c.lucroAberto) : '—') + '</td>' +
+        '<td class="green-text">' + (c.saldo > 0 ? brl(c.lucroAberto) + (c.compras.some(function (x) { return x.aberto > 0 && x.semCusto; }) ? '<small class="muted">dívida antiga sem lucro informado</small>' : '') : '—') + '</td>' +
         '<td>' + (c.mediaDias === null ? '—' : c.mediaDias + ' dia' + (c.mediaDias === 1 ? '' : 's')) + '</td>' +
         '<td>' + (c.ultimoPg ? h(dataBr(c.ultimoPg)) : '—') + '</td><td class="fc-seta">' + (ab ? '▲' : '▼') + '</td></tr>' + (ab ? extrato(c, F) : '');
     }).join('') : '<tr><td colspan="8" class="muted">Nenhum cliente ' + (S.filtro === 'atrasados' ? 'atrasado' : S.filtro === 'devendo' ? 'devendo' : 'encontrado') + '.</td></tr>';
