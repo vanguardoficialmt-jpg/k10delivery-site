@@ -564,6 +564,7 @@
     e.preventDefault(); e.stopImmediatePropagation();
     var bt = f.querySelector('button[type=submit]'), txt = bt ? bt.textContent : '';
     function erro(m) { if (bt) { bt.disabled = false; bt.textContent = txt; } var n0 = f.querySelector('.fc-erro') || document.createElement('p'); n0.className = 'fc-erro vg-warn'; n0.textContent = '⚠️ ' + m; f.insertBefore(n0, f.firstChild); }
+    if (f.senha && !f.senha.value) { var n1 = f.querySelector('.fc-erro') || document.createElement('p'); n1.className = 'fc-erro vg-warn'; n1.textContent = '⚠️ Digite a senha.'; f.insertBefore(n1, f.firstChild); f.senha.focus(); return; }
     if (bt) { bt.disabled = true; bt.textContent = 'Salvando…'; }
     try {
       if (tipo === 'lancar') {
