@@ -57,3 +57,50 @@
   .vg-cards{grid-template-columns:1fr}
 }
 @media (prefers-reduced-motion:reduce){.vg-load{animation:none}}
+
+/* 05/12/2026 · dia a dia, gráfico, fiado só quando pago, caixinha ↔ lata */
+.vg{--vg-custo:#e76624;--vg-lucro:#338ced}
+.vg-dia{display:flex;align-items:center;gap:4px;border:1px solid #3b4158;border-radius:999px;padding:2px;background:#0b1433}
+.vg-dia.on{border-color:var(--gold)}
+.vg-dia input{background:transparent;border:0;color:#f2f6ff;padding:6px 4px;font:700 12px Inter,system-ui,sans-serif;color-scheme:dark;min-width:122px}
+.vg-seta{width:32px;height:32px;border-radius:50%;border:0;background:#161c33;color:#e5e4e2;font-size:12px;cursor:pointer}
+.vg-seta:hover:not(:disabled){background:var(--gold);color:#0d1224}
+.vg-seta:disabled{opacity:.35;cursor:default}
+.vg-sec-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;margin-bottom:6px}
+.vg-sec-head h3{margin:0}
+.vg-legend2{display:flex;flex-wrap:wrap;gap:12px;font-size:11px;font-weight:700;color:#cfd8f2}
+.vg-legend2 span{display:inline-flex;align-items:center;gap:6px}
+.vg-sw{display:inline-block;width:11px;height:11px;border-radius:3px;vertical-align:-1px}
+.vg-sw.custo{background:var(--vg-custo,#e76624)}
+.vg-sw.lucro{background:var(--vg-lucro,#338ced)}
+.vg-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--vg-fi)}
+.vg-chart{position:relative;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;padding:4px 0 2px;margin-top:4px}
+.vg-svg{display:block;max-width:none;font-family:Inter,system-ui,sans-serif}
+.vg-grid{stroke:#253056;stroke-width:1;stroke-dasharray:3 4}
+.vg-base{stroke:#4a5683;stroke-width:1}
+.vg-ax{fill:#9fb0d6;font-size:10px;font-weight:600}
+.vg-ax.on{fill:#ffe7a3;font-weight:800}
+.vg-ax2{fill:#62708f;font-size:9px}
+.vg-b-custo{fill:var(--vg-custo)}
+.vg-b-lucro{fill:var(--vg-lucro)}
+.vg-b-fiado{fill:var(--vg-fi)}
+.vg-selbg{fill:#ffffff10;stroke:#ffd76a55;stroke-width:1}
+.vg-lbl{fill:#f2f6ff;font-size:10px;font-weight:800}
+.vg-hit{fill:transparent;cursor:pointer}
+.vg-hit:hover{fill:#ffffff08}
+.vg-tip{position:absolute;top:6px;z-index:3;min-width:190px;max-width:250px;pointer-events:none;background:#0b1230f2;border:1px solid #3a4a86;border-radius:10px;padding:9px 11px;box-shadow:0 8px 24px #0008;font-size:12px;line-height:1.45;color:#dfe7ff}
+.vg-tip b{color:#fff}
+.vg-tip>b{display:block;margin-bottom:3px}
+.vg-tip span{display:block}
+.vg-tip small{display:block;margin-top:4px;color:#8ea1cf;font-size:10px}
+.vg-chart-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}
+.vg-chart-foot p{margin:0;flex:1 1 260px}
+.vg-row.vg-atraso b,.vg-row.vg-atraso span b{color:var(--vg-bad)}
+.vg-alerts button.bad{border-color:#7a2b37;background:#2a1220}
+.vg .data-table tr.vg-fiado-row td{background:#1b1a10}
+.vg-modal .form-grid select{width:100%}
+@media (max-width:700px){
+  .vg-chips{width:100%}
+  .vg-dia{flex:1 1 100%;justify-content:space-between}
+  .vg-dia input{flex:1;text-align:center}
+}

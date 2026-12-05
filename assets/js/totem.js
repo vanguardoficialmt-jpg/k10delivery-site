@@ -983,7 +983,7 @@
   }
 
   /* ---------- pagamento no balcão ---------- */
-  function novoPg() { return { forma: null, dTipo: 'valor', dVal: '', dMotivo: '', desc: false, ac: false, aVal: '', aMotivo: '', aSenha: '', recebido: '', manual: false, fBusca: '', fLista: null, fCli: null, ceo: false, erro: '', enviando: false, partes: [], mxForma: 'pix', mxVal: '', mxErro: '' }; }
+  function novoPg() { return { forma: null, dTipo: 'valor', dVal: '', dMotivo: '', desc: false, ac: false, aVal: '', aMotivo: '', aSenha: '', recebido: '', manual: false, fBusca: '', fLista: null, fCli: null, fVenc: '', ceo: false, erro: '', enviando: false, partes: [], mxForma: 'pix', mxVal: '', mxErro: '' }; }
   function pgCalc() {
     var pg = S.pg || novoPg(), sub = totalCarrinho(), d = 0, invalido = false;
     if (pg.desc && String(pg.dVal || '').trim()) {
@@ -1030,11 +1030,42 @@
       return '<div class="tb-fcli on"><div><b>' + esc(c.nome) + '</b><small>' + esc(telefoneFmt(c.telefone)) + '</small></div>' +
         '<dl><div><dt>Deve</dt><dd>' + money(c.saldo) + '</dd></div><div><dt>Limite</dt><dd>' + (c.limite ? money(c.limite) : '—') + '</dd></div><div><dt>Disponível</dt><dd>' + money(disp) + '</dd></div></dl>' +
         (c.bloqueado ? '<p class="tb-alerta-t">Bloqueado no fiado.</p>' : c.limite <= 0 ? '<p class="tb-alerta-t">Ainda sem limite liberado pelo CEO.</p>' : '') +
+        campoVencFiado() +
         '<button type="button" class="tb-mini" data-a="b-ftroca">Trocar cliente</button></div>';
     }
     return '<div class="tb-fbusca"><label class="tb-campo">Cliente do fiado<input id="tbFPgBusca" data-pg="fBusca" value="' + esc(pg.fBusca) + '" placeholder="Nome ou telefone" autocomplete="off"></label>' +
       '<div id="tbFPgLista" class="tb-flista">' + listaClientesHtml(pg.fLista, 'b-fsel', true) + '</div>' +
       '<p class="tb-nota tb-mini-nota">Cliente novo? Cadastre em 📒 Fiado. O limite é liberado pelo CEO.</p></div>';
+  }
+  /* data de pagamento do fiado (05/12/2026): padrão = hoje + prazo do CEO; gravada logo depois da venda */
+  function vencPadrao() { return diasDepois(hojeTxt(), S.prazoFiado || 30); }
+  function campoVencFiado() {
+    var pg = S.pg; if (!pg) return '';
+    if (!pg.fVenc) pg.fVenc = vencPadrao();
+    return '<label class="tb-campo tb-fvenc" style="margin-top:10px">📅 Data de pagamento<input type="date" data-pg="fVenc" value="' + esc(pg.fVenc) + '" min="' + esc(hojeTxt()) + '"></label>';
+  }
+  async function carregarPrazoFiado() {
+    if (S.prazoFiado || S.prazoIndo) return;
+    S.prazoIndo = true;
+    try {
+      var tk = await token(false);
+      var r = await fetch(BASE + '/rest/v1/rpc/k10_fiado_prazo', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json', apikey: KEY, Authorization: 'Bearer ' + tk }, body: '{}' });
+      var j = r.ok ? await r.json() : null;
+      if (typeof j === 'number' && j > 0) S.prazoFiado = j;
+    } catch (e) { /* fica 30 dias */ }
+    S.prazoIndo = false;
+  }
+  async function gravarVencFiado(cobId, dia) {
+    if (!cobId || !/^\d{4}-\d{2}-\d{2}$/.test(String(dia || ''))) return;
+    for (var t = 0; t < 3; t++) {
+      try {
+        var tk = await token(false);
+        var r = await fetch(BASE + '/rest/v1/rpc/k10_fiado_vencimento', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json', apikey: KEY, Authorization: 'Bearer ' + tk }, body: JSON.stringify({ p_ids: [cobId], p_data: dia }) });
+        if (r.ok || r.status === 404) return;            // 404: banco ainda sem a função (fica o prazo padrão)
+        if (r.status === 400) { var j = await r.json().catch(function () { return {}; }); if (!/não encontrado/i.test(j.message || '')) { toast('Data do fiado não gravada: ' + (j.message || 'erro')); return; } }
+      } catch (e) { /* tenta de novo */ }
+      await new Promise(function (ok) { setTimeout(ok, 1500); });
+    }
   }
   function listaClientesHtml(l, acao, compacta) {
     if (l === null || l === undefined) return compacta ? '' : '<p class="tb-nota"><span class="tt-spin"></span> Carregando…</p>';
@@ -1262,7 +1293,8 @@
   function concluirVendaB() {
     LS.set(CKEY, null);
     var c0 = S.cob || {}, temFiado = c0.forma === 'fiado' || (c0.forma === 'misto' && (c0.pagamentos || []).some(function (x) { return x.forma === 'fiado'; }));
-    S.venda = { cob: S.cob, fiado: temFiado && S.pg && S.pg.fCli ? S.pg.fCli.nome : temFiado ? 'cliente' : null, comanda: S.comanda ? S.comanda.nome : null };
+    S.venda = { cob: S.cob, fiado: temFiado && S.pg && S.pg.fCli ? S.pg.fCli.nome : temFiado ? 'cliente' : null, comanda: S.comanda ? S.comanda.nome : null, venc: temFiado && S.pg && S.pg.fVenc ? S.pg.fVenc : null };
+    if (S.venda.venc && c0.id) gravarVencFiado(c0.id, S.venda.venc);
     S.px = null;
     S.cart = {}; S.chave = null; S.comanda = null; S.cmSuja = false; S.busca = '';
     plim(); vibrar([60, 40, 60]); irPara('pago'); S.fimTela = Date.now() + 30000;
@@ -1279,7 +1311,7 @@
         return '<div class="tt-ticket-tot tb-tk-l"><span>' + FORMAS[x.forma].ico + ' ' + esc(FORMAS[x.forma].nome) + (x.manual ? ' (à mão)' : '') + '</span><b>' + money(x.valor) + '</b></div>';
       }).join('') : '') +
       (c.troco ? '<div class="tt-ticket-tot tb-tk-l"><span>Recebido ' + money(c.recebido) + '</span><b>Troco ' + money(c.troco) + '</b></div>' : '') +
-      (V.fiado ? '<p class="tb-tk-obs">📒 No fiado de <b>' + esc(V.fiado) + '</b></p>' : '') +
+      (V.fiado ? '<p class="tb-tk-obs">📒 No fiado de <b>' + esc(V.fiado) + '</b>' + (V.venc ? ' · pagar até <b>' + esc(dataBr(V.venc)) + '</b>' : '') + '</p>' : '') +
       (V.comanda ? '<p class="tb-tk-obs">🍽️ ' + esc(V.comanda) + ' fechada</p>' : '') +
       '<small>' + esc(horaAgora()) + ' · Balcão ' + esc(nomeLoja(c.loja)) + ' · ' + esc(S.usuario.nome || '') + '</small></div>' +
       '<button type="button" class="tt-btn tt-btn-go" data-a="concluir">Nova venda</button><p class="tt-auto">Volta sozinho em <b id="ttAuto">30</b> s</p></div></div>';
@@ -1819,7 +1851,7 @@
         if (id === 'dinheiro') setTimeout(function () { var i = document.getElementById('tbRec'); if (i) i.focus(); }, 30);
         return;
       }
-      if (a === 'b-fsel') { pg.fCli = (pg.fLista || []).filter(function (x) { return x.id === id; })[0] || null; pg.erro = ''; pgRender(); return; }
+      if (a === 'b-fsel') { pg.fCli = (pg.fLista || []).filter(function (x) { return x.id === id; })[0] || null; pg.erro = ''; pg.fVenc = ''; pgRender(); if (!S.prazoFiado) carregarPrazoFiado().then(function () { if (S.pg === pg && pg.fVenc === diasDepois(hojeTxt(), 30) && S.prazoFiado && S.prazoFiado !== 30) { pg.fVenc = vencPadrao(); pgRender(); } }); return; }
       if (a === 'b-ftroca') { pg.fCli = null; pgRender(); buscarClientesPg(); return; }
       if (a === 'b-mx-forma') { pg.mxForma = id; pg.mxErro = ''; pgRender(); var mv = document.getElementById('tbMxVal'); if (mv) mv.focus(); return; }
       if (a === 'b-mx-add') { addParte(); return; }
