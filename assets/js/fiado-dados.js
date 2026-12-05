@@ -152,7 +152,7 @@
       clientes[c.id] = {
         id: c.id, nome: c.nome, telefone: c.telefone || '', limite: c.limite || 0, bloqueado: !!c.bloqueado, obs: c.obs || '',
         saldo: c.saldo || 0, comprado: c.comprado || 0, pago: c.pago || 0, cobrado_em: c.cobrado_em || null,
-        compras: [], pagamentos: [], acordo: null, aberto: 0, lucroAberto: 0, atrasado: 0, atrasoDias: 0, venceLogo: 0,
+        compras: [], pagamentos: [], perdoes: [], acordo: null, aberto: 0, lucroAberto: 0, atrasado: 0, atrasoDias: 0, venceLogo: 0,
         proxima: null, quitadas: 0, somaDias: 0, mediaDias: null, ultimoPg: null
       };
     });
@@ -168,17 +168,27 @@
           valor: v, custo: cc.custo, lucro: v - cc.custo, semCusto: cc.semCusto, falta: cc.falta, loja: m.loja === 'k11' ? 'k11' : 'k10',
           origem: m.origem || (m.cobranca_id ? 'venda' : 'divida'), vencimento: m.vencimento || null, acrescimo: Number(m.acrescimo) || 0,
           itens: Array.isArray(m.itens) ? m.itens : null, obs: m.obs || '', por: m.por || '',
-          aberto: v, quitadoEm: null, dias: null, pago: 0
+          aberto: v, quitadoEm: null, dias: null, pago: 0, perdoado: 0, corrigido_por: m.corrigido_por || null
         };
         cli.compras.push(comp); compras.push(comp);
       } else if (m.tipo === 'pagamento' || m.tipo === 'estorno') {
-        cli.pagamentos.push({ id: m.id, tipo: m.tipo, valor: Number(m.valor) || 0, dia: m.pago_em || m.dia || diaDe(m.em), em: m.em, forma: m.forma, loja: m.loja, por: m.por, obs: m.obs || '' });
+        var pg = { id: m.id, tipo: m.tipo, valor: Number(m.valor) || 0, dia: m.pago_em || m.dia || diaDe(m.em), em: m.em, forma: m.forma, loja: m.loja, por: m.por, obs: m.obs || '', ref: m.ref_id || null };
+        // "tirado do fiado" pelo CEO (estorno de uma compra): sai daquela compra, sem virar venda
+        if (m.tipo === 'estorno' && m.ref_id) cli.perdoes.push(pg); else cli.pagamentos.push(pg);
       }
     });
 
     Object.keys(clientes).forEach(function (k) {
       var cli = clientes[k];
       cli.compras.sort(function (a, b) { return a.em < b.em ? -1 : a.em > b.em ? 1 : 0; });
+      cli.pagamentos.sort(function (a, b) { return a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : (a.em < b.em ? -1 : 1); });
+      cli.perdoes.forEach(function (p) {
+        var c = cli.compras.filter(function (x) { return x.id === p.ref; })[0];
+        if (!c) { cli.pagamentos.push(p); return; }
+        var x = Math.min(c.aberto, p.valor);
+        c.aberto -= x; c.perdoado += x; c.perdoadoEm = p.dia;
+        if (p.valor > x) cli.pagamentos.push(Object.assign({}, p, { valor: p.valor - x }));
+      });
       cli.pagamentos.sort(function (a, b) { return a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : (a.em < b.em ? -1 : 1); });
       var i = 0;
       cli.pagamentos.forEach(function (p) {

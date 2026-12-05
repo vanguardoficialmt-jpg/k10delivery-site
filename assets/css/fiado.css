@@ -80,3 +80,8 @@ g:hover>.fc-hit{fill:#ffffff0a}
   .fc-itens{max-width:200px}
 }
 .fc .vg-kpi strong{white-space:nowrap;font-size:clamp(17px,1.7vw,24px)}
+.fc-acoes-l{white-space:nowrap}
+.fc-acoes-l .link-btn{margin-right:10px;font-size:12px}
+.fc-senha input{border-color:#7a5b1f!important}
+.fc-aviso-ex{margin:6px 0;padding:10px 12px;border-radius:10px;background:#2a1220;border:1px solid #7a2b37;color:#ffd9de;font-size:13px;line-height:1.45}
+.button.danger{background:#dc3c3d;color:#fff;border-color:#dc3c3d}

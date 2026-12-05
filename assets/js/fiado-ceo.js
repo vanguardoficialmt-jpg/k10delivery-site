@@ -178,7 +178,8 @@
   }
   function extrato(c, F) {
     var hj = F.hoje, linhas = c.compras.slice().reverse().map(function (x) {
-      var st = x.aberto <= 0 ? '<span class="fc-chip ok">pago ' + h(dataBr(x.quitadoEm)) + ' · ' + x.dias + ' dia' + (x.dias === 1 ? '' : 's') + '</span>' :
+      var st = x.aberto <= 0 && !x.quitadoEm && x.perdoado ? '<span class="fc-chip">tirado do fiado ' + h(dataBr(x.perdoadoEm)) + '</span>' :
+        x.aberto <= 0 ? '<span class="fc-chip ok">pago ' + h(dataBr(x.quitadoEm)) + ' · ' + x.dias + ' dia' + (x.dias === 1 ? '' : 's') + '</span>' :
         x.pago > 0 ? '<span class="fc-chip">falta ' + brl(x.aberto) + '</span>' : '<span class="fc-chip">em aberto</span>';
       var venc = x.vencimento || '', atras = x.aberto > 0 && venc && venc < hj;
       var itens = x.origem === 'divida' ? '📜 ' + h(x.obs || 'Dívida anterior (sem mercadoria)') : x.itens ? x.itens.map(function (i) { return i.q + '× ' + h(i.nome); }).join(', ') : h(x.obs || '');
@@ -186,15 +187,17 @@
         '<td class="fc-itens">' + itens + (x.acrescimo ? ' <small class="fc-mais">+ ' + brl(x.acrescimo) + ' a mais</small>' : '') + '</td>' +
         '<td><b>' + brl(x.valor) + '</b></td><td class="' + (x.semCusto ? 'muted' : 'green-text') + '">' + (x.semCusto ? 'sem lucro informado' : brl(x.lucro)) + '</td>' +
         '<td>' + (x.aberto > 0 ? '<input type="date" class="fc-venc" data-fc-venc="' + h(x.id) + '" value="' + h(venc) + '" aria-label="Data de pagamento">' + (atras ? '<small class="red-text">' + FI.entre(venc, hj) + ' dia(s) atrasado</small>' : '') : h(venc ? dataBr(venc) : '—')) + '</td>' +
-        '<td>' + st + '</td></tr>';
+        '<td>' + st + (x.perdoado && x.aberto > 0 ? '<small>' + brl(x.perdoado) + ' tirado do fiado</small>' : '') + (x.corrigido_por ? '<small>corrigido por ' + h(x.corrigido_por) + '</small>' : '') + '</td>' +
+        '<td class="fc-acoes-l"><button type="button" class="link-btn" data-fc="corrigir" data-id="' + h(x.id) + '">✏️ Corrigir</button>' +
+        (x.aberto > 0 ? '<button type="button" class="link-btn red-text" data-fc="excluir" data-id="' + h(x.id) + '">🗑️ Excluir</button>' : '') + '</td></tr>';
     }).join('');
-    var pg = c.pagamentos.slice().reverse().map(function (p) {
-      return '<tr><td>' + h(dataBr(p.dia)) + '</td><td>' + (p.tipo === 'estorno' ? '↩️ Estorno' : h(FORMA[p.forma] || p.forma || 'Pagamento')) + (p.obs ? ' <small>' + h(p.obs) + '</small>' : '') + '</td><td><b class="green-text">' + brl(p.valor) + '</b></td><td>' + h(p.por || '') + '</td></tr>';
+    var pg = c.pagamentos.concat(c.perdoes || []).sort(function (a, b) { return a.em < b.em ? 1 : -1; }).map(function (p) {
+      return '<tr><td>' + h(dataBr(p.dia)) + '</td><td>' + (p.tipo === 'estorno' ? '↩️ ' + (p.ref ? 'Tirado do fiado (não recebido)' : 'Estorno') : h(FORMA[p.forma] || p.forma || 'Pagamento')) + (p.obs ? ' <small>' + h(p.obs) + '</small>' : '') + '</td><td><b class="green-text">' + brl(p.valor) + '</b></td><td>' + h(p.por || '') + '</td></tr>';
     }).join('');
     var ac = c.acordo ? '<p class="tiny">🤝 Acordo de ' + c.acordo.parcelas.length + ' parcela(s): ' + c.acordo.parcelas.map(function (x) { return x.n + 'ª ' + dataBr(x.vencimento) + ' ' + brl(x.valor) + (x.falta <= 0 ? ' ✅' : x.vencida ? ' ⏰' : ''); }).join(' · ') + '</p>' : '';
     return '<tr class="fc-det"><td colspan="8"><div class="fc-det-box">' + ac +
       (c.aberto > 0 ? '<div class="fc-tudo"><label>Mudar a data de pagamento de tudo o que está em aberto <input type="date" id="fcVencTudo-' + h(c.id) + '" min="' + h(hj) + '"></label><button type="button" class="button small" data-fc="venc-tudo" data-id="' + h(c.id) + '">Salvar data</button></div>' : '') +
-      '<h4>🛒 Compras no fiado</h4>' + (linhas ? '<div class="table-wrap"><table class="data-table fc-tab"><tr><th>Dia</th><th>O que levou</th><th>Valor</th><th>Lucro</th><th>Data de pagamento</th><th>Situação</th></tr>' + linhas + '</table></div>' : '<p class="muted">Nenhuma compra.</p>') +
+      '<h4>🛒 Compras no fiado</h4>' + (linhas ? '<div class="table-wrap"><table class="data-table fc-tab"><tr><th>Dia</th><th>O que levou</th><th>Valor</th><th>Lucro</th><th>Data de pagamento</th><th>Situação</th><th></th></tr>' + linhas + '</table></div>' : '<p class="muted">Nenhuma compra.</p>') +
       '<h4>💸 Pagamentos</h4>' + (pg ? '<div class="table-wrap"><table class="data-table fc-tab"><tr><th>Dia</th><th>Forma</th><th>Valor</th><th>Quem recebeu</th></tr>' + pg + '</table></div>' : '<p class="muted">Nenhum pagamento ainda.</p>') +
       '<p class="tiny muted">Cada pagamento quita a compra mais antiga primeiro. O lucro de cada compra entra na Visão geral no dia em que ela é paga.</p>' + botoesCli(c) + '</div></td></tr>';
   }
@@ -376,6 +379,48 @@
       '<p class="tiny muted">Dívida antiga não mexe no estoque e não vira venda: entra como venda só quando ele pagar (com o lucro que você informar).</p></form>';
     try { popup(c ? '📜 Dívida antiga' : '👤 Cliente do fiado', '<div class="fc-modal">' + corpo + '</div>'); } catch (e) { /* fora do portal */ }
   }
+  function compraPorId(id) { var F = FI.calcular(); return F ? F.compras.filter(function (x) { return x.id === id; })[0] || null : null; }
+  function campoSenha() {
+    return '<label class="field fc-senha">🔒 Senha do CEO<input type="password" name="senha" required autocomplete="current-password" placeholder="A sua senha do portal"></label>';
+  }
+  function resumoCompra(x) {
+    return '<div class="fc-resumo"><div><span>' + h(x.cliente.nome) + ' · ' + h(dataBrAno(x.dia)) + (x.origem === 'divida' ? ' · dívida antiga' : x.codigo ? ' · ' + h(x.codigo) : '') + '</span><b>' + brl(x.valor) + '</b></div>' +
+      '<div><span>' + (x.origem === 'divida' ? h(x.obs || 'Dívida anterior (sem mercadoria)') : x.itens ? x.itens.map(function (i) { return i.q + '× ' + h(i.nome); }).join(', ') : h(x.obs || '')) + '</span></div>' +
+      (x.pago ? '<div><span>Já pago desta compra</span><b class="green-text">' + brl(x.pago) + '</b></div>' : '') +
+      '<div><span>Em aberto</span><b class="vg-fi">' + brl(x.aberto) + '</b></div></div>';
+  }
+  function janelaCorrigir(id, msg) {
+    var x = compraPorId(id), F = FI.calcular();
+    if (!x || !F) return;
+    var div = x.origem === 'divida';
+    var corpo = (msg ? '<div class="notice">' + msg + '</div>' : '') + resumoCompra(x) +
+      '<form class="stack fc-form" data-fcform="corrigir" data-id="' + h(x.id) + '" autocomplete="off"><div class="form-grid">' +
+      '<label class="field">Cliente<select name="cliente">' + clienteOpcoes(F, x.cliente.id) + '</select></label>' +
+      (div ? '<label class="field">Valor da dívida (R$)<input name="valor" inputmode="decimal" required value="' + h(reais(x.valor)) + '"></label>' +
+        '<label class="field">Quanto disso é lucro? (R$)<input name="lucro" inputmode="decimal" value="' + h(x.semCusto ? '' : reais(x.lucro)) + '" placeholder="Em branco = sem lucro"></label>' : '') +
+      '<label class="field">Data de pagamento<input type="date" name="venc" value="' + h(x.vencimento || '') + '"></label></div>' +
+      '<label class="field">' + (div ? 'Do que é a dívida' : 'Observação') + '<input name="obs" maxlength="200" value="' + h(x.obs || '') + '"></label>' +
+      '<label class="field">Motivo da correção<input name="motivo" maxlength="200" placeholder="Ex.: lancei duplicado, valor errado…"></label>' +
+      campoSenha() +
+      '<div class="form-actions"><button class="button" type="submit">Salvar correção</button><button class="button dark" type="button" data-action="close">Cancelar</button></div>' +
+      (div ? '' : '<p class="tiny muted">Fiado de venda com produtos: o valor não muda aqui, porque os produtos saíram do estoque. Para tirar do fiado, use Excluir.</p>') +
+      '<p class="tiny muted">Fica guardado quem corrigiu, quando, e como estava antes.</p></form>';
+    try { popup('✏️ Corrigir fiado', '<div class="fc-modal">' + corpo + '</div>'); } catch (e) { /* fora do portal */ }
+  }
+  function janelaExcluir(id, msg) {
+    var x = compraPorId(id);
+    if (!x) return;
+    var div = x.origem === 'divida' && !x.cobranca_id;
+    var corpo = (msg ? '<div class="notice">' + msg + '</div>' : '') + resumoCompra(x) +
+      '<form class="stack fc-form" data-fcform="excluir" data-id="' + h(x.id) + '" autocomplete="off">' +
+      '<p class="fc-aviso-ex">' + (div ? '🗑️ Apaga esta dívida. ' + h(x.cliente.nome) + ' deixa de dever ' + brl(x.valor) + '.' :
+        '🗑️ Tira ' + brl(x.aberto) + ' do fiado de ' + h(x.cliente.nome) + ' sem receber. A venda continua registrada e o estoque não volta (se a mercadoria voltou, ajuste o estoque).') + '</p>' +
+      '<label class="field">Motivo<input name="motivo" maxlength="200" required placeholder="Ex.: lançado em dobro, cliente errado…"></label>' +
+      campoSenha() +
+      '<div class="form-actions"><button class="button danger" type="submit">Excluir</button><button class="button dark" type="button" data-action="close">Cancelar</button></div>' +
+      '<p class="tiny muted">Fica guardado quem excluiu, quando, o motivo e como estava antes.</p></form>';
+    try { popup('🗑️ Excluir do fiado', '<div class="fc-modal">' + corpo + '</div>'); } catch (e) { /* fora do portal */ }
+  }
   function msgZap(c) {
     var o = (S.cfg && S.cfg.opcoes) || {}, nome = String(c.nome || '').trim().split(/\s+/)[0] || '', hj = FI.hoje();
     var l = ['Olá, ' + nome + '! Aqui é da K10.', '', 'O seu saldo no fiado está em *' + brl(c.saldo) + '*.'];
@@ -434,6 +479,8 @@
       if (a === 'receber') { janelaReceber(id); return; }
       if (a === 'novo') { janelaDivida(''); return; }
       if (a === 'divida') { janelaDivida(id); return; }
+      if (a === 'corrigir') { janelaCorrigir(id); return; }
+      if (a === 'excluir') { janelaExcluir(id); return; }
       if (a === 'zap') {
         var c = F && F.porId[id];
         if (!c || !c.telefone) { aviso('Cliente sem telefone.', true); return; }
@@ -534,6 +581,24 @@
         try { closeModal(); } catch (x) { /* segue */ }
         S.msg = '✅ Recebido ' + brl(v) + ' de ' + h(rr.cliente.nome) + (rr.pago_em ? ' (pago em ' + h(dataBrAno(rr.pago_em)) + ')' : '') + '. Agora deve ' + brl(rr.cliente.saldo) + '.';
         aviso('✅ Baixa de ' + brl(v) + ' no fiado.');
+        depoisDeMudar(); redesenhar(); return;
+      }
+      if (tipo === 'corrigir' || tipo === 'excluir') {
+        var mid = f.getAttribute('data-id'), corpo2 = { id: mid, senha: f.senha.value, motivo: f.motivo ? f.motivo.value : '' };
+        if (tipo === 'corrigir') {
+          corpo2.cliente_id = f.cliente.value; corpo2.vencimento = f.venc.value; corpo2.obs = f.obs.value;
+          if (f.valor) {
+            var vv = centavosDe(f.valor.value), lu = centavosDe(f.lucro.value);
+            if (!vv || isNaN(vv) || vv <= 0) return erro('Valor inválido. Ex.: 150,00');
+            if (lu !== null && (isNaN(lu) || lu < 0 || lu > vv)) return erro('O lucro tem que ficar entre zero e o valor.');
+            corpo2.valor = vv; corpo2.lucro = lu === null ? '' : lu;
+          }
+        }
+        var res = await FI.rpc(tipo === 'corrigir' ? 'k10_fiado_compra_corrigir' : 'k10_fiado_compra_excluir', { p: corpo2 });
+        if (!res || res.ok === false) { if (f.senha) f.senha.value = ''; return erro((res && res.erro) || 'Não deu certo.'); }
+        try { closeModal(); } catch (x) { /* segue */ }
+        S.msg = tipo === 'corrigir' ? '✅ Fiado corrigido.' : res.apagada ? '✅ Dívida excluída.' : '✅ ' + brl(res.estorno) + ' tirado do fiado.';
+        aviso(S.msg);
         depoisDeMudar(); redesenhar(); return;
       }
       if (tipo === 'divida') {
