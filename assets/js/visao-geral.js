@@ -268,7 +268,7 @@
   function grafico(lista, sel, porMes) {
     BARRAS = {};
     if (!lista.length) return '<p class="tiny muted">Sem dias para mostrar.</p>';
-    var slot = Math.max(porMes ? 44 : 26, Math.min(70, Math.floor(900 / lista.length))), esq = 54, dir = 10, cima = 18, baixo = 34, alt = 200;
+    var slot = Math.max(porMes ? 44 : 26, Math.min(70, Math.floor(900 / lista.length))), esq = 68, dir = 10, cima = 18, baixo = 34, alt = 200;
     var W = Math.max(esq + dir + lista.length * slot, 320), H = alt;
     var max = teto(Math.max.apply(null, lista.map(function (b) { return Math.max(b.custo + Math.max(0, b.lucro), b.total); })));
     var y = function (v) { return cima + (1 - Math.max(0, v) / max) * (H - cima - baixo); }, base = y(0);
