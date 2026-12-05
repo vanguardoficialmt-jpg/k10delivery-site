@@ -356,7 +356,7 @@
       '<label class="field">Valor recebido (R$)<input name="valor" inputmode="decimal" required value="' + h(reais(c.saldo)) + '"></label>' +
       '<label class="field">Forma<select name="forma"><option value="dinheiro">💵 Dinheiro</option><option value="pix">⚡ Pix</option><option value="debito">💳 Débito</option><option value="credito">💳 Crédito</option></select></label>' +
       '<label class="field">Dia em que pagou<input type="date" name="data" value="' + h(F.hoje) + '" max="' + h(F.hoje) + '" min="' + h(FI.somarDias(F.hoje, -60)) + '"></label>' +
-      '<label class="field">Sua senha (confirma que recebeu)<input type="password" name="senha" required autocomplete="current-password"></label></div>' +
+      '<label class="field">Sua senha (confirma que recebeu)<input type="password" name="senha" required autocomplete="new-password" data-lpignore="true" data-1p-ignore readonly data-fc-senha></label></div>' +
       '<label class="field">Observação<input name="obs" maxlength="200"></label>' +
       '<div class="form-actions"><button class="button" type="submit">Dar baixa</button><button class="button dark" type="button" data-action="close">Cancelar</button></div>' +
       '<p class="tiny muted">O valor entra como venda (com o lucro) no dia em que ele pagou. Quita primeiro a compra mais antiga.</p></form>';
@@ -381,7 +381,8 @@
   }
   function compraPorId(id) { var F = FI.calcular(); return F ? F.compras.filter(function (x) { return x.id === id; })[0] || null : null; }
   function campoSenha() {
-    return '<label class="field fc-senha">🔒 Senha do CEO<input type="password" name="senha" required autocomplete="current-password" placeholder="A sua senha do portal"></label>';
+    // sem preenchimento automático do navegador: a senha tem que ser digitada na hora
+    return '<label class="field fc-senha">🔒 Senha do CEO (digite)<input type="password" name="senha" required autocomplete="new-password" data-lpignore="true" data-1p-ignore readonly data-fc-senha placeholder="Digite a sua senha do portal"></label>';
   }
   function resumoCompra(x) {
     return '<div class="fc-resumo"><div><span>' + h(x.cliente.nome) + ' · ' + h(dataBrAno(x.dia)) + (x.origem === 'divida' ? ' · dívida antiga' : x.codigo ? ' · ' + h(x.codigo) : '') + '</span><b>' + brl(x.valor) + '</b></div>' +
@@ -400,7 +401,7 @@
         '<label class="field">Quanto disso é lucro? (R$)<input name="lucro" inputmode="decimal" value="' + h(x.semCusto ? '' : reais(x.lucro)) + '" placeholder="Em branco = sem lucro"></label>' : '') +
       '<label class="field">Data de pagamento<input type="date" name="venc" value="' + h(x.vencimento || '') + '"></label></div>' +
       '<label class="field">' + (div ? 'Do que é a dívida' : 'Observação') + '<input name="obs" maxlength="200" value="' + h(x.obs || '') + '"></label>' +
-      '<label class="field">Motivo da correção<input name="motivo" maxlength="200" placeholder="Ex.: lancei duplicado, valor errado…"></label>' +
+      '<label class="field">Motivo da correção<input name="motivo" maxlength="200" autocomplete="off" placeholder="Ex.: lancei duplicado, valor errado…"></label>' +
       campoSenha() +
       '<div class="form-actions"><button class="button" type="submit">Salvar correção</button><button class="button dark" type="button" data-action="close">Cancelar</button></div>' +
       (div ? '' : '<p class="tiny muted">Fiado de venda com produtos: o valor não muda aqui, porque os produtos saíram do estoque. Para tirar do fiado, use Excluir.</p>') +
@@ -415,7 +416,7 @@
       '<form class="stack fc-form" data-fcform="excluir" data-id="' + h(x.id) + '" autocomplete="off">' +
       '<p class="fc-aviso-ex">' + (div ? '🗑️ Apaga esta dívida. ' + h(x.cliente.nome) + ' deixa de dever ' + brl(x.valor) + '.' :
         '🗑️ Tira ' + brl(x.aberto) + ' do fiado de ' + h(x.cliente.nome) + ' sem receber. A venda continua registrada e o estoque não volta (se a mercadoria voltou, ajuste o estoque).') + '</p>' +
-      '<label class="field">Motivo<input name="motivo" maxlength="200" required placeholder="Ex.: lançado em dobro, cliente errado…"></label>' +
+      '<label class="field">Motivo<input name="motivo" maxlength="200" required autocomplete="off" placeholder="Ex.: lançado em dobro, cliente errado…"></label>' +
       campoSenha() +
       '<div class="form-actions"><button class="button danger" type="submit">Excluir</button><button class="button dark" type="button" data-action="close">Cancelar</button></div>' +
       '<p class="tiny muted">Fica guardado quem excluiu, quando, o motivo e como estava antes.</p></form>';
@@ -534,6 +535,10 @@
       if (k === 'loja') { var r = document.getElementById('fcRes'); if (r) r.innerHTML = resultadosLanc(); }
       var cr = document.getElementById('fcCarr'); if (cr) cr.innerHTML = carrinhoLanc();
     }
+  });
+  document.addEventListener('focusin', function (e) {
+    var t = e.target;
+    if (t && t.hasAttribute && t.hasAttribute('data-fc-senha') && t.readOnly) { t.readOnly = false; t.value = ''; }
   });
   document.addEventListener('input', function (e) {
     var t = e.target;
