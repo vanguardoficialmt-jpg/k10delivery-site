@@ -12,7 +12,11 @@
      autoatendimento/balcão, então não entra nas vendas da K11, no caixa, no estoque nem na Visão geral.
      As vendas "B11-…" que as notas criavam foram tiradas (banco + aparelho) e o banco recusa novas.
      Nova aba "📦 Produtos com nota": quantidade de cada produto que já saiu em nota, para bater com as compras.
-     O pacote do contador agora é montado direto das notas (tabela k10_nfce). */
+     O pacote do contador agora é montado direto das notas (tabela k10_nfce).
+   - 10/12/2026: pacote do contador no formato que o contador pediu (uma pasta só com <chave>-procNfe.xml
+     de cada NFC-e + "Relacao de NFCE(s) exportada(s).pdf"); planilha e anexos num botão separado.
+     Reserva do imposto (7,5% + 2,5% de segurança = 10% das notas autorizadas) no pacote e no histórico.
+     Histórico mostra só as 5 últimas notas, com "Ver mais 20". */
 (function () {
   'use strict';
   if ((window.K10_MODE || document.documentElement.getAttribute('data-k10-mode')) !== 'equipe') return;
@@ -35,11 +39,18 @@
     cart: {}, busca: '', pag: 'dinheiro', recebido: '', cpf: '', ultima: null, chave: null, enviando: false,
     valor: '', maq: null, maxPct: 30,
     m: { vendas: null, ligada: false, erro: '', semTabela: false, carregando: false, tentouEm: 0, vistos: null, verTodas: false },
-    h: { per: 'hoje', mes: diaCuiaba().slice(0, 7), st: 'todas', busca: '', notas: null, carga: '', carregando: false, erro: '', de: '', ate: '' },
+    h: { per: 'hoje', mes: diaCuiaba().slice(0, 7), st: 'todas', busca: '', notas: null, carga: '', carregando: false, erro: '', de: '', ate: '', mostrar: 5 },
     p: { per: 'mes', mes: diaCuiaba().slice(0, 7), de: diaCuiaba().slice(0, 8) + '01', ate: diaCuiaba(), busca: '', ordem: 'qtd', notas: null, carga: '', carregando: false, erro: '', tentouEm: 0 },
-    pc: { mes: '', notas: null, carregando: false, erro: '', tentouEm: 0 }
+    pc: { mes: '', notas: null, carregando: false, erro: '', tentouEm: 0, extraBusy: false }
   };
   var INICIO_NOTAS = '2026-11-01';   // antes disso não existe nota da K11
+  var HIST_INICIO = 5, HIST_PASSO = 20;   // histórico: 5 últimas notas, depois de 20 em 20
+  var IMPOSTO_PCT = 7.5, SEGURANCA_PCT = 2.5;   // reserva do imposto: 7,5% + 2,5% de segurança = 10%
+  function reservaImposto(cent) {
+    var i = Math.round((Number(cent) || 0) * IMPOSTO_PCT / 100), s = Math.round((Number(cent) || 0) * SEGURANCA_PCT / 100);
+    return { imposto: i, seguranca: s, total: i + s };
+  }
+  function pctBR(v) { return String(v).replace('.', ',') + '%'; }
 
   /* ---------------- utilidades ---------------- */
   function souGerente() { try { var u = user(); return !!u && u.role === 'gerente'; } catch (e) { return false; } }
@@ -521,21 +532,30 @@
       kpi('Autorizadas', String(aut.length), money(soma(aut)) + ' em notas') +
       kpi('Canceladas', String(can.length), money(soma(can))) +
       kpi('Recusadas / não emitidas', String(rec.length), rec.length ? 'veja o motivo em cada uma' : 'nenhuma') +
-      kpi('Ticket médio', aut.length ? money(Math.round(soma(aut) / aut.length)) : '—', 'das autorizadas') + '</div>' +
+      kpi('Ticket médio', aut.length ? money(Math.round(soma(aut) / aut.length)) : '—', 'das autorizadas') +
+      (souCeo() ? kpi('Reservar p/ imposto', money(reservaImposto(soma(aut)).total), pctBR(IMPOSTO_PCT + SEGURANCA_PCT) + ' das autorizadas (' + pctBR(IMPOSTO_PCT) + ' + ' + pctBR(SEGURANCA_PCT) + ' de segurança)') : '') + '</div>' +
       (aut.length ? '<p class="tiny muted nf-porpag">Autorizadas por pagamento: ' + Object.keys(porPag).map(function (k) {
         return '<b>' + esc(PAG_TXT[k] || k) + '</b> ' + money(porPag[k]);
       }).join(' · ') + '</p>' : '');
 
     if (!lista.length) return filtros + kpis + '<section class="panel empty-state"><strong>Nenhuma nota ' + (todas.length ? 'nesse filtro' : 'nesse período') + '</strong><p>As notas emitidas aparecem aqui, organizadas por dia.</p></section>';
 
-    var grupos = {}, ordem = [];
-    lista.forEach(function (n) { var d = diaDe(n.criado_em); if (!grupos[d]) { grupos[d] = []; ordem.push(d); } grupos[d].push(n); });
+    // só as últimas notas (a lista já vem da mais nova para a mais antiga); o resto abre de 20 em 20
+    var mostrar = Math.max(HIST_INICIO, Number(h.mostrar) || HIST_INICIO), visiveis = lista.slice(0, mostrar), resta = lista.length - visiveis.length;
+    var doDia = {}, grupos = {}, ordem = [];
+    lista.forEach(function (n) { var d = diaDe(n.criado_em); (doDia[d] = doDia[d] || []).push(n); });
+    visiveis.forEach(function (n) { var d = diaDe(n.criado_em); if (!grupos[d]) { grupos[d] = []; ordem.push(d); } grupos[d].push(n); });
     var corpo = ordem.map(function (d) {
-      var g = grupos[d], ga = g.filter(function (n) { return n.status === 'autorizada'; });
+      var g = doDia[d], ga = g.filter(function (n) { return n.status === 'autorizada'; });
       return '<section class="nf-dia"><h3 class="nf-dia-h"><span>' + esc(diaTxt(d)) + '</span><small>' + g.length + ' nota(s) · ' + money(soma(ga)) + ' autorizado</small></h3>' +
-        g.map(cartaoNota).join('') + '</section>';
+        grupos[d].map(cartaoNota).join('') + '</section>';
     }).join('');
-    return filtros + kpis + corpo;
+    var mais = lista.length <= HIST_INICIO ? '' :
+      '<div class="nf-mais" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;margin:16px 0 6px;text-align:center">' +
+      '<p class="tiny muted" style="flex-basis:100%;margin:0">Mostrando ' + visiveis.length + ' de ' + lista.length + ' nota(s), da mais recente para a mais antiga</p>' +
+      (resta > 0 ? button('Ver mais ' + Math.min(HIST_PASSO, resta) + (Math.min(HIST_PASSO, resta) === 1 ? ' nota' : ' notas'), '', 'button dark', 'data-nf="hist-mais"') : '') +
+      (mostrar > HIST_INICIO ? button('Mostrar só as ' + HIST_INICIO + ' últimas', '', 'mini-btn', 'data-nf="hist-menos"') : '') + '</div>';
+    return filtros + kpis + corpo + mais;
   }
 
   function cartaoNota(n) {
@@ -901,11 +921,23 @@
           ? aut.length + ' NFC-e autorizada(s) neste mês · ' + money(soma) + (nCan ? ' · ' + nCan + ' cancelada(s)' : '') +
             '. A nota fiscal não conta como venda nem entra no caixa: as vendas da K11 são as do autoatendimento.'
           : PC.erro && PC.mes === fxMonth ? '⚠️ Não consegui buscar as notas do mês: ' + esc(PC.erro) : 'Buscando as notas do mês…';
+        var R = reservaImposto(soma);
+        var imposto = !pronto ? '' :
+          '<section class="panel stack nf-imposto"><h3 style="margin:0">🏦 Reserva do imposto · ' + esc(dataBR(fxMonth + '-01').slice(3)) + '</h3><div class="kpi-grid">' +
+          kpi('Notas autorizadas no mês', money(soma), aut.length + ' NFC-e (canceladas não entram)') +
+          kpi('Imposto (' + pctBR(IMPOSTO_PCT) + ')', money(R.imposto), 'estimativa sobre as notas') +
+          kpi('Segurança (' + pctBR(SEGURANCA_PCT) + ')', money(R.seguranca), 'margem a mais') +
+          kpi('Deixar na conta do imposto', money(R.total), pctBR(IMPOSTO_PCT + SEGURANCA_PCT) + ' das notas do mês') + '</div>' +
+          '<p class="tiny muted" style="margin:0">É uma reserva para não faltar dinheiro na hora de pagar. No Simples Nacional o imposto é pago na guia DAS: confirme a porcentagem com o contador.</p></section>';
         h += '<h3 class="dashboard-sub">📦 Pacote do contador</h3><section class="panel nf-mes"><label class="field">Mês do pacote<input type="month" id="fxMes" value="' + esc(fxMonth) + '" max="' + diaCuiaba().slice(0, 7) + '"></label>' +
-          '<p class="tiny muted">' + txt + '</p></section>' +
+          '<p class="tiny muted">' + txt + '</p></section>' + imposto +
           fxPacotePanel(aut.map(function (n) { return { total: n.total, fiscal: { forma: n.pagamento } }; }), soma)
-            .replace('Os XMLs oficiais dos cupons entram no pacote quando o serviço de emissão estiver conectado.', 'Os XMLs oficiais das NFC-e (e dos cancelamentos) entram no pacote automaticamente.')
+            .replace('Os XMLs oficiais dos cupons entram no pacote quando o serviço de emissão estiver conectado.', 'O botão do contador baixa os XMLs oficiais direto da Focus NFe (as autorizadas e os cancelamentos).')
+            .replace('O app monta um arquivo .zip com as vendas, os dados fiscais dos produtos (NCM, CSOSN, CFOP) e os seus anexos.',
+              'O <b>pacote do contador</b> sai no formato que ele pediu: uma pasta só com o XML de cada NFC-e (<b>chave-procNfe.xml</b>) e a relação das notas em PDF. A planilha com os dados fiscais e os seus anexos saem no botão <b>Planilha e anexos</b>.')
             .replace('O app monta um arquivo .zip com as vendas,', 'O app monta um arquivo .zip com as notas,')
+            .replace('Gerar pacote do contador (.zip)', '📦 Gerar pacote do contador (XML + PDF)')
+            .replace(/<\/section>\s*$/, button(S.pc.extraBusy ? 'Gerando…' : '📊 Planilha e anexos (.zip)', '', 'button dark', 'data-nf="pacote-extra"' + (S.pc.extraBusy ? ' disabled' : '')) + '</section>')
             .replace('As vendas do balcão pagas no cartão ou PIX somam', 'As notas pagas no cartão ou PIX somam')
             .replace('a mais na maquininha (pode ter venda sem cupom)', 'a mais na maquininha (pode ter venda sem nota)')
             .replace('a mais no app', 'a mais nas notas');
@@ -949,79 +981,234 @@
     return (await notasEntre(ym + '-01', ate)).filter(function (n) { return n.ambiente !== 'homologacao'; });
   }
 
-  /* Pacote do contador montado direto das notas (tabela k10_nfce), sem depender de venda nenhuma. */
+  /* Pacote do contador montado direto das notas (tabela k10_nfce), sem depender de venda nenhuma.
+     10/12/2026: no formato que o contador pediu (igual ao modelo que ele mandou):
+       XML NFC-e K11 AAAA-MM/
+         <chave>-procNfe.xml            ← XML oficial de cada NFC-e (autorizadas e as que depois foram canceladas)
+         <chave>-procEventoNfe.xml      ← XML do cancelamento, quando houver
+         Relacao de NFCE(s) exportada(s).pdf
+     A planilha (relação, itens, NCM/CSOSN/CFOP) e os anexos da maquininha e do extrato saem no botão "Planilha e anexos". */
+  function notasDoPacote(ym) {
+    return notasDoMes(ym).then(function (l) {
+      return l.filter(function (n) { return n.status === 'autorizada' || n.status === 'cancelada'; })
+        .sort(function (a, b) {
+          return String(a.serie || '').localeCompare(String(b.serie || '')) || (Number(a.numero) || 0) - (Number(b.numero) || 0) ||
+            String(a.autorizada_em || a.criado_em).localeCompare(String(b.autorizada_em || b.criado_em));
+        });
+    });
+  }
+  function xmlFalta(n, x) { return !(x && x.xml) || (n.status === 'cancelada' && !x.xml_cancelamento); }
+  async function xmlsDoPacote(notas) {
+    var xmls = {}, LOTE = 40;
+    var buscar = async function (lista, rodada) {
+      for (var i = 0; i < lista.length; i += LOTE) {
+        toast('Baixando os XMLs da Focus NFe' + (rodada > 1 ? ' (nova tentativa)' : '') + '… ' + Math.min(i + LOTE, lista.length) + ' de ' + lista.length);
+        var j = await api('xmls', { ids: lista.slice(i, i + LOTE).map(function (n) { return n.id; }) });
+        (j.xmls || []).forEach(function (x) {
+          var velho = xmls[x.id] || {};
+          xmls[x.id] = { xml: x.xml || velho.xml || null, xml_cancelamento: x.xml_cancelamento || velho.xml_cancelamento || null };
+        });
+      }
+    };
+    await buscar(notas, 1);
+    var faltam = notas.filter(function (n) { return xmlFalta(n, xmls[n.id]); });
+    if (faltam.length) await buscar(faltam, 2);   // a Focus às vezes demora: tenta de novo só as que faltaram
+    return xmls;
+  }
+  function emitenteDoXml(xml) {
+    try {
+      var d = new DOMParser().parseFromString(xml, 'application/xml'), em = d.getElementsByTagName('emit')[0];
+      var g = function (tag) { var x = em && em.getElementsByTagName(tag)[0]; return x ? x.textContent : ''; };
+      return em ? { nome: g('xNome'), cnpj: g('CNPJ') } : null;
+    } catch (e) { return null; }
+  }
+  function emitenteCadastro() {
+    var e = (DB.fiscal && DB.fiscal.emitente) || {};
+    return { nome: e.razao || 'K 11 SNOOKER BAR DISTRIBUIDORA DE BEBIDAS E CONVENIENCIAS LTDA', cnpj: String(e.cnpj || (S.cfg && S.cfg.cnpj) || '65759419000177').replace(/\D/g, '') };
+  }
+  function linhasRelacao(notas, xmls) {
+    var fp = function (id) { try { return fxProd(id) || {}; } catch (x) { return {}; } };
+    return notas.map(function (n) {
+      var x = (xmls[n.id] && xmls[n.id].xml) || '', cfops = {};
+      (x.match(/<CFOP>\d{4}<\/CFOP>/g) || []).forEach(function (c) { cfops[c.replace(/\D/g, '')] = true; });
+      if (!Object.keys(cfops).length) (n.itens || []).forEach(function (i) { cfops[i.cfop || fp(i.id).cfop || '5405'] = true; });
+      var dh = (x.match(/<dhEmi>(\d{4}-\d{2}-\d{2})/) || [])[1] || diaDe(n.autorizada_em || n.criado_em);
+      var cpf = (x.match(/<dest>[\s\S]*?<(CPF|CNPJ)>(\d+)<\/(CPF|CNPJ)>/) || [])[2] || n.cpf || '';
+      return {
+        numero: n.numero || '', serie: n.serie || '', emissao: dataBR(dh), canc: n.status === 'cancelada' ? dataBR(diaDe(n.cancelada_em)) : '',
+        cfop: Object.keys(cfops).filter(Boolean).join('/'), dest: cpf ? 'CPF/CNPJ ' + cpf : 'CONSUMIDOR FINAL', chave: n.chave || '',
+        sit: n.status === 'cancelada' ? 'CANCELADA' : 'AUTORIZADA', valor: Number(n.total) || 0, temXml: !!x
+      };
+    });
+  }
+
+  /* PDF simples (texto + linhas), sem biblioteca: A4 deitado, Helvetica, acentos em WinAnsi/Latin-1 */
+  var LARG = {
+    n: { '0': 556, ',': 278, '.': 278, ' ': 278, '/': 278, '-': 333, '(': 333, ')': 333, ':': 278, '$': 556, 'I': 278, 'J': 500, 'L': 556, 'M': 833, 'W': 944, 'K': 667, 'A': 667, 'B': 667, 'E': 667, 'F': 611, 'P': 667, 'S': 667, 'T': 611, 'V': 667, 'X': 667, 'Y': 667, 'Z': 611, 'G': 778, 'O': 778, 'Q': 778 },
+    b: { '0': 556, ',': 278, '.': 278, ' ': 278, '/': 278, '-': 333, '(': 333, ')': 333, ':': 333, '$': 556, 'I': 278, 'J': 556, 'L': 611, 'M': 833, 'W': 944, 'K': 722, 'A': 722, 'B': 722, 'E': 667, 'F': 611, 'P': 667, 'S': 667, 'T': 611, 'V': 667, 'X': 667, 'Y': 667, 'Z': 611, 'G': 778, 'O': 778, 'Q': 778 }
+  };
+  function largura(s, tam, negrito) {
+    var tab = negrito ? LARG.b : LARG.n, w = 0;
+    String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').split('').forEach(function (c) {
+      w += /\d/.test(c) ? 556 : (tab[c] || (/[A-Z]/.test(c) ? 722 : 556));
+    });
+    return w * tam / 1000;
+  }
+  function pdfTexto(s) {
+    return String(s == null ? '' : s).normalize('NFC').replace(/[^\x20-\x7e\xa0-\xff]/g, '?').replace(/[\\()]/g, '\\$&');
+  }
+  function pdfRelacao(linhas, emit, mesYm, faltamXml) {
+    var W = 842, A = 595, X0 = 28, X1 = W - 28, POR_PAG = 34, PASSO = 14.2;
+    var cols = [['DOCTO', 28], ['SÉRIE', 78], ['DT.EMISSÃO', 112], ['DT.CANC.', 172], ['CFOP', 228], ['DESTINATÁRIO', 262], ['CHAVE', 420], ['SITUAÇÃO', 650], ['VALOR DOCTO', X1]];
+    var cnpj = String(emit.cnpj || '').replace(/\D/g, '');
+    var cnpjF = cnpj.length === 14 ? cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : cnpj;
+    var impresso = new Date().toLocaleString('pt-BR', { timeZone: 'America/Cuiaba', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '');
+    var real = function (c) { return (c / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+    var txt = function (x, y, s, tam, negrito, direita) {
+      var px = direita ? x - largura(s, tam, negrito) : x;
+      return 'BT /' + (negrito ? 'F2' : 'F1') + ' ' + tam + ' Tf ' + px.toFixed(2) + ' ' + y.toFixed(2) + ' Td (' + pdfTexto(s) + ') Tj ET\n';
+    };
+    var linha = function (y, w) { return (w || 0.6) + ' w ' + X0 + ' ' + y.toFixed(2) + ' m ' + X1 + ' ' + y.toFixed(2) + ' l S\n'; };
+    var paginas = [];
+    for (var i = 0; i < linhas.length; i += POR_PAG) paginas.push(linhas.slice(i, i + POR_PAG));
+    if (!paginas.length || paginas[paginas.length - 1].length > POR_PAG - 4) paginas.push([]);   // espaço para os totais
+    var aut = linhas.filter(function (r) { return r.sit === 'AUTORIZADA'; }), can = linhas.filter(function (r) { return r.sit === 'CANCELADA'; });
+    var soma = function (l) { return l.reduce(function (s, r) { return s + r.valor; }, 0); };
+    var conteudos = paginas.map(function (bloco, ip) {
+      var c = '0 0 0 RG 0 0 0 rg\n', y = A - 30;
+      c += txt(X0, y, emit.nome + '  ·  CNPJ ' + cnpjF, 8, true);
+      c += txt(X1, y, 'RELATÓRIO DE NFC-E(S) EXPORTADA(S) · MÊS ' + dataBR(mesYm + '-01').slice(3), 8, true, true);
+      c += linha(y - 4);
+      y -= 14;
+      cols.forEach(function (k) { c += txt(k[1], y, k[0], 7, true, k[0] === 'VALOR DOCTO'); });
+      c += linha(y - 4);
+      y -= 16;
+      bloco.forEach(function (r) {
+        var v = [('000000' + r.numero).slice(-6), r.serie, r.emissao, r.canc, r.cfop, r.dest.slice(0, 30), r.chave, r.sit, real(r.valor)];
+        cols.forEach(function (k, j) { c += txt(k[1], y, v[j], 7, false, k[0] === 'VALOR DOCTO'); });
+        y -= PASSO;
+      });
+      if (ip === paginas.length - 1) {
+        y -= 6;
+        c += linha(y + 8);
+        c += txt(560, y - 4, 'TOTAIS AUTORIZADOS (' + aut.length + '):', 8, true) + txt(X1, y - 4, 'R$ ' + real(soma(aut)), 8, true, true);
+        c += txt(560, y - 18, 'TOTAIS CANCELADOS (' + can.length + '):', 8, true) + txt(X1, y - 18, 'R$ ' + real(soma(can)), 8, true, true);
+        if (faltamXml) c += txt(X0, y - 4, 'ATENÇÃO: faltou o XML de ' + faltamXml + ' nota(s) neste pacote. Gere o pacote de novo.', 8, true);
+      }
+      c += linha(34) + txt(X0, 24, 'Gerado pelo Portal K10 a partir dos XMLs autorizados pela SEFAZ-MT', 7, false);
+      c += txt(X1, 24, 'Impresso em: ' + impresso + '    Página: ' + ('000000' + (ip + 1)).slice(-6), 7, false, true);
+      return c;
+    });
+    // monta o arquivo (cada caractere = 1 byte)
+    var objs = [], np = paginas.length, base = 5;
+    objs[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+    objs[2] = '<< /Type /Pages /Count ' + np + ' /Kids [' + paginas.map(function (_, k) { return (base + 2 * k) + ' 0 R'; }).join(' ') + '] >>';
+    objs[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
+    objs[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
+    conteudos.forEach(function (c, k) {
+      objs[base + 2 * k] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + W + ' ' + A + '] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ' + (base + 2 * k + 1) + ' 0 R >>';
+      objs[base + 2 * k + 1] = '<< /Length ' + c.length + ' >>\nstream\n' + c + 'endstream';
+    });
+    var info = objs.length;
+    objs[info] = '<< /Title (' + pdfTexto('Relação de NFC-e exportadas ' + mesYm) + ') /Producer (Portal K10) >>';
+    var s = '%PDF-1.4\n%\xe2\xe3\xcf\xd3\n', pos = [];
+    for (var o = 1; o < objs.length; o++) { pos[o] = s.length; s += o + ' 0 obj\n' + objs[o] + '\nendobj\n'; }
+    var xref = s.length;
+    s += 'xref\n0 ' + objs.length + '\n0000000000 65535 f \n';
+    for (o = 1; o < objs.length; o++) s += ('0000000000' + pos[o]).slice(-10) + ' 00000 n \n';
+    s += 'trailer\n<< /Size ' + objs.length + ' /Root 1 0 R /Info ' + info + ' 0 R >>\nstartxref\n' + xref + '\n%%EOF\n';
+    var u = new Uint8Array(s.length);
+    for (var b = 0; b < s.length; b++) u[b] = s.charCodeAt(b) & 255;
+    return u;
+  }
+
+  async function montarPacoteContador(ym) {
+    if (typeof JSZip === 'undefined') throw new Error('Biblioteca de arquivos não carregou.');
+    var notas = await notasDoPacote(ym);
+    if (!notas.length) throw new Error('Nenhuma NFC-e autorizada em ' + dataBR(ym + '-01').slice(3) + '.');
+    var xmls = await xmlsDoPacote(notas);
+    var faltam = notas.filter(function (n) { return xmlFalta(n, xmls[n.id]); });
+    var pasta = 'XML NFC-e K11 ' + ym, z = new JSZip(), emit = null;
+    notas.forEach(function (n) {
+      var x = xmls[n.id] || {}, nome = n.chave || n.id;
+      if (x.xml) { z.file(pasta + '/' + nome + '-procNfe.xml', x.xml); emit = emit || emitenteDoXml(x.xml); }
+      if (x.xml_cancelamento) z.file(pasta + '/' + nome + '-procEventoNfe.xml', x.xml_cancelamento);
+    });
+    var cad = emitenteCadastro();
+    emit = { nome: (emit && emit.nome) || cad.nome, cnpj: (emit && emit.cnpj) || cad.cnpj };
+    z.file(pasta + '/Relacao de NFCE(s) exportada(s).pdf', pdfRelacao(linhasRelacao(notas, xmls), emit, ym, faltam.length));
+    var blob = await z.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+    return { blob: blob, nome: pasta + '.zip', notas: notas, faltam: faltam };
+  }
+  window.k10PacoteContador = montarPacoteContador;   // usado só para conferir o pacote sem baixar
+
   if (typeof fxPacote === 'function') {
     fxPacote = async function () {
-      if (typeof JSZip === 'undefined') throw new Error('Biblioteca de arquivos não carregou.');
-      var ym = fxMonth;
-      var notas = (await notasDoMes(ym)).filter(function (n) { return n.status === 'autorizada' || n.status === 'cancelada'; })
-        .sort(function (a, b) { return String(a.autorizada_em || a.criado_em).localeCompare(String(b.autorizada_em || b.criado_em)); });
-      var aut = notas.filter(function (n) { return n.status === 'autorizada'; });
-      var soma = aut.reduce(function (a, n) { return a + (Number(n.total) || 0); }, 0);
-      var xmls = {};
-      if (notas.length) {
-        var j = await api('xmls', { ids: notas.map(function (n) { return n.id; }) });
-        (j.xmls || []).forEach(function (x) { xmls[x.id] = x; });
-        var faltam = notas.filter(function (n) { return !(xmls[n.id] && xmls[n.id].xml); }).length;
-        if (faltam > 0) toast(faltam + ' XML(s) não vieram da Focus NFe agora. Gere o pacote de novo mais tarde.', true);
+      var r = await montarPacoteContador(fxMonth);
+      await downloadBlob(r.blob, r.nome);
+      if (r.faltam.length) {
+        throw new Error('Pacote baixado, mas faltou o XML de ' + r.faltam.length + ' nota(s) (nº ' + r.faltam.slice(0, 8).map(function (n) { return n.numero; }).join(', ') +
+          (r.faltam.length > 8 ? '…' : '') + '). A Focus NFe não respondeu agora: gere o pacote de novo em alguns minutos.');
       }
-      var e = (DB.fiscal && DB.fiscal.emitente) || {};
-      var forma = function (n) { return (FX_PAG[n.pagamento] || [n.pagamento || ''])[0]; };
-      var quando = function (n) { return n.autorizada_em || n.criado_em; };
-      var dia = function (iso) { return iso ? dataBR(diaDe(iso)) : ''; };
-      var fp = function (id) { try { return fxProd(id) || {}; } catch (x) { return {}; } };
-
-      var porForma = {};
-      aut.forEach(function (n) { var k = forma(n); porForma[k] = (porForma[k] || 0) + (Number(n.total) || 0); });
-      var resumo = [[H('Pacote do contador · NFC-e da K11'), ''], ['Mês', ym], ['Emitente', e.razao || '(preencher)'],
-        ['CNPJ', e.cnpj || (S.cfg && S.cfg.cnpj) || '(preencher)'], ['Inscrição estadual', e.ie || '(preencher)'],
-        ['Endereço', [e.endereco, [e.cidade, e.uf].filter(Boolean).join('-'), e.cep].filter(Boolean).join(' · ')],
-        ['Regime', e.crt === '1' ? 'Simples Nacional' : 'Regime normal'], ['', ''], [H('Notas'), ''],
-        ['NFC-e autorizadas', aut.length], ['Total das notas autorizadas', M(soma)]]
-        .concat(Object.keys(porForma).map(function (k) { return [k, M(porForma[k])]; }))
-        .concat([['NFC-e canceladas', notas.length - aut.length]]);
-      if (fxMaq) resumo.push(['', ''], [H('Conferência maquininha'), ''], ['Total na planilha da maquininha', M(fxMaq.total)]);
-
-      var rel = [[H('Docto'), H('Dt. emissão'), H('Hora'), H('Dt. canc.'), H('CFOP'), H('Destinatário'), H('Chave'), H('Situação'), H('Forma de pagamento'), H('Valor docto')]];
-      var itens = [[H('Nº nota'), H('Data'), H('Hora'), H('Situação'), H('Pagamento'), H('Produto'), H('Cód. barras'), H('NCM'), H('CEST'), H('CSOSN'), H('CFOP'), H('PIS/COFINS'), H('Qtd'), H('Preço unit.'), H('Desconto'), H('Total item')]];
-      notas.forEach(function (n) {
-        var cfops = {}, sit = n.status === 'cancelada' ? 'CANCELADA' : 'AUTORIZADA';
-        (n.itens || []).forEach(function (i) {
-          var f = fp(i.id);
-          cfops[i.cfop || f.cfop || ''] = true;
-          itens.push([n.numero || '', dia(quando(n)), horaDe(quando(n)), sit, forma(n), i.nome || i.id, i.ean || f.ean || '', i.ncm || f.ncm || '', i.cest || f.cest || '',
-            i.csosn || f.csosn || '', i.cfop || f.cfop || '', i.pis || f.pis || '', Number(i.q) || 0, M(Number(i.preco) || 0), M(Number(i.desconto) || 0), M(liquidoItem(i))]);
-        });
-        rel.push([n.numero || '', dia(quando(n)), horaDe(quando(n)), n.status === 'cancelada' ? dia(n.cancelada_em) : '', Object.keys(cfops).filter(Boolean).join('/'),
-          n.cpf ? 'CPF/CNPJ ' + n.cpf : 'CONSUMIDOR FINAL', n.chave || '', sit, forma(n), M(Number(n.total) || 0)]);
-      });
-      var pr = somaProdutos(notas);
-      var prods = [[H('Produto'), H('Código de barras'), H('Qtd. em nota'), H('Nº de notas'), H('Valor nas notas')]]
-        .concat(pr.lista.sort(function (a, b) { return b.q - a.q; }).map(function (x) { return [x.nome, x.ean || '', x.q, x.notas, M(x.v)]; }));
-
-      var xlsx = await fxCapturarXlsx([
-        { name: 'Relação NFC-e', rows: rel, freeze: 1, widths: [10, 12, 8, 12, 8, 22, 48, 13, 22, 14] },
-        { name: 'Resumo', rows: resumo, widths: [34, 40] },
-        { name: 'Notas e itens', rows: itens, freeze: 1, widths: [9, 11, 7, 12, 20, 34, 16, 11, 10, 8, 8, 10, 6, 12, 11, 12] },
-        { name: 'Produtos com nota', rows: prods, freeze: 1, widths: [40, 18, 13, 11, 15] },
-        fxSheetProdutos()]);
-      var z = new JSZip(), base = 'K11-contador-' + ym, faltaXml = notas.some(function (n) { return !(xmls[n.id] && xmls[n.id].xml); });
-      z.file(base + '/LEIA-ME.txt', 'Pacote do contador · NFC-e da K11 · ' + ym + '\r\nGerado em ' + now() + ' pelo app K10 Delivery.\r\n\r\n' +
-        '- <chave>-procNfe.xml: XML oficial de cada NFC-e do mês (as autorizadas e as que depois foram canceladas).\r\n' +
-        '- <chave>-cancelamento.xml: XML do cancelamento, quando a nota foi cancelada.\r\n' +
-        '- notas-K11-' + ym + '.xlsx: relação das NFC-e, resumo por forma de pagamento, itens de cada nota com NCM/CEST/CSOSN/CFOP, quantidade por produto e tabela fiscal dos produtos.\r\n' +
-        '- maquininha/ e extrato-bancario/: relatórios da maquininha e extrato do banco do mês, se anexados.\r\n' +
-        (faltaXml ? '\r\nATENÇÃO: algum XML não veio da Focus NFe na hora de gerar. Gere o pacote de novo.\r\n' : ''));
-      z.file(base + '/notas-K11-' + ym + '.xlsx', xlsx);
-      (fxFiles.maq || []).forEach(function (f) { z.file(base + '/maquininha/' + f.name, f); });
-      (fxFiles.ext || []).forEach(function (f) { z.file(base + '/extrato-bancario/' + f.name, f); });
-      notas.forEach(function (n) {
-        var x = xmls[n.id];
-        if (x && x.xml) z.file(base + '/' + (n.chave || n.id) + '-procNfe.xml', x.xml);
-        if (x && x.xml_cancelamento) z.file(base + '/' + (n.chave || n.id) + '-cancelamento.xml', x.xml_cancelamento);
-      });
-      await downloadBlob(await z.generateAsync({ type: 'blob', compression: 'DEFLATE' }), base + '.zip');
     };
+  }
+
+  /* Planilha e anexos (o que o pacote tinha além dos XMLs): relação, resumo, itens com NCM/CSOSN/CFOP, produtos e anexos */
+  async function pacotePlanilhaAnexos() {
+    if (typeof JSZip === 'undefined') throw new Error('Biblioteca de arquivos não carregou.');
+    var ym = fxMonth;
+    var notas = await notasDoPacote(ym);
+    var aut = notas.filter(function (n) { return n.status === 'autorizada'; });
+    var soma = aut.reduce(function (a, n) { return a + (Number(n.total) || 0); }, 0);
+    var e = (DB.fiscal && DB.fiscal.emitente) || {};
+    var forma = function (n) { return (FX_PAG[n.pagamento] || [n.pagamento || ''])[0]; };
+    var quando = function (n) { return n.autorizada_em || n.criado_em; };
+    var dia = function (iso) { return iso ? dataBR(diaDe(iso)) : ''; };
+    var fp = function (id) { try { return fxProd(id) || {}; } catch (x) { return {}; } };
+
+    var porForma = {};
+    aut.forEach(function (n) { var k = forma(n); porForma[k] = (porForma[k] || 0) + (Number(n.total) || 0); });
+    var resumo = [[H('Pacote do contador · NFC-e da K11'), ''], ['Mês', ym], ['Emitente', e.razao || '(preencher)'],
+      ['CNPJ', e.cnpj || (S.cfg && S.cfg.cnpj) || '(preencher)'], ['Inscrição estadual', e.ie || '(preencher)'],
+      ['Endereço', [e.endereco, [e.cidade, e.uf].filter(Boolean).join('-'), e.cep].filter(Boolean).join(' · ')],
+      ['Regime', e.crt === '1' ? 'Simples Nacional' : 'Regime normal'], ['', ''], [H('Notas'), ''],
+      ['NFC-e autorizadas', aut.length], ['Total das notas autorizadas', M(soma)]]
+      .concat(Object.keys(porForma).map(function (k) { return [k, M(porForma[k])]; }))
+      .concat([['NFC-e canceladas', notas.length - aut.length]]);
+    if (fxMaq) resumo.push(['', ''], [H('Conferência maquininha'), ''], ['Total na planilha da maquininha', M(fxMaq.total)]);
+
+    var rel = [[H('Docto'), H('Dt. emissão'), H('Hora'), H('Dt. canc.'), H('CFOP'), H('Destinatário'), H('Chave'), H('Situação'), H('Forma de pagamento'), H('Valor docto')]];
+    var itens = [[H('Nº nota'), H('Data'), H('Hora'), H('Situação'), H('Pagamento'), H('Produto'), H('Cód. barras'), H('NCM'), H('CEST'), H('CSOSN'), H('CFOP'), H('PIS/COFINS'), H('Qtd'), H('Preço unit.'), H('Desconto'), H('Total item')]];
+    notas.forEach(function (n) {
+      var cfops = {}, sit = n.status === 'cancelada' ? 'CANCELADA' : 'AUTORIZADA';
+      (n.itens || []).forEach(function (i) {
+        var f = fp(i.id);
+        cfops[i.cfop || f.cfop || ''] = true;
+        itens.push([n.numero || '', dia(quando(n)), horaDe(quando(n)), sit, forma(n), i.nome || i.id, i.ean || f.ean || '', i.ncm || f.ncm || '', i.cest || f.cest || '',
+          i.csosn || f.csosn || '', i.cfop || f.cfop || '', i.pis || f.pis || '', Number(i.q) || 0, M(Number(i.preco) || 0), M(Number(i.desconto) || 0), M(liquidoItem(i))]);
+      });
+      rel.push([n.numero || '', dia(quando(n)), horaDe(quando(n)), n.status === 'cancelada' ? dia(n.cancelada_em) : '', Object.keys(cfops).filter(Boolean).join('/'),
+        n.cpf ? 'CPF/CNPJ ' + n.cpf : 'CONSUMIDOR FINAL', n.chave || '', sit, forma(n), M(Number(n.total) || 0)]);
+    });
+    var pr = somaProdutos(notas);
+    var prods = [[H('Produto'), H('Código de barras'), H('Qtd. em nota'), H('Nº de notas'), H('Valor nas notas')]]
+      .concat(pr.lista.sort(function (a, b) { return b.q - a.q; }).map(function (x) { return [x.nome, x.ean || '', x.q, x.notas, M(x.v)]; }));
+
+    var xlsx = await fxCapturarXlsx([
+      { name: 'Relação NFC-e', rows: rel, freeze: 1, widths: [10, 12, 8, 12, 8, 22, 48, 13, 22, 14] },
+      { name: 'Resumo', rows: resumo, widths: [34, 40] },
+      { name: 'Notas e itens', rows: itens, freeze: 1, widths: [9, 11, 7, 12, 20, 34, 16, 11, 10, 8, 8, 10, 6, 12, 11, 12] },
+      { name: 'Produtos com nota', rows: prods, freeze: 1, widths: [40, 18, 13, 11, 15] },
+      fxSheetProdutos()]);
+    var z = new JSZip(), base = 'K11-planilha-e-anexos-' + ym;
+    z.file(base + '/LEIA-ME.txt', 'Planilha e anexos · NFC-e da K11 · ' + ym + '\r\nGerado em ' + now() + ' pelo app K10 Delivery.\r\n\r\n' +
+      '- notas-K11-' + ym + '.xlsx: relação das NFC-e, resumo por forma de pagamento, itens de cada nota com NCM/CEST/CSOSN/CFOP, quantidade por produto e tabela fiscal dos produtos.\r\n' +
+      '- maquininha/ e extrato-bancario/: relatórios da maquininha e extrato do banco do mês, se anexados.\r\n' +
+      '- Os XMLs das notas e a relação em PDF saem no botão "Gerar pacote do contador (XML + PDF)".\r\n');
+    z.file(base + '/notas-K11-' + ym + '.xlsx', xlsx);
+    (fxFiles.maq || []).forEach(function (f) { z.file(base + '/maquininha/' + f.name, f); });
+    (fxFiles.ext || []).forEach(function (f) { z.file(base + '/extrato-bancario/' + f.name, f); });
+    await downloadBlob(await z.generateAsync({ type: 'blob', compression: 'DEFLATE' }), base + '.zip');
   }
 
   var _papel = roleLabel;
@@ -1073,8 +1260,16 @@
       if (a === 'pag') { S.pag = PAG_TXT[v] ? v : 'dinheiro'; mexeu(); rerender(); return; }
       if (a === 'emitir') { abrirEmitir(); return; }
       if (a === 'fechar-ultima') { S.ultima = null; rerender(); setTimeout(function () { var x = document.getElementById('nfBip'); if (x) x.focus(); }, 40); return; }
-      if (a === 'per') { S.h.per = v; S.h.notas = null; carregarHist(true); rerender(); return; }
-      if (a === 'st') { S.h.st = v; rerender(); return; }
+      if (a === 'per') { S.h.per = v; S.h.notas = null; S.h.mostrar = HIST_INICIO; carregarHist(true); rerender(); return; }
+      if (a === 'st') { S.h.st = v; S.h.mostrar = HIST_INICIO; rerender(); return; }
+      if (a === 'hist-mais') { S.h.mostrar = Math.max(HIST_INICIO, Number(S.h.mostrar) || HIST_INICIO) + HIST_PASSO; rerender(); return; }
+      if (a === 'hist-menos') { S.h.mostrar = HIST_INICIO; rerender(); var hh = document.querySelector('.nf-filtros'); if (hh) hh.scrollIntoView({ block: 'start' }); return; }
+      if (a === 'pacote-extra') {
+        if (S.pc.extraBusy) return;
+        S.pc.extraBusy = true; rerender();
+        try { await pacotePlanilhaAnexos(); toast('Planilha e anexos gerados.'); } finally { S.pc.extraBusy = false; rerender(); }
+        return;
+      }
       if (a === 'hist-recarregar') { carregarHist(true); return; }
       if (a === 'hist-excel') { await excelHist(); return; }
       if (a === 'hist-vendido') { await excelVendido(); return; }
@@ -1116,7 +1311,7 @@
     var t = e.target;
     if (!t || !t.id) return;
     if (t.id === 'nfBusca') { S.busca = t.value; rerender(); return; }
-    if (t.id === 'nfHistBusca') { S.h.busca = t.value; rerender(); return; }
+    if (t.id === 'nfHistBusca') { S.h.busca = t.value; S.h.mostrar = HIST_INICIO; rerender(); return; }
     if (t.id === 'nfProdBusca') { S.p.busca = t.value; rerender(); return; }
     if (t.id === 'nfRecebido') { S.recebido = t.value; mexeu(); clearTimeout(S.tRec); S.tRec = setTimeout(rerender, 400); return; }
     if (t.id === 'nfValor') { S.valor = t.value; mexeu(); clearTimeout(S.tVal); S.tVal = setTimeout(rerender, 400); return; }
@@ -1126,7 +1321,7 @@
   document.addEventListener('change', function (e) {
     var t = e.target;
     if (t && t.getAttribute && t.getAttribute('data-nf-ean')) { salvarEanDaLista(t); return; }
-    if (t && t.id === 'nfMes') { S.h.mes = t.value || S.h.mes; S.h.notas = null; carregarHist(true); rerender(); return; }
+    if (t && t.id === 'nfMes') { S.h.mes = t.value || S.h.mes; S.h.notas = null; S.h.mostrar = HIST_INICIO; carregarHist(true); rerender(); return; }
     if (t && t.id === 'nfProdMes') { S.p.mes = t.value || S.p.mes; S.p.notas = null; rerender(); return; }
     if (t && (t.id === 'nfProdDe' || t.id === 'nfProdAte')) {
       if (t.id === 'nfProdDe') S.p.de = t.value || S.p.de; else S.p.ate = t.value || S.p.ate;
