@@ -19,7 +19,7 @@
   var FOTO = 'assets/img/ui/loja-k10';
   /* [id do produto, x0, y0, x1, y1] em pixels da foto 2576×1288 */
   var SPOTS = [
-    ['cx-budweiser',135,505,345,582],['cx-brahma',135,618,240,714],['cx-skol',242,618,347,714],
+    ['cx-budweiser',135,505,240,582],['cx-imperio-ultra',245,518,345,582],['cx-brahma',135,618,240,714],['cx-skol',242,618,347,714],
     ['cx-itaipava',135,746,240,837],['cx-petra',244,746,347,837],['cx-imperio',130,860,246,932],
     ['cx-heineken',248,860,350,932],['cx-amstel',128,953,235,1022],['cx-original',236,953,352,1022],
     ['stella-artois-ln',424,503,540,587],['bud-ln',541,503,652,587],['imperio-gold-ln',424,618,538,702],
@@ -343,7 +343,7 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
     wrap.innerHTML =
       '<section class="kl" aria-label="Loja K10: escolha os produtos na foto">' +
         '<div class="kl-view"><div class="kl-stage">' +
-          '<img class="kl-bg" src="' + FOTO + '-1600.webp?v=5" srcset="' + FOTO + '-1000.webp?v=5 1000w, ' + FOTO + '-1600.webp?v=5 1600w, ' + FOTO + '.webp?v=5 2576w, ' + FOTO + '-3840.webp?v=5 3840w" ' +
+          '<img class="kl-bg" src="' + FOTO + '-1600.webp?v=6" srcset="' + FOTO + '-1000.webp?v=6 1000w, ' + FOTO + '-1600.webp?v=6 1600w, ' + FOTO + '.webp?v=6 2576w, ' + FOTO + '-3840.webp?v=6 3840w" ' +
             'sizes="(max-width:760px) 850px, 1170px" width="2576" height="1288" fetchpriority="high" decoding="async" ' +
             'alt="Distribuidora K10 por dentro: geladeiras e prateleiras com cervejas, refrigerantes, águas, energéticos, destilados e conveniência">' +
           '<div class="kl-spots">' + spotsHTML() + '</div>' +
