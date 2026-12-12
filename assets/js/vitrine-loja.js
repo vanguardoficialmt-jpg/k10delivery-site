@@ -65,6 +65,8 @@
   var ROT = [-6,4,-3,7,-5,3,-7,5,-2,6,-4,2,-6,4];
   var RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var NARROW = window.matchMedia ? matchMedia('(max-width: 760px)') : { matches: false };
+  if (/^#celular/.test(location.hash)) document.documentElement.classList.add('kl-cel');   /* prévia do celular no computador */
+  function estreito() { return NARROW.matches || document.documentElement.classList.contains('kl-cel'); }
 
   function P(id) { try { return id ? item(id) || null : null; } catch (e) { return null; } }
   function semAcento(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
@@ -163,7 +165,7 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
 .kl-card em.kl-esg{color:#c1121f}
 .kl-card.off .kl-pr strong{color:#8a90a6}
 .kl-card .kl-tem{font-size:11.5px;color:#0b7a3a;font-weight:700}
-.kl-panel{position:absolute;right:1.4%;bottom:31%;z-index:9;width:min(360px,46%);max-height:62%;display:flex;flex-direction:column;background:#fff;color:#151a2c;
+.kl-panel{position:absolute;right:1.4%;bottom:31%;z-index:9;width:min(360px,46%);max-height:66%;display:flex;flex-direction:column;background:#fff;color:#151a2c;
   border-radius:18px;box-shadow:0 24px 60px -16px rgba(0,0,0,.7);font-family:Inter,system-ui,sans-serif;overflow:hidden;transform-origin:80% 100%;animation:klPop .18s ease}
 .kl-panel[hidden]{display:none}
 @keyframes klPop{from{transform:scale(.94);opacity:0}}
@@ -215,7 +217,9 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
 .kl-chip.at{border-color:#e3131b;box-shadow:0 0 0 2px rgba(227,19,27,.18)}
 .kl-chip img{width:44px;height:44px;object-fit:contain}
 .kl-chip i{font-style:normal;font-size:10.5px;line-height:1.15;text-align:center;max-height:2.3em;overflow:hidden}
-@media (max-width:760px){
+@media (prefers-reduced-motion:reduce){.kl-u.novo,.kl-cart.bump,.kl-panel{animation:none}.kl-sheet{transition:none}}
+`;
+  var MOB = `
   #k10LojaWrap{margin:0 -4px 22px}
   .kl{border-radius:18px}
   .kl-view{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;overscroll-behavior-x:contain}
@@ -228,9 +232,13 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
   .kl-seta.e{left:8px}.kl-seta.d{right:8px}
   .kl-seta[disabled]{opacity:0;pointer-events:none}
   .kl-panel{display:none!important}
-}
-@media (prefers-reduced-motion:reduce){.kl-u.novo,.kl-cart.bump,.kl-panel{animation:none}.kl-sheet{transition:none}}
 `;
+  /* regras de celular: valem até 760px de largura, ou na prévia "#celular" (html.kl-cel) */
+  css += '@media (max-width:760px){' + MOB + '}' +
+    MOB.replace(/(^|\})\s*([^{}@]+)\{/g, function (m, a, sel) {
+      return a + sel.split(',').map(function (x) { return 'html.kl-cel ' + x.trim(); }).join(',') + '{';
+    }) +
+    'html.kl-cel #k10LojaWrap{width:390px;margin:0 auto 22px}html.kl-cel .kl{--kh:min(70vh,540px)}';
   var st = document.createElement('style');
   st.id = 'k10-vitrine-loja-css';
   st.textContent = css;
@@ -312,7 +320,7 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
             'alt="Distribuidora K10 por dentro: geladeiras e prateleiras com cervejas, refrigerantes, águas, energéticos, destilados e conveniência">' +
           '<div class="kl-spots">' + spotsHTML() + '</div>' +
         '</div></div>' +
-        '<div class="kl-hint">' + (NARROW.matches ? '👆 Toque no produto · arraste para ver a loja' : '🖱️ Passe o mouse nos produtos · clique para pôr no carrinho') + '</div>' +
+        '<div class="kl-hint">' + (estreito() ? '👆 Toque no produto · arraste para ver a loja' : '🖱️ Passe o mouse nos produtos · clique para pôr no carrinho') + '</div>' +
         '<button type="button" class="kl-seta e" aria-label="Ver a parte da esquerda da loja" disabled>‹</button>' +
         '<button type="button" class="kl-seta d" aria-label="Ver a parte da direita da loja">›</button>' +
         '<div class="kl-floor"><button type="button" class="kl-cart" aria-label="Carrinho">' +
@@ -360,13 +368,13 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
       if (sp) {
         ev.preventDefault(); ev.stopPropagation();
         sec.classList.add('usou');
-        if (lastType === 'touch' || lastType === 'pen') openProd(sp.dataset.id, sp);
+        if (lastType === 'touch' || lastType === 'pen' || document.documentElement.classList.contains('kl-cel')) openProd(sp.dataset.id, sp);
         else addItem(sp.dataset.id, sp);
         return;
       }
       if (ev.target.closest('.kl-cart')) {
         ev.preventDefault(); ev.stopPropagation();
-        if (NARROW.matches || lastType === 'touch') openCartSheet(); else togglePanel();
+        if (estreito() || lastType === 'touch' || lastType === 'pen') openCartSheet(); else togglePanel();
         return;
       }
       if (ev.target.closest('.kl-x')) { ev.preventDefault(); closePanel(); return; }
@@ -527,7 +535,7 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
           '<span class="un">' + R$(l.price) + ' cada</span>' +
           '<span class="kl-q"><button type="button" data-action="qty" data-id="' + e_(l.key) + '" data-delta="-1" aria-label="Diminuir ' + e_(l.name) + '">−</button><b>' + l.q +
           '</b><button type="button" data-action="qty" data-id="' + e_(l.key) + '" data-delta="1" aria-label="Aumentar ' + e_(l.name) + '">+</button></span></div>';
-      }).join('') : '<p class="kl-empty">Seu carrinho está vazio.<br>' + (NARROW.matches ? 'Toque' : 'Clique') + ' nos produtos da loja para colocar aqui.</p>') + '</div>' +
+      }).join('') : '<p class="kl-empty">Seu carrinho está vazio.<br>' + (estreito() ? 'Toque' : 'Clique') + ' nos produtos da loja para colocar aqui.</p>') + '</div>' +
       '<div class="kl-pn-foot"><div class="kl-tot"><span>Total dos produtos</span><b>' + R$(tot) + '</b></div>' +
       '<button type="button" class="kl-go" data-go="cart"' + (ls.length ? '' : ' disabled') + '>Finalizar pedido</button></div>';
   }
