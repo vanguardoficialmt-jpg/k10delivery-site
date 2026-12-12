@@ -128,10 +128,10 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
   background:rgba(8,10,22,.72);color:#fff;font:600 13px/1 Inter,system-ui,sans-serif;padding:9px 14px;border-radius:999px;
   border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(6px);transition:opacity .5s}
 .kl.usou .kl-hint{opacity:0}
-.kl-floor{position:absolute;inset:0;pointer-events:none;z-index:5}
-.kl-cart{position:absolute;left:69.3%;bottom:1.4%;width:15.2%;aspect-ratio:400/360;padding:0;border:0;background:none;cursor:pointer;pointer-events:auto;
+.kl-cart{position:absolute;z-index:5;left:69.3%;bottom:1.4%;width:15.2%;aspect-ratio:400/360;padding:0;border:0;background:none;cursor:pointer;
   -webkit-tap-highlight-color:transparent;transform-origin:50% 100%}
-.kl-cart.bump{animation:klBump .5s ease}
+.kl-cart.bump,.kl-mini.bump{animation:klBump .5s ease}
+.kl-mini{display:none}
 @keyframes klBump{30%{transform:scale(1.05,.95)}60%{transform:scale(.98,1.03)}}
 .kl-cart svg,.kl-load{position:absolute;inset:0;width:100%;height:100%}
 .kl-load{overflow:visible}
@@ -225,8 +225,9 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
   .kl-view{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;overscroll-behavior-x:contain}
   .kl-view::-webkit-scrollbar{display:none}
   .kl-stage{height:var(--kh);width:calc(var(--kh) * 2);aspect-ratio:auto}
-  .kl-cart{left:auto;right:12px;bottom:8px;width:min(36vw,160px)}
-  .kl-hint{top:auto;bottom:calc(min(36vw,160px) * .9 + 22px);left:14px;transform:none;font-size:12.5px}
+  .kl-hint{top:12px;left:12px;transform:none;font-size:12.5px;padding:8px 12px}
+  .kl-mini{display:flex;align-items:center;gap:7px;position:absolute;right:10px;bottom:10px;z-index:7;border:2px solid #fff;border-radius:999px;background:#e3131b;color:#fff;font:800 13.5px/1 Inter,system-ui,sans-serif;padding:9px 13px;box-shadow:0 8px 20px rgba(0,0,0,.45);cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .kl-mini i{font-style:normal;background:#fff;color:#e3131b;border-radius:999px;min-width:22px;height:22px;line-height:22px;text-align:center;padding:0 5px}
   .kl-seta{display:grid;place-items:center;position:absolute;top:42%;z-index:6;width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.35);
     background:rgba(8,10,22,.55);color:#fff;font-size:22px;line-height:1;cursor:pointer;backdrop-filter:blur(4px)}
   .kl-seta.e{left:8px}.kl-seta.d{right:8px}
@@ -295,7 +296,7 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
     '</svg>';
 
   /* ---------- montagem ---------- */
-  var wrap, sec, viewEl, stage, tip, cartBtn, load, badge, pill, panel, sheet, back, setaE, setaD;
+  var wrap, sec, viewEl, stage, tip, cartBtn, load, badge, pill, panel, sheet, back, setaE, setaD, mini;
   var lastType = 'mouse', tipTimer = 0, panelOpen = false, downInside = false, sheetMode = '', sheetId = '';
   var lastSig = '', lastUnits = 0, prevCount = -1;
 
@@ -319,14 +320,15 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
             'sizes="(max-width:760px) 1080px, 1170px" width="2576" height="1288" fetchpriority="high" decoding="async" ' +
             'alt="Distribuidora K10 por dentro: geladeiras e prateleiras com cervejas, refrigerantes, águas, energéticos, destilados e conveniência">' +
           '<div class="kl-spots">' + spotsHTML() + '</div>' +
+          '<button type="button" class="kl-cart" aria-label="Carrinho">' +
+            '<span class="kl-sombra"></span>' + FUNDO + '<div class="kl-load"></div>' + FRENTE +
+            '<span class="kl-badge" hidden>0</span><span class="kl-pill">🛒 Carrinho vazio</span>' +
+          '</button>' +
         '</div></div>' +
         '<div class="kl-hint">' + (estreito() ? '👆 Toque no produto · arraste para ver a loja' : '🖱️ Passe o mouse nos produtos · clique para pôr no carrinho') + '</div>' +
         '<button type="button" class="kl-seta e" aria-label="Ver a parte da esquerda da loja" disabled>‹</button>' +
         '<button type="button" class="kl-seta d" aria-label="Ver a parte da direita da loja">›</button>' +
-        '<div class="kl-floor"><button type="button" class="kl-cart" aria-label="Carrinho">' +
-          '<span class="kl-sombra"></span>' + FUNDO + '<div class="kl-load"></div>' + FRENTE +
-          '<span class="kl-badge" hidden>0</span><span class="kl-pill">🛒 Carrinho vazio</span>' +
-        '</button></div>' +
+        '<button type="button" class="kl-mini" aria-label="Abrir o carrinho">🛒 <i>0</i><span>Carrinho</span></button>' +
         '<div class="kl-tip" role="tooltip" hidden></div>' +
         '<div class="kl-panel" role="dialog" aria-label="Seu carrinho" hidden></div>' +
       '</section>' +
@@ -342,6 +344,7 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
     panel = wrap.querySelector('.kl-panel');
     setaE = wrap.querySelector('.kl-seta.e');
     setaD = wrap.querySelector('.kl-seta.d');
+    mini = wrap.querySelector('.kl-mini');
 
     back = document.createElement('div'); back.className = 'kl-back';
     sheet = document.createElement('div'); sheet.className = 'kl-sheet'; sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-modal', 'true');
@@ -372,6 +375,7 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
         else addItem(sp.dataset.id, sp);
         return;
       }
+      if (ev.target.closest('.kl-mini')) { ev.preventDefault(); ev.stopPropagation(); openCartSheet(); return; }
       if (ev.target.closest('.kl-cart')) {
         ev.preventDefault(); ev.stopPropagation();
         if (estreito() || lastType === 'touch' || lastType === 'pen') openCartSheet(); else togglePanel();
@@ -515,6 +519,7 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
       load.innerHTML = html;
       badge.hidden = !n; badge.textContent = n > 99 ? '99+' : n;
       pill.innerHTML = n ? '🛒 ' + n + (n === 1 ? ' item' : ' itens') + ' · <b>' + R$(tot) + '</b>' : '🛒 Carrinho vazio';
+      if (mini) { mini.querySelector('i').textContent = n > 99 ? '99+' : n; mini.querySelector('span').innerHTML = n ? R$(tot) : 'Carrinho'; }
       cartBtn.setAttribute('aria-label', n ? 'Carrinho com ' + n + (n === 1 ? ' item' : ' itens') + ', total ' + R$(tot) + '. Ver e editar' : 'Carrinho vazio');
       if (prevCount >= 0 && n > prevCount) bump();
       prevCount = n; lastUnits = units.length; lastSig = sig;
@@ -524,7 +529,7 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
   }
   function bump() {
     if (RM || !cartBtn) return;
-    cartBtn.classList.remove('bump'); void cartBtn.offsetWidth; cartBtn.classList.add('bump');
+    [cartBtn, mini].forEach(function (b) { if (!b) return; b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); });
   }
   function fillPanel(el, folha) {
     var ls = linhas(), tot = 0; try { tot = cartTotal(); } catch (e) {}
@@ -577,10 +582,15 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
   }
   function fly(from, id) {
     if (RM || !from || !cartBtn || !from.getBoundingClientRect) return;
-    var r = from.getBoundingClientRect(), t = cartBtn.getBoundingClientRect();
+    var alvo = cartBtn, t = cartBtn.getBoundingClientRect();
+    if (estreito() && mini && viewEl) {   /* no celular o carrinho pode estar fora da tela: vai para o botão do canto */
+      var v = viewEl.getBoundingClientRect();
+      if (t.left + t.width * 0.5 < v.left || t.left + t.width * 0.5 > v.right) { alvo = mini; t = mini.getBoundingClientRect(); }
+    }
+    var r = from.getBoundingClientRect();
     if (!t.width) return;
     var x0 = r.left + r.width / 2 - 32, y0 = r.top + r.height / 2 - 32;
-    var x1 = t.left + t.width * 0.48 - 32, y1 = t.top + t.height * 0.22 - 32;
+    var x1 = t.left + t.width * 0.48 - 32, y1 = t.top + t.height * (alvo === mini ? 0.5 : 0.22) - 32;
     var mx = (x0 + x1) / 2, my = Math.min(y0, y1) - Math.min(160, Math.abs(x1 - x0) * 0.25 + 60);
     var im = document.createElement('img');
     im.className = 'kl-fly'; im.src = foto(id); im.alt = '';
