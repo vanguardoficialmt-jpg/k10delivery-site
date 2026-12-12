@@ -127,7 +127,7 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
   border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(6px);transition:opacity .5s}
 .kl.usou .kl-hint{opacity:0}
 .kl-floor{position:absolute;inset:0;pointer-events:none;z-index:5}
-.kl-cart{position:absolute;left:70%;bottom:1.6%;width:13.5%;aspect-ratio:400/360;padding:0;border:0;background:none;cursor:pointer;pointer-events:auto;
+.kl-cart{position:absolute;left:69.3%;bottom:1.4%;width:15.2%;aspect-ratio:400/360;padding:0;border:0;background:none;cursor:pointer;pointer-events:auto;
   -webkit-tap-highlight-color:transparent;transform-origin:50% 100%}
 .kl-cart.bump{animation:klBump .5s ease}
 @keyframes klBump{30%{transform:scale(1.05,.95)}60%{transform:scale(.98,1.03)}}
@@ -140,7 +140,7 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
 .kl-badge{position:absolute;right:-3%;top:-4%;min-width:26px;height:26px;padding:0 7px;border-radius:999px;background:#e3131b;color:#fff;
   font:800 14px/26px Inter,system-ui,sans-serif;text-align:center;box-shadow:0 4px 10px rgba(0,0,0,.4);border:2px solid #fff}
 .kl-badge[hidden]{display:none}
-.kl-pill{position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);white-space:nowrap;background:rgba(8,10,22,.82);color:#fff;
+.kl-pill{pointer-events:none;position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);white-space:nowrap;background:rgba(8,10,22,.82);color:#fff;
   font:700 12.5px/1 Inter,system-ui,sans-serif;padding:8px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.18);box-shadow:0 6px 16px rgba(0,0,0,.35)}
 .kl-pill b{color:#ffd54a}
 .kl-cart:hover .kl-pill,.kl-cart:focus-visible .kl-pill{background:#e3131b}
@@ -287,7 +287,7 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
     '</svg>';
 
   /* ---------- montagem ---------- */
-  var wrap, sec, view, stage, tip, cartBtn, load, badge, pill, panel, sheet, back, setaE, setaD;
+  var wrap, sec, viewEl, stage, tip, cartBtn, load, badge, pill, panel, sheet, back, setaE, setaD;
   var lastType = 'mouse', tipTimer = 0, panelOpen = false, downInside = false, sheetMode = '', sheetId = '';
   var lastSig = '', lastUnits = 0, prevCount = -1;
 
@@ -324,7 +324,7 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
       '</section>' +
       '<div class="kl-cta"><button type="button" class="kl-cta-btn" data-action="catalog">Compre fácil aqui</button><small>🛵 Entrega e retirada 🏪</small></div>';
     sec = wrap.querySelector('.kl');
-    view = wrap.querySelector('.kl-view');
+    viewEl = wrap.querySelector('.kl-view');
     stage = wrap.querySelector('.kl-stage');
     tip = wrap.querySelector('.kl-tip');
     cartBtn = wrap.querySelector('.kl-cart');
@@ -371,10 +371,10 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
       }
       if (ev.target.closest('.kl-x')) { ev.preventDefault(); closePanel(); return; }
       var s = ev.target.closest('.kl-seta');
-      if (s) { ev.preventDefault(); view.scrollBy({ left: (s.classList.contains('d') ? 1 : -1) * view.clientWidth * 0.7, behavior: RM ? 'auto' : 'smooth' }); }
+      if (s) { ev.preventDefault(); viewEl.scrollBy({ left: (s.classList.contains('d') ? 1 : -1) * viewEl.clientWidth * 0.7, behavior: RM ? 'auto' : 'smooth' }); }
     });
-    view.addEventListener('scroll', function () { sec.classList.add('usou'); setas(); }, { passive: true });
-    view.addEventListener('scroll', hideTip, { passive: true });
+    viewEl.addEventListener('scroll', function () { sec.classList.add('usou'); setas(); }, { passive: true });
+    viewEl.addEventListener('scroll', hideTip, { passive: true });
 
     /* fecha o painel ao clicar fora */
     document.addEventListener('pointerdown', function (ev) {
@@ -404,19 +404,19 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
     var slot = document.getElementById('k10LojaSlot');
     if (!slot) return false;
     if (!wrap) build();
-    var sl = view ? view.scrollLeft : 0;
+    var sl = viewEl ? viewEl.scrollLeft : 0;
     slot.replaceWith(wrap);
-    if (sl && view.scrollLeft !== sl) view.scrollLeft = sl;
+    if (sl && viewEl.scrollLeft !== sl) viewEl.scrollLeft = sl;
     syncCart();
     setas();
     return true;
   }
 
   function setas() {
-    if (!view || !setaE) return;
-    var max = view.scrollWidth - view.clientWidth;
-    setaE.disabled = view.scrollLeft < 8;
-    setaD.disabled = max <= 8 || view.scrollLeft > max - 8;
+    if (!viewEl || !setaE) return;
+    var max = viewEl.scrollWidth - viewEl.clientWidth;
+    setaE.disabled = viewEl.scrollLeft < 8;
+    setaD.disabled = max <= 8 || viewEl.scrollLeft > max - 8;
   }
 
   /* ---------- cartão do produto ---------- */
@@ -499,7 +499,7 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
     if (sig !== lastSig || force) {
       var html = '';
       units.forEach(function (pid, k) {
-        var sl = SLOTS[k], wide = largo(pid), w = wide ? 88 : 54, h = wide ? 64 : 84;
+        var sl = SLOTS[k], wide = largo(pid), w = wide ? 100 : 62, h = wide ? 74 : 96;
         html += '<img class="kl-u' + (k >= lastUnits && lastSig !== '' ? ' novo' : '') + '" src="' + e_(foto(pid)) + '" alt="" style="left:' +
           ((sl[0] - w / 2) / 4).toFixed(2) + '%;top:' + ((sl[1] - h) / 3.6).toFixed(2) + '%;width:' + (w / 4).toFixed(2) + '%;height:' + (h / 3.6).toFixed(2) +
           '%;--r:' + ROT[k] + 'deg;animation-delay:' + (k >= lastUnits ? (k - lastUnits) * 60 : 0) + 'ms">';
@@ -588,12 +588,15 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
 
   /* ---------- liga no app ---------- */
   var _render = render;
+  function tela() { try { return view; } catch (e) { return ''; } }   /* "view" é a tela atual do app */
   render = function () {
-    var sl = view ? view.scrollLeft : 0;
+    var sl = viewEl ? viewEl.scrollLeft : 0, y0 = window.scrollY, t0 = tela();
     var r = _render.apply(this, arguments);
     try {
       if (!mount()) { closePanel(); hideTip(); }
-      if (view && sl && view.isConnected && view.scrollLeft !== sl) view.scrollLeft = sl;
+      if (viewEl && sl && viewEl.isConnected && viewEl.scrollLeft !== sl) viewEl.scrollLeft = sl;
+      /* a loja sai e volta no redesenho: não deixa a página pular */
+      if (wrap && wrap.isConnected && tela() === t0 && Math.abs(window.scrollY - y0) > 1) window.scrollTo(window.scrollX, y0);
     } catch (e) { console.warn('vitrine-loja', e); }
     return r;
   };
