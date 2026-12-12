@@ -59,10 +59,37 @@
     ['~spaten',722,808,821,888],['~presidente',2226,472,2298,582],['~jamel',2118,966,2242,1132],
     ['~bala|jujuba|pirulito',2310,318,2505,432],['~chocolate|bombom|baton',2418,486,2512,582]
   ];
-  /* lugares das unidades dentro do cesto (viewBox 400×360): [centro x, base y] */
-  var SLOTS = [[105,228],[152,228],[199,228],[246,228],[293,228],[128,200],[175,200],[222,200],[269,200],[316,200],
-               [112,172],[162,172],[212,172],[262,172]];
-  var ROT = [-6,4,-3,7,-5,3,-7,5,-2,6,-4,2,-6,4];
+  /* lugares das unidades dentro do cesto (viewBox 400×360). O fundo do cesto vai de
+     (72..300, y 232) na frente até (112..338, y 206) atrás. [centro x, base y, escala, camada, x mín, x máx] */
+  function fileira(t, cent, esc, cam) {
+    var y = 232 - 26 * t, xa = 74 + 40 * t, xb = 298 + 38 * t;
+    return cent.map(function (f) { return [xa + (xb - xa) * f, y, esc, cam, xa, xb]; });
+  }
+  var ORDEM = [0.5, 0.3, 0.7, 0.1, 0.9];               /* do meio para as pontas */
+  var SLOTS = [].concat(
+    fileira(0.86, ORDEM, 0.86, 1),                      /* fileira de trás */
+    fileira(0.48, [0.4, 0.6, 0.2, 0.8, 0.02, 0.98], 0.93, 2),  /* meio */
+    fileira(0.1, ORDEM, 1, 3),                          /* frente */
+    fileira(0.62, [0.35, 0.65, 0.15, 0.85], 0.95, 4).map(function (s) { s[1] -= 46; return s; }),  /* pilha por cima */
+    fileira(0.4, [0.5, 0.25, 0.75], 0.95, 5).map(function (s) { s[1] -= 84; return s; })
+  );
+  var ROT = [-2,2,-3,3,-1,2,-2,1,-3,2,-1,3,-2,2,-3,1,2,-2,3,-1,2,-3,1,-2];
+  /* tamanho de cada tipo de produto dentro do cesto [largura, altura] */
+  function caixa(id) {
+    var p = P(id) || {}, c = p.category || '', n = id;
+    if (c === 'Caixinhas') return [96, 60];
+    if (/^kit-/.test(n)) return [78, 64];
+    if (/latao/.test(n)) return [38, 80];
+    if (c === 'Cerveja lata' || /-lata$/.test(n) || n === 'redbull') return [38, 68];
+    if (n === 'monster') return [40, 74];
+    if (c === 'Long neck') return [32, 98];
+    if (c === 'Garrafa') return [34, /600/.test(n) ? 112 : 96];
+    if (/(2l|-15|1l|vulcano|lebrinha-15|cantina-15)$/.test(n) || /2-?l/.test(n)) return [44, 112];
+    if (c === 'Refrigerante e água' || c === 'Energéticos') return [34, 88];
+    if (c === 'Drinks e destilados') return [42, 106];
+    if (n === 'gelo-3kg') return [76, 70];
+    return [60, 66];
+  }
   var RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var NARROW = window.matchMedia ? matchMedia('(max-width: 760px)') : { matches: false };
   if (/^#celular/.test(location.hash)) document.documentElement.classList.add('kl-cel');   /* prévia do celular no computador */
@@ -134,7 +161,7 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
 .kl-mini{display:none}
 @keyframes klBump{30%{transform:scale(1.05,.95)}60%{transform:scale(.98,1.03)}}
 .kl-cart svg,.kl-load{position:absolute;inset:0;width:100%;height:100%}
-.kl-load{overflow:visible}
+.kl-load{overflow:visible;z-index:0}
 .kl-u{position:absolute;object-fit:contain;object-position:50% 100%;filter:drop-shadow(0 3px 3px rgba(0,0,0,.45));transform:rotate(var(--r,0deg));transform-origin:50% 100%}
 .kl-u.novo{animation:klDrop .42s cubic-bezier(.3,1.4,.6,1) both}
 @keyframes klDrop{from{transform:translateY(-70%) rotate(var(--r,0deg));opacity:0}to{transform:rotate(var(--r,0deg));opacity:1}}
@@ -515,10 +542,11 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
     if (sig !== lastSig || force) {
       var html = '';
       units.forEach(function (pid, k) {
-        var sl = SLOTS[k], wide = largo(pid), w = wide ? 100 : 62, h = wide ? 74 : 96;
+        var sl = SLOTS[k], cx = caixa(pid), w = cx[0] * sl[2], h = cx[1] * sl[2];
+        var x = Math.max(sl[4], Math.min(sl[5] - w, sl[0] - w / 2));   /* não sai pelas laterais do cesto */
         html += '<img class="kl-u' + (k >= lastUnits && lastSig !== '' ? ' novo' : '') + '" src="' + e_(foto(pid)) + '" alt="" style="left:' +
-          ((sl[0] - w / 2) / 4).toFixed(2) + '%;top:' + ((sl[1] - h) / 3.6).toFixed(2) + '%;width:' + (w / 4).toFixed(2) + '%;height:' + (h / 3.6).toFixed(2) +
-          '%;--r:' + ROT[k] + 'deg;animation-delay:' + (k >= lastUnits ? (k - lastUnits) * 60 : 0) + 'ms">';
+          (x / 4).toFixed(2) + '%;top:' + ((sl[1] - h) / 3.6).toFixed(2) + '%;width:' + (w / 4).toFixed(2) + '%;height:' + (h / 3.6).toFixed(2) +
+          '%;z-index:' + (sl[3] * 10 + k) + ';--r:' + ROT[k] + 'deg;animation-delay:' + (k >= lastUnits ? (k - lastUnits) * 60 : 0) + 'ms">';
       });
       load.innerHTML = html;
       badge.hidden = !n; badge.textContent = n > 99 ? '99+' : n;
