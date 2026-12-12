@@ -227,7 +227,7 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
   .kl-stage{height:var(--kh);width:calc(var(--kh) * 2);aspect-ratio:auto}
   .kl-hint{top:12px;left:12px;transform:none;font-size:12.5px;padding:8px 12px}
   .kl-mini{display:flex;align-items:center;gap:7px;position:absolute;right:10px;bottom:10px;z-index:7;border:2px solid #fff;border-radius:999px;background:#e3131b;color:#fff;font:800 13.5px/1 Inter,system-ui,sans-serif;padding:9px 13px;box-shadow:0 8px 20px rgba(0,0,0,.45);cursor:pointer;-webkit-tap-highlight-color:transparent}
-  .kl-mini i{font-style:normal;background:#fff;color:#e3131b;border-radius:999px;min-width:22px;height:22px;line-height:22px;text-align:center;padding:0 5px}
+  .kl-mini .kl-mn{font-weight:800;background:#fff;color:#e3131b;border-radius:999px;min-width:22px;height:22px;line-height:22px;text-align:center;padding:0 5px}
   .kl-seta{display:grid;place-items:center;position:absolute;top:42%;z-index:6;width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.35);
     background:rgba(8,10,22,.55);color:#fff;font-size:22px;line-height:1;cursor:pointer;backdrop-filter:blur(4px)}
   .kl-seta.e{left:8px}.kl-seta.d{right:8px}
@@ -328,7 +328,7 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
         '<div class="kl-hint">' + (estreito() ? '👆 Toque no produto · arraste para ver a loja' : '🖱️ Passe o mouse nos produtos · clique para pôr no carrinho') + '</div>' +
         '<button type="button" class="kl-seta e" aria-label="Ver a parte da esquerda da loja" disabled>‹</button>' +
         '<button type="button" class="kl-seta d" aria-label="Ver a parte da direita da loja">›</button>' +
-        '<button type="button" class="kl-mini" aria-label="Abrir o carrinho">🛒 <i>0</i><span>Carrinho</span></button>' +
+        '<button type="button" class="kl-mini" aria-label="Abrir o carrinho">🛒 <b class="kl-mn">0</b><span class="kl-mt">Carrinho</span></button>' +
         '<div class="kl-tip" role="tooltip" hidden></div>' +
         '<div class="kl-panel" role="dialog" aria-label="Seu carrinho" hidden></div>' +
       '</section>' +
@@ -519,7 +519,7 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
       load.innerHTML = html;
       badge.hidden = !n; badge.textContent = n > 99 ? '99+' : n;
       pill.innerHTML = n ? '🛒 ' + n + (n === 1 ? ' item' : ' itens') + ' · <b>' + R$(tot) + '</b>' : '🛒 Carrinho vazio';
-      if (mini) { mini.querySelector('i').textContent = n > 99 ? '99+' : n; mini.querySelector('span').innerHTML = n ? R$(tot) : 'Carrinho'; }
+      if (mini) { mini.querySelector('.kl-mn').textContent = n > 99 ? '99+' : n; mini.querySelector('.kl-mt').textContent = n ? R$(tot) : 'Carrinho'; }
       cartBtn.setAttribute('aria-label', n ? 'Carrinho com ' + n + (n === 1 ? ' item' : ' itens') + ', total ' + R$(tot) + '. Ver e editar' : 'Carrinho vazio');
       if (prevCount >= 0 && n > prevCount) bump();
       prevCount = n; lastUnits = units.length; lastSig = sig;
