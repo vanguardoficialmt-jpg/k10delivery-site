@@ -471,11 +471,15 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
   }
 
   /* produtos da mesma prateleira (para o toque no celular) */
+  /* geladeiras e prateleira da direita (x inicial, x final); a prateleira de cima usa distância */
+  var MOVEIS = [[100,380],[400,680],[700,945],[970,1225],[1245,1495],[1515,1775],[2095,2540]];
+  function movel(x, y) { if (y < 270) return -1; for (var k = 0; k < MOVEIS.length; k++) if (x >= MOVEIS[k][0] && x <= MOVEIS[k][1]) return k; return -2; }
   function vizinhos(i) {
-    var s = SPOTS[i], cy = (s[2] + s[4]) / 2, cx = (s[1] + s[3]) / 2, vistos = {}, out = [];
+    var s = SPOTS[i], cy = (s[2] + s[4]) / 2, cx = (s[1] + s[3]) / 2, m = movel(cx, cy), vistos = {}, out = [];
     SPOTS.forEach(function (o, j) {
       var oy = (o[2] + o[4]) / 2, ox = (o[1] + o[3]) / 2, oid = IDS[j];
-      if (Math.abs(oy - cy) < 45 && Math.abs(ox - cx) < 330 && oid && !vistos[oid] && P(oid)) { vistos[oid] = 1; out.push([oid, j, ox]); }
+      var junto = m >= 0 ? movel(ox, oy) === m : Math.abs(ox - cx) < 420;
+      if (junto && Math.abs(oy - cy) < 45 && oid && !vistos[oid] && P(oid)) { vistos[oid] = 1; out.push([oid, j, ox]); }
     });
     out.sort(function (a, b) { return a[2] - b[2]; });
     return out;
