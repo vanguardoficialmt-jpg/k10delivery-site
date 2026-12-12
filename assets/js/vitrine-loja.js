@@ -542,7 +542,7 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
     if (sig !== lastSig || force) {
       var html = '';
       units.forEach(function (pid, k) {
-        var sl = SLOTS[k], cx = caixa(pid), w = cx[0] * sl[2], h = cx[1] * sl[2];
+        var sl = SLOTS[k], cx = caixa(pid), w = cx[0] * sl[2] * 1.3, h = cx[1] * sl[2] * 1.3;
         var x = Math.max(sl[4], Math.min(sl[5] - w, sl[0] - w / 2));   /* não sai pelas laterais do cesto */
         html += '<img class="kl-u' + (k >= lastUnits && lastSig !== '' ? ' novo' : '') + '" src="' + e_(foto(pid)) + '" alt="" style="left:' +
           (x / 4).toFixed(2) + '%;top:' + ((sl[1] - h) / 3.6).toFixed(2) + '%;width:' + (w / 4).toFixed(2) + '%;height:' + (h / 3.6).toFixed(2) +
