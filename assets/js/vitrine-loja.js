@@ -316,8 +316,8 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
     wrap.innerHTML =
       '<section class="kl" aria-label="Loja K10: escolha os produtos na foto">' +
         '<div class="kl-view"><div class="kl-stage">' +
-          '<img class="kl-bg" src="' + FOTO + '-1600.webp" srcset="' + FOTO + '-1000.webp 1000w, ' + FOTO + '-1600.webp 1600w, ' + FOTO + '.webp 2576w" ' +
-            'sizes="(max-width:760px) 1080px, 1170px" width="2576" height="1288" fetchpriority="high" decoding="async" ' +
+          '<img class="kl-bg" src="' + FOTO + '-1600.webp?v=2" srcset="' + FOTO + '-1000.webp?v=2 1000w, ' + FOTO + '-1600.webp?v=2 1600w, ' + FOTO + '.webp?v=2 2576w, ' + FOTO + '-3840.webp?v=2 3840w" ' +
+            'sizes="(max-width:760px) 850px, 1170px" width="2576" height="1288" fetchpriority="high" decoding="async" ' +
             'alt="Distribuidora K10 por dentro: geladeiras e prateleiras com cervejas, refrigerantes, águas, energéticos, destilados e conveniência">' +
           '<div class="kl-spots">' + spotsHTML() + '</div>' +
           '<button type="button" class="kl-cart" aria-label="Carrinho">' +
