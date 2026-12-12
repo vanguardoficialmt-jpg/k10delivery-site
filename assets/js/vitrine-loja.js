@@ -19,9 +19,9 @@
   var FOTO = 'assets/img/ui/loja-k10';
   /* [id do produto, x0, y0, x1, y1] em pixels da foto 2576×1288 */
   var SPOTS = [
-    ['cx-budweiser',135,505,345,582],['cx-brahma',135,618,240,714],['cx-skol',242,618,347,714],
-    ['cx-itaipava',135,746,240,837],['cx-petra',244,746,347,837],['cx-imperio',130,860,246,932],
-    ['cx-heineken',248,860,350,932],['cx-amstel',128,953,235,1022],['cx-original',236,953,352,1022],
+    /* geladeira 1 (caixinhas), refeita em 12/12/2026 com as 11 caixinhas do catálogo */
+    ['cx-skol',144,468,233,579],['cx-brahma',247,479,336,579],['cx-original',150,607,230,714],['cx-imperio',250,607,330,714],['cx-itaipava',151,745,224,833],['cx-itaipava-latao',246,772,329,833],
+    ['cx-heineken',133,878,201,925],['cx-budweiser',204,871,273,925],['cx-imperio-ultra',276,872,347,925],['cx-amstel',155,958,227,1016],['cx-petra',253,955,325,1016],
     ['stella-artois-ln',424,503,540,587],['bud-ln',541,503,652,587],['imperio-gold-ln',424,618,538,702],
     ['corona-ln',542,618,652,702],['heineken-ln',424,733,544,817],['heineken-zero-ln',546,733,652,817],
     ['cabare-ice',424,848,652,927],['kit-budweiser',420,948,496,1027],['kit-heineken',498,948,577,1027],
@@ -343,7 +343,7 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
     wrap.innerHTML =
       '<section class="kl" aria-label="Loja K10: escolha os produtos na foto">' +
         '<div class="kl-view"><div class="kl-stage">' +
-          '<img class="kl-bg" src="' + FOTO + '-1600.webp?v=3" srcset="' + FOTO + '-1000.webp?v=3 1000w, ' + FOTO + '-1600.webp?v=3 1600w, ' + FOTO + '.webp?v=3 2576w, ' + FOTO + '-3840.webp?v=3 3840w" ' +
+          '<img class="kl-bg" src="' + FOTO + '-1600.webp?v=4" srcset="' + FOTO + '-1000.webp?v=4 1000w, ' + FOTO + '-1600.webp?v=4 1600w, ' + FOTO + '.webp?v=4 2576w, ' + FOTO + '-3840.webp?v=4 3840w" ' +
             'sizes="(max-width:760px) 850px, 1170px" width="2576" height="1288" fetchpriority="high" decoding="async" ' +
             'alt="Distribuidora K10 por dentro: geladeiras e prateleiras com cervejas, refrigerantes, águas, energéticos, destilados e conveniência">' +
           '<div class="kl-spots">' + spotsHTML() + '</div>' +
