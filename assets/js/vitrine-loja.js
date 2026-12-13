@@ -310,14 +310,14 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
   transform-origin:50% 0;backface-visibility:hidden;
   font:500 12.5px/1.35 Inter,system-ui,sans-serif;font-size:clamp(10px,1.72cqw,14px);color:#fff;text-align:left;
   background:radial-gradient(120% 80% at 50% -10%,rgba(255,255,255,.16),rgba(255,255,255,0) 55%),linear-gradient(180deg,#c3141d 0%,#a00d15 45%,#7c070d 100%);
-  border:2px solid #fff;box-shadow:0 0 0 1px rgba(90,0,5,.7),0 0 18px rgba(255,255,255,.28),0 26px 50px -18px rgba(0,0,0,.85),inset 0 0 0 3px rgba(255,255,255,.12),inset 0 -30px 40px -30px rgba(0,0,0,.35)}
+  border:1.5px solid rgba(255,255,255,.42);box-shadow:0 0 0 1px rgba(90,0,5,.7),0 0 10px rgba(255,255,255,.08),0 26px 50px -18px rgba(0,0,0,.85),inset 0 0 0 3px rgba(255,255,255,.05),inset 0 -30px 40px -30px rgba(0,0,0,.35)}
 .kl-cx-box::before{content:'';position:absolute;left:0;right:0;top:0;height:45%;border-radius:12px 12px 0 0;pointer-events:none;
   background:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,0))}
-.kl-cx-aura{position:absolute;inset:-2px;border-radius:inherit;pointer-events:none;z-index:3;border:2px solid #fff;
-  box-shadow:0 0 10px rgba(255,255,255,.7),0 0 26px rgba(255,90,90,.35),inset 0 0 10px rgba(255,255,255,.25)}
+.kl-cx-aura{position:absolute;inset:-1.5px;border-radius:inherit;pointer-events:none;z-index:3;border:1.5px solid rgba(255,255,255,.5);
+  box-shadow:0 0 6px rgba(255,255,255,.18),0 0 18px rgba(255,90,90,.18),inset 0 0 6px rgba(255,255,255,.08)}
 .kl-cx-led{position:absolute;left:5%;right:5%;top:-2px;height:2px;z-index:3;pointer-events:none;border-radius:2px;
-  background:linear-gradient(90deg,rgba(255,255,255,0),#fff 12%,#fff 88%,rgba(255,255,255,0));
-  box-shadow:0 0 6px 1px rgba(255,255,255,.95),0 0 16px 4px rgba(255,200,200,.5),0 10px 26px 6px rgba(255,255,255,.12)}
+  background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.6) 15%,rgba(255,255,255,.6) 85%,rgba(255,255,255,0));
+  box-shadow:0 0 4px rgba(255,255,255,.35),0 0 10px 2px rgba(255,200,200,.15)}
 .kl-cx-top{position:relative;z-index:4}
 .kl-cx-corpo{position:relative;z-index:1}
 .kl-cx button{font-family:inherit}
@@ -474,9 +474,9 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
 .kl-cx-mtx em{font-style:normal;font-weight:800;font-size:.76em;letter-spacing:.05em;text-transform:uppercase;color:#fff;margin-top:.1em;text-decoration:underline;text-underline-offset:2px}
 @media (prefers-reduced-motion:reduce){.kl-cx-mais::before,.kl-cx-no.at i{animation:none}.kl-cx-fio b{transition:none}}
 /* caixa cobrindo a loja toda (telas menores e celular) */
-.kl-cx.cheio .kl-cx-box{border-radius:0;border-width:0;font-size:13.5px;padding:12px;gap:10px;box-shadow:inset 0 0 0 3px #fff,inset 0 0 0 5px rgba(255,255,255,.15)}
+.kl-cx.cheio .kl-cx-box{border-radius:0;border-width:0;font-size:13.5px;padding:12px;gap:10px;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.42)}
 .kl-cx.cheio .kl-cx-box::before,.kl-cx.cheio .kl-cx-brilho{border-radius:0}
-.kl-cx.cheio .kl-cx-aura{inset:0;border-radius:0}
+.kl-cx.cheio .kl-cx-aura{inset:0;border-radius:0;box-shadow:none}
 .kl-cx.cheio .kl-cx-top{padding-left:5.6em}
 .kl-cx.cheio .kl-cx-selo{left:0;top:-.2em;padding:.2em .4em .25em;border-radius:.7em}
 .kl-cx.cheio .kl-cx-logo{height:3.6em}
