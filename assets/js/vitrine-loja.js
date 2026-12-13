@@ -9,7 +9,9 @@
    - Combos: o banner antigo ("Bebida gelada em casa") e a seção "Combos K10" só aparecem, embaixo
      da loja, quando houver pelo menos um combo ativo (ADM > Combos > Ativar). Sem combo ativo,
      somem também o botão "Combos" do menu.
-   - Produto esgotado ou desativado continua visível na foto, mas não entra no carrinho. */
+   - Produto esgotado ou desativado continua visível na foto, mas não entra no carrinho.
+   - Botão "Compre fácil aqui" (13/12/2026): com produto no carrinho vai direto para o pagamento;
+     com o carrinho vazio mostra o aviso embaixo do botão e faz os produtos da foto piscarem. */
 (function () {
   'use strict';
   if ((window.K10_MODE || document.documentElement.getAttribute('data-k10-mode') || 'cliente') === 'equipe') return;
@@ -223,6 +225,13 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
   letter-spacing:.06em;text-transform:uppercase;padding:14px 34px;border-radius:16px;box-shadow:0 12px 26px -10px rgba(227,19,27,.8),inset 0 1px 0 rgba(255,255,255,.3)}
 .kl-cta-btn:hover{filter:brightness(1.07)}
 .kl-cta small{font:600 12px/1.2 Inter,sans-serif;letter-spacing:.16em;text-transform:uppercase;opacity:.72}
+.kl-cta-vazio{display:flex;flex-direction:column;gap:4px;margin:8px 12px 0;max-width:520px;background:#fff;color:#151a2c;border:1px solid #e1e5ef;border-left:4px solid #e3131b;
+  border-radius:14px;padding:12px 16px;box-shadow:0 12px 26px -16px rgba(10,20,60,.5);font:500 14px/1.45 Inter,system-ui,sans-serif;text-align:left;animation:klAviso .3s ease}
+.kl-cta-vazio[hidden]{display:none}
+.kl-cta-vazio b{font-weight:800;font-size:15px}
+@keyframes klAviso{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.kl.kl-mostra .kl-spot:not(.esg){animation:klMostra 1.1s ease-in-out 3}
+@keyframes klMostra{50%{background:rgba(255,255,255,.12);box-shadow:0 0 0 2px rgba(255,255,255,.92),0 0 22px 4px rgba(120,200,255,.6)}}
 .kl-fly{position:fixed;left:0;top:0;width:64px;height:64px;object-fit:contain;z-index:99999;pointer-events:none;filter:drop-shadow(0 8px 8px rgba(0,0,0,.4))}
 .kl-back{position:fixed;inset:0;background:rgba(5,8,20,.5);z-index:99990;opacity:0;transition:opacity .2s;pointer-events:none}
 .kl-back.open{opacity:1;pointer-events:auto}
@@ -244,7 +253,7 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
 .kl-chip.at{border-color:#e3131b;box-shadow:0 0 0 2px rgba(227,19,27,.18)}
 .kl-chip img{width:44px;height:44px;object-fit:contain}
 .kl-chip i{font-style:normal;font-size:10.5px;line-height:1.15;text-align:center;max-height:2.3em;overflow:hidden}
-@media (prefers-reduced-motion:reduce){.kl-u.novo,.kl-cart.bump,.kl-panel{animation:none}.kl-sheet{transition:none}}
+@media (prefers-reduced-motion:reduce){.kl-u.novo,.kl-cart.bump,.kl-panel,.kl-cta-vazio,.kl.kl-mostra .kl-spot{animation:none}.kl-sheet{transition:none}}
 `;
   var MOB = `
   #k10LojaWrap{margin:0 -4px 22px}
@@ -323,7 +332,7 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
     '</svg>';
 
   /* ---------- montagem ---------- */
-  var wrap, sec, viewEl, stage, tip, cartBtn, load, badge, pill, panel, sheet, back, setaE, setaD, mini;
+  var wrap, sec, viewEl, stage, tip, cartBtn, load, badge, pill, panel, sheet, back, setaE, setaD, mini, ctaMsg, mostraTimer;
   var lastType = 'mouse', tipTimer = 0, panelOpen = false, downInside = false, sheetMode = '', sheetId = '';
   var lastSig = '', lastUnits = 0, prevCount = -1;
 
@@ -359,7 +368,8 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
         '<div class="kl-tip" role="tooltip" hidden></div>' +
         '<div class="kl-panel" role="dialog" aria-label="Seu carrinho" hidden></div>' +
       '</section>' +
-      '<div class="kl-cta"><button type="button" class="kl-cta-btn" data-action="catalog">Compre fácil aqui</button><small>🛵 Entrega e retirada 🏪</small></div>';
+      '<div class="kl-cta"><button type="button" class="kl-cta-btn">Compre fácil aqui</button><small>🛵 Entrega e retirada 🏪</small>' +
+        '<div class="kl-cta-vazio" role="status" aria-live="polite" hidden></div></div>';
     sec = wrap.querySelector('.kl');
     viewEl = wrap.querySelector('.kl-view');
     stage = wrap.querySelector('.kl-stage');
@@ -372,6 +382,8 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
     setaE = wrap.querySelector('.kl-seta.e');
     setaD = wrap.querySelector('.kl-seta.d');
     mini = wrap.querySelector('.kl-mini');
+    ctaMsg = wrap.querySelector('.kl-cta-vazio');
+    wrap.querySelector('.kl-cta-btn').addEventListener('click', compreFacil);
 
     back = document.createElement('div'); back.className = 'kl-back';
     sheet = document.createElement('div'); sheet.className = 'kl-sheet'; sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-modal', 'true');
@@ -553,6 +565,7 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
       pill.innerHTML = n ? '🛒 ' + n + (n === 1 ? ' item' : ' itens') + ' · <b>' + R$(tot) + '</b>' : '🛒 Carrinho vazio';
       if (mini) { mini.querySelector('.kl-mn').textContent = n > 99 ? '99+' : n; mini.querySelector('.kl-mt').textContent = n ? R$(tot) : 'Carrinho'; }
       cartBtn.setAttribute('aria-label', n ? 'Carrinho com ' + n + (n === 1 ? ' item' : ' itens') + ', total ' + R$(tot) + '. Ver e editar' : 'Carrinho vazio');
+      if (n && ctaMsg) ctaMsg.hidden = true;
       if (prevCount >= 0 && n > prevCount) bump();
       prevCount = n; lastUnits = units.length; lastSig = sig;
     }
@@ -597,6 +610,32 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
     var g = ev.target.closest && ev.target.closest('[data-go]');
     if (g && sheet.contains(g)) closeSheet();
   }, true);
+
+  /* "Compre fácil aqui": com produto no carrinho vai direto para o pagamento;
+     com o carrinho vazio mostra o aviso e aponta os produtos da foto */
+  function compreFacil(ev) {
+    if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+    closePanel(); closeSheet(); hideTip();
+    var n = 0; try { n = cartCount(); } catch (e) { n = linhas().length; }
+    if (n > 0) {
+      if (document.documentElement.classList.contains('k10-pausada')) {   /* loja pausada no ADM */
+        avisar('🔴 Estamos fechados agora, voltamos já! Os pedidos pelo site estão pausados. Chame a K10 no WhatsApp.', true);
+        return;
+      }
+      try { go('checkout'); } catch (e) { console.warn('vitrine-loja', e); }
+      return;
+    }
+    var toque = estreito() || lastType === 'touch' || lastType === 'pen' || document.documentElement.classList.contains('kl-cel');
+    ctaMsg.innerHTML = '<b>🛒 Seu carrinho está vazio</b><span>' +
+      (toque ? 'Toque em um produto na foto da loja e depois em “Colocar no carrinho”.'
+             : 'Clique em um produto na foto da loja: ele vai direto para o carrinho.') +
+      ' Depois é só ' + (toque ? 'tocar' : 'clicar') + ' em <b>Compre fácil aqui</b> para ir ao pagamento.</span>';
+    ctaMsg.hidden = false;
+    sec.classList.remove('usou');                     /* a dica em cima da foto volta a aparecer */
+    sec.classList.remove('kl-mostra'); void sec.offsetWidth; sec.classList.add('kl-mostra');
+    clearTimeout(mostraTimer); mostraTimer = setTimeout(function () { sec.classList.remove('kl-mostra'); }, 3600);
+    try { wrap.scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'end' }); } catch (e) {}
+  }
 
   function addItem(id, from) {
     var p = P(id);
