@@ -14,7 +14,9 @@
      com o carrinho vazio mostra o aviso embaixo do botão e faz os produtos da foto piscarem.
    - Caixa nas portas (13/12/2026): com produto no carrinho, "Compre fácil aqui" abre o caixa dentro do
      retângulo das 6 portas (no celular, cobrindo a loja): receber → pagamento → seus dados → confirmar.
-     "Faltou alguma coisa?" fecha o caixa e as geladeiras voltam. Quem envia o pedido é o app (form #checkoutForm). */
+     "Faltou alguma coisa?" fecha o caixa e as geladeiras voltam. Quem envia o pedido é o app (form #checkoutForm).
+   - Conta só na hora de pagar (13/12/2026): entrada direta na loja depois da idade; sem conta, o caixa ganha o
+     passo "Sua conta" (criar ou entrar, pelo cadastro oficial do site) antes de confirmar. */
 (function () {
   'use strict';
   if ((window.K10_MODE || document.documentElement.getAttribute('data-k10-mode') || 'cliente') === 'equipe') return;
@@ -324,8 +326,8 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
 .kl-cx-marca{display:flex;align-items:center;gap:.5em;flex:0 0 auto;min-width:0}
 .kl-cx-logo{display:block;height:4.3em;width:auto;margin:-1.7em 0 -.45em -.35em;filter:drop-shadow(0 3px 6px rgba(0,0,0,.75)) drop-shadow(0 0 10px rgba(255,160,40,.22))}
 .kl-cx-marca small{display:block;max-width:8.5em;font-size:.74em;line-height:1.2;color:#b8a78c;letter-spacing:.02em}
-.kl-cx-trilha{position:relative;flex:1;max-width:27em;margin:0 0 0 auto;padding:0;list-style:none;display:grid;grid-template-columns:repeat(4,1fr)}
-.kl-cx-fio{position:absolute;left:12.5%;right:12.5%;top:.78em;height:2px;margin-top:-1px;background:rgba(255,255,255,.12);border-radius:2px;overflow:visible}
+.kl-cx-trilha{position:relative;flex:1;max-width:29em;margin:0 0 0 auto;padding:0;list-style:none;display:grid;grid-template-columns:repeat(var(--n,4),1fr)}
+.kl-cx-fio{position:absolute;left:calc(50% / var(--n,4));right:calc(50% / var(--n,4));top:.78em;height:2px;margin-top:-1px;background:rgba(255,255,255,.12);border-radius:2px;overflow:visible}
 .kl-cx-fio b{position:absolute;left:0;top:0;bottom:0;width:var(--pct,0%);border-radius:2px;background:linear-gradient(90deg,#ff9a1f,#ffc061);
   box-shadow:0 0 6px rgba(255,170,60,.9),0 0 14px rgba(255,140,20,.45);transition:width .75s cubic-bezier(.45,.05,.2,1)}
 .kl-cx-no{position:relative;display:flex;justify-content:center}
@@ -333,7 +335,7 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
 .kl-cx-no i{display:grid;place-items:center;width:1.56em;height:1.56em;border-radius:50%;font:800 .86em/1 Inter,sans-serif;font-style:normal;
   background:#1b1c22;border:1.5px solid rgba(255,255,255,.2);color:#9a9daa;
   transition:background .35s .45s,border-color .35s .45s,color .35s .45s,box-shadow .35s .45s}
-.kl-cx-no span{font:700 .68em/1 Inter,sans-serif;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;transition:color .35s .45s}
+.kl-cx-no span{font:700 .66em/1 Inter,sans-serif;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;transition:color .35s .45s}
 .kl-cx-no.ok i{background:linear-gradient(180deg,#ffc061,#ff9a1f);border-color:#ffc061;color:#1d1103;box-shadow:0 0 8px rgba(255,160,40,.6)}
 .kl-cx-no.ok span{color:#d9c4a0}
 .kl-cx-no.at i{background:#0d0e12;border-color:#ffa62b;color:#ffc061;box-shadow:0 0 0 3px rgba(255,166,43,.18),0 0 12px rgba(255,160,40,.75);animation:klPulso 1.8s ease-in-out infinite}
@@ -380,15 +382,19 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
 .kl-cx-seg{display:grid;grid-template-columns:1fr 1fr;padding:.22em;border-radius:999px;background:#0d0e12;border:1px solid rgba(255,255,255,.1);box-shadow:inset 0 2px 6px rgba(0,0,0,.6)}
 .kl-cx-seg button{border:0;background:transparent;color:#b5b7c2;font:700 .88em/1 Inter,sans-serif;padding:.62em .6em;border-radius:999px;cursor:pointer;transition:background .25s,color .25s,box-shadow .25s}
 .kl-cx-seg button.on{background:linear-gradient(180deg,#ffc061,#ff9a1f);color:#1d1103;box-shadow:0 0 12px rgba(255,150,30,.45)}
+.kl-cx-ttl{display:flex;align-items:center;justify-content:space-between;gap:.6em;flex-wrap:wrap}
+.kl-cx-seg.mini{flex:0 0 auto;font-size:.9em}
+.kl-cx-seg.mini button{padding:.5em .8em;white-space:nowrap}
 .kl-cx-nota{margin:0;font-size:.82em;color:#a7a9b4;line-height:1.35}
 .kl-cx-nota b{color:#fff}
 .kl-cx-campos{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.4em .55em}
 .kl-cx-f{display:flex;flex-direction:column;gap:.2em;min-width:0;margin:0}
 .kl-cx-f.c1{grid-column:span 1}.kl-cx-f.c2{grid-column:span 2}.kl-cx-f.c3{grid-column:span 3}.kl-cx-f.c6{grid-column:span 6}
-.kl-cx-f span{font-size:.74em;font-weight:700;color:#c9b28a;letter-spacing:.03em;text-transform:uppercase}
+.kl-cx-f > span:first-child{font-size:.74em;font-weight:700;color:#c9b28a;letter-spacing:.03em;text-transform:uppercase}
+.kl-cx-f .pw-wrap{display:block;font-size:1em}
 .kl-cx-f em{font-style:normal;font-weight:500;text-transform:none;opacity:.7}
 .kl-cx-f input{width:100%;box-sizing:border-box;height:2.2em;margin:0;font:500 .95em Inter,sans-serif;padding:0 .7em;outline:0}
-html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]):not([type=range]),.kl-cx .kl-cx-box .kl-cx-f input{background:#0d0e12!important;color:#fff!important;
+html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]):not([type=range]),.kl-cx .kl-cx-box .kl-cx-f input{background:#0d0e12!important;color:#fff!important;font-size:.95em!important;height:2.2em!important;
   border:1px solid rgba(255,255,255,.16)!important;border-radius:.55em!important;box-shadow:inset 0 2px 5px rgba(0,0,0,.55)!important;transition:border-color .2s,box-shadow .2s!important}
 .kl-cx-f input::placeholder{color:#6d707c}
 html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]):not([type=range]):focus,.kl-cx .kl-cx-box .kl-cx-f input:focus{border-color:#ffa62b!important;
@@ -405,6 +411,12 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
 .kl-cx-chk input{width:1.15em;height:1.15em;margin:.05em 0 0;accent-color:#ff9a1f;flex:0 0 auto}
 .kl-cx-link{border:0;background:none;color:#ffb547;font:inherit;text-decoration:underline;padding:0;cursor:pointer}
 .kl-cx-mod{margin:0;font-size:.72em;color:#7d808c}
+.kl-cx-contaok{display:flex;align-items:center;gap:.8em;padding:.8em .9em;border-radius:.8em;border:1px solid rgba(255,166,43,.55);
+  background:linear-gradient(180deg,rgba(255,166,43,.14),rgba(255,140,20,.04)),#15161a;box-shadow:0 0 14px rgba(255,150,30,.25)}
+.kl-cx-contaok .kl-cx-anel{color:#ffc061;font-weight:900}
+.kl-cx-contaok > span:last-child{display:flex;flex-direction:column;gap:.2em}
+.kl-cx-contaok b{color:#fff;font-size:1.02em}
+.kl-cx-contaok small{color:#b7b9c4;font-size:.82em}
 .kl-cx-pausa{margin:0;padding:.42em .7em;border-radius:.6em;background:rgba(127,29,29,.45);border:1px solid rgba(239,68,68,.55);font-size:.8em;color:#ffd9d9}
 /* botões */
 .kl-cx-nav{display:flex;justify-content:space-between;align-items:center;gap:.6em}
@@ -468,7 +480,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
 .kl-cx.cheio .kl-cx-box::before{border-radius:0}
 .kl-cx.cheio .kl-cx-brilho{border-radius:0}
 .kl-cx.cheio .kl-cx-logo{margin-top:-.3em}
-.kl-cx.cheio .kl-cx-f input{font-size:16px;height:40px}
+.kl-cx.cheio .kl-cx-f input,html #app .kl-cx.cheio .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]):not([type=range]){font-size:16px!important;height:40px!important}
 .kl-cx.uma .kl-cx-top{flex-wrap:wrap;row-gap:.5em}
 .kl-cx.uma .kl-cx-logo{height:3em;margin:-.2em 0 -.2em -.1em}
 .kl-cx.uma .kl-cx-px{display:block}
@@ -611,7 +623,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     sec.appendChild(cx);
     cx.addEventListener('click', cxClick);
     cx.addEventListener('keydown', cxKey);
-    cx.addEventListener('input', function (ev) { if (ev.target && ev.target.name === 'phone') ev.target.setCustomValidity(''); if (cxStep === 4) cxRev(); });
+    cx.addEventListener('input', function (ev) { if (ev.target && ev.target.name === 'phone') ev.target.setCustomValidity(''); if (cxK() === 'confirmar') cxRev(); });
 
     back = document.createElement('div'); back.className = 'kl-back';
     sheet = document.createElement('div'); sheet.className = 'kl-sheet'; sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-modal', 'true');
@@ -820,7 +832,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
           '</b><button type="button" data-action="qty" data-id="' + e_(l.key) + '" data-delta="1" aria-label="Aumentar ' + e_(l.name) + '">+</button></span></div>';
       }).join('') : '<p class="kl-empty">Seu carrinho está vazio.<br>' + (estreito() ? 'Toque' : 'Clique') + ' nos produtos da loja para colocar aqui.</p>') + '</div>' +
       '<div class="kl-pn-foot"><div class="kl-tot"><span>Total dos produtos</span><b>' + R$(tot) + '</b></div>' +
-      '<button type="button" class="kl-go" data-go="cart"' + (ls.length ? '' : ' disabled') + '>Finalizar pedido</button></div>';
+      '<button type="button" class="kl-go" data-kl="caixa"' + (ls.length ? '' : ' disabled') + '>Finalizar pedido</button></div>';
   }
   function togglePanel() { if (panelOpen) closePanel(); else openPanel(); }
   function openPanel() { hideTip(); fillPanel(panel); panel.hidden = false; panelOpen = true; }
@@ -868,8 +880,14 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
      (Mercado Pago, pausa da loja etc.). "Faltou alguma coisa?" fecha o caixa e as geladeiras voltam;
      o caixa fica guardado. Animações: o painel desce girando em 3D e o LED acende; cada troca de
      passo gira como um cubo e a trilha de LED do topo acende até o passo atual. */
-  var CX_PASSOS = ['Receber', 'Pagamento', 'Seus dados', 'Confirmar'];
-  var cxVisto = 0, cxAtraso = 0;
+  /* passos do caixa: quem ainda não tem conta passa por "Sua conta" antes de confirmar (conta só na hora de pagar) */
+  var CX_BASE = [['receber', 'Receber'], ['pagar', 'Pagamento'], ['dados', 'Seus dados'], ['confirmar', 'Confirmar']];
+  var CX_COM_CONTA = [['receber', 'Receber'], ['pagar', 'Pagamento'], ['dados', 'Seus dados'], ['conta', 'Sua conta'], ['confirmar', 'Confirmar']];
+  var cxVisto = 0, cxAtraso = 0, cxContaFeita = false, cxContaModo = 'criar', cxIndoConta = false, cxContaBusy = false;
+  function cxPassos() { return (!cliente() || cxContaFeita) ? CX_COM_CONTA : CX_BASE; }
+  function cxN() { return cxPassos().length; }
+  function cxK(p) { var ps = cxPassos(); return (ps[(p || cxStep) - 1] || ps[0])[0]; }
+  function cxIdx(k) { var ps = cxPassos(); for (var i = 0; i < ps.length; i++) if (ps[i][0] === k) return i + 1; return 0; }
   function gMode() { try { return mode === 'retirada' ? 'retirada' : 'entrega'; } catch (e) { return 'entrega'; } }
   function gPay() { try { return payment || 'pix'; } catch (e) { return 'pix'; } }
   function onlineOn() { try { return !!pagamentoOnlineAtivo(); } catch (e) { return false; } }
@@ -903,16 +921,19 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     var c = cxConta(), md = c.md, pay = gPay(), on = onlineOn(), ag = agoraOn(), cu = cliente(), n = 0;
     var v = function (k) { return cu && cu[k] ? cu[k] : ''; };
     try { n = cartCount(); } catch (e) { n = c.ls.length; }
+    var ps = cxPassos(), N = ps.length;
+    if (cxStep > N) cxStep = N;
     var passo = cxStep, fechada = pausada();
-    de = de || passo;
+    de = Math.min(de || passo, N);
+    var nk = function (k) { return cxIdx(k); };
 
     /* trilha de LED dos passos (desenhada no passo anterior; acende até o atual logo depois) */
-    var nos = CX_PASSOS.map(function (t, i) {
-      var k = i + 1;
+    var nos = ps.map(function (x, i) {
+      var k = i + 1, t = x[1];
       return '<li class="kl-cx-no' + (k < de ? ' ok' : k === de ? ' at' : '') + '"><button type="button" data-kc="passo" data-p="' + k + '"' +
         (k === passo ? ' aria-current="step"' : '') + ' aria-label="Passo ' + k + ': ' + t + '"><i>' + (k < de ? '✓' : k) + '</i><span>' + t + '</span></button></li>';
     }).join('');
-    var trilha = '<ol class="kl-cx-trilha" style="--pct:' + ((de - 1) / 3 * 100) + '%"><li class="kl-cx-fio" aria-hidden="true"><b></b></li>' + nos + '</ol>';
+    var trilha = '<ol class="kl-cx-trilha" style="--pct:' + ((de - 1) / (N - 1) * 100) + '%;--n:' + N + '"><li class="kl-cx-fio" aria-hidden="true"><b></b></li>' + nos + '</ol>';
 
     /* 1 · receber */
     var chipE = c.feeE ? '<span class="kl-cx-chip">' + R$(c.feeE) + '</span>' : '<span class="kl-cx-chip g">Grátis</span>';
@@ -921,7 +942,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     try { ender = DB.settings.address || ''; } catch (e) {}
     var nota1 = md === 'retirada' ? '📍 Retire na K10: ' + e_(ender)
       : (cu && cu.street ? '📍 Entregar em: <b>' + e_(cu.street) + ', ' + e_(cu.number || '') + '</b> · ' + e_(cu.neighborhood || '') : '📍 O endereço você confirma no passo 3.');
-    var e1 = tt(1, 'Como você quer receber?') +
+    var e1 = tt(nk('receber'), 'Como você quer receber?') +
       '<div class="kl-cx-ops dois alto">' +
         op('choose-mode', 'entrega', md === 'entrega', '🛵', 'Entrega', subE, chipE) +
         op('choose-mode', 'retirada', md === 'retirada', '🏪', 'Retirar na loja', 'Você busca na K10, sem taxa.', '<span class="kl-cx-chip g">Grátis</span>') +
@@ -946,10 +967,10 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
         : '📲 PIX na ' + (md === 'retirada' ? 'retirada' : 'entrega') + ': mostramos o QR Code ou a chave.';
     }
     var troco = !ag && pay === 'dinheiro' ? '<div class="kl-cx-campos">' + campo('c3', 'Troco para quanto? <em>(vazio se não precisar)</em>', 'changeFor', 'inputmode="decimal" placeholder="Ex.: 100,00" autocomplete="off"', '') + '</div>' : '';
-    var e2 = tt(2, 'Como você quer pagar?') + quando + formas + (nota2 ? '<p class="kl-cx-nota">' + nota2 + '</p>' : '') + troco;
+    var e2 = tt(nk('pagar'), 'Como você quer pagar?') + quando + formas + (nota2 ? '<p class="kl-cx-nota">' + nota2 + '</p>' : '') + troco;
 
     /* 3 · seus dados */
-    var e3 = tt(3, md === 'retirada' ? 'Quem vem buscar?' : 'Para quem é a entrega?') + '<div class="kl-cx-campos">' +
+    var e3 = tt(nk('dados'), md === 'retirada' ? 'Quem vem buscar?' : 'Para quem é a entrega?') + '<div class="kl-cx-campos">' +
       campo('c3', 'Nome completo', 'name', 'required autocomplete="name" placeholder="Seu nome"', v('name')) +
       campo('c3', 'WhatsApp com DDD', 'phone', 'required type="tel" inputmode="tel" autocomplete="tel" placeholder="(65) 99999-9999"', v('phone')) +
       (md === 'entrega'
@@ -965,22 +986,53 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
       return '<li><span class="kl-cx-rh4">' + rot + '<button type="button" class="kl-cx-alt" data-kc="passo" data-p="' + p + '">alterar</button></span>' +
         '<span class="kl-cx-rt" data-rev="' + rev + '"></span></li>';
     };
-    var e4 = tt(4, 'Confira e finalize') +
-      '<ul class="kl-cx-rev">' + cartao(md === 'retirada' ? '🏪 Retirada' : '🛵 Entrega', 1, 'receber') + cartao('💳 Pagamento', 2, 'pagar') + cartao('👤 Cliente', 3, 'quem') + '</ul>' +
+    var e4 = tt(nk('confirmar'), 'Confira e finalize') +
+      '<ul class="kl-cx-rev">' + cartao(md === 'retirada' ? '🏪 Retirada' : '🛵 Entrega', nk('receber'), 'receber') + cartao('💳 Pagamento', nk('pagar'), 'pagar') + cartao('👤 Cliente', nk('dados'), 'quem') + '</ul>' +
       '<label class="kl-cx-chk"><input type="checkbox" name="age" required><span>Sou maior de 18 anos e vou apresentar documento com foto na ' + (md === 'retirada' ? 'retirada.' : 'entrega.') + '</span></label>' +
       '<label class="kl-cx-chk"><input type="checkbox" name="terms" required><span>Li e aceito os <button type="button" class="kl-cx-link" data-action="terms">Termos de uso</button>.</span></label>' +
       '<p class="kl-cx-mod">Beba com moderação. Se beber, não dirija.</p>';
 
-    var etapas = [e1, e2, e3, e4].map(function (h, i) {
-      return '<div class="kl-cx-etapa" data-e="' + (i + 1) + '"' + (i + 1 === passo ? '' : ' hidden') + '>' + h + '</div>';
+    /* sua conta: criar ou entrar, só na hora de pagar */
+    var eConta = '';
+    if (nk('conta')) {
+      if (cu) {
+        eConta = tt(nk('conta'), 'Sua conta') +
+          '<div class="kl-cx-contaok"><span class="kl-cx-anel" aria-hidden="true">✓</span><span><b>Você está na sua conta</b><small>' + e_(cu.name || '') + (cu.code ? ' · cliente nº ' + e_(String(cu.code)) : '') +
+          '</small><small>Seus pedidos ficam guardados em “Minha conta”.</small></span></div>';
+      } else {
+        var entrar = cxContaModo === 'entrar';
+        eConta = '<div class="kl-cx-ttl">' + tt(nk('conta'), entrar ? 'Entre na sua conta' : 'Crie sua conta para pagar') +
+          '<div class="kl-cx-seg mini" role="group" aria-label="Conta">' +
+            '<button type="button" class="' + (entrar ? '' : 'on') + '" data-kc="cmodo" data-v="criar" aria-pressed="' + !entrar + '">⭐ Criar conta</button>' +
+            '<button type="button" class="' + (entrar ? 'on' : '') + '" data-kc="cmodo" data-v="entrar" aria-pressed="' + entrar + '">🔑 Já tenho conta</button>' +
+          '</div></div>' +
+          (entrar
+            ? '<div class="kl-cx-campos">' +
+                campo('c3', 'WhatsApp do cadastro', 'lphone', 'type="tel" inputmode="tel" autocomplete="tel" placeholder="(65) 99999-9999"', '') +
+                '<label class="kl-cx-f c3"><span>Senha</span><input name="lpass" type="password" autocomplete="current-password" placeholder="Sua senha"></label>' +
+              '</div><p class="kl-cx-nota">Esqueceu a senha? Chame a K10 no WhatsApp.</p>'
+            : '<div class="kl-cx-campos">' +
+                campo('c3', 'CPF ou CNPJ', 'doc', 'inputmode="numeric" autocomplete="off" placeholder="Somente números"', '') +
+                campo('c3', 'Data de nascimento', 'birth', 'type="date" max="' + hojeISO() + '"', '') +
+                '<label class="kl-cx-f c3"><span>Senha <em>(mín. 6)</em></span><input name="pass" type="password" minlength="6" autocomplete="new-password" placeholder="Crie uma senha"></label>' +
+                '<label class="kl-cx-f c3"><span>Repita a senha</span><input name="pass2" type="password" minlength="6" autocomplete="new-password" placeholder="Repita a senha"></label>' +
+              '</div>' +
+              '<label class="kl-cx-chk"><input type="checkbox" name="lgpd"><span>Autorizo o uso dos meus dados para entregas, conferência de idade e o Programa K10, conforme a <button type="button" class="kl-cx-link" data-action="terms">Política de Privacidade</button>.</span></label>');
+      }
+    }
+    var htmlDe = { receber: e1, pagar: e2, dados: e3, conta: eConta, confirmar: e4 };
+    var etapas = ps.map(function (x, i) {
+      return '<div class="kl-cx-etapa" data-e="' + (i + 1) + '" data-k="' + x[0] + '"' + (i + 1 === passo ? '' : ' hidden') + '>' + htmlDe[x[0]] + '</div>';
     }).join('');
 
     var btnFim = fechada
       ? '<button type="button" class="kl-cx-btn fim" disabled>🔴 Loja fechada no momento</button>'
       : '<button type="button" class="kl-cx-btn fim" data-kc="enviar">' + (ag ? 'Confirmar e pagar' : 'Confirmar pedido') + ' · ' + R$(c.tot) + '</button>';
+    var rotProx = passo < N ? 'Ir para ' + ps[passo][1] + ' ›' : '';
+    if (ps[passo - 1][0] === 'conta' && !cu) rotProx = cxContaModo === 'entrar' ? 'Entrar e continuar ›' : 'Criar conta e continuar ›';
     var nav = '<div class="kl-cx-nav">' +
       (passo > 1 ? '<button type="button" class="kl-cx-btn volta" data-kc="ant">‹ Voltar</button>' : '<span></span>') +
-      (passo < 4 ? '<button type="button" class="kl-cx-btn seg" data-kc="prox">Ir para ' + CX_PASSOS[passo] + ' ›</button>' : btnFim) +
+      (passo < N ? '<button type="button" class="kl-cx-btn seg" data-kc="prox">' + rotProx + '</button>' : btnFim) +
       '</div>';
 
     /* resumo + "faltou alguma coisa?" */
@@ -1008,7 +1060,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
           '<div class="kl-cx-marca"><img class="kl-cx-logo" src="' + e_(cxLogo()) + '" alt="K10 Mercearia e Distribuidora" width="640" height="513" decoding="async" draggable="false">' +
             '<small>Seu pedido sem sair da loja</small></div>' +
           trilha +
-          '<span class="kl-cx-px">Passo ' + passo + ' de 4</span>' +
+          '<span class="kl-cx-px">Passo ' + passo + ' de ' + N + '</span>' +
           '<button type="button" class="kl-cx-x" data-kc="voltar" aria-label="Fechar o caixa e voltar às geladeiras" title="Voltar às geladeiras">✕</button>' +
         '</header>' +
         '<div class="kl-cx-corpo">' +
@@ -1052,7 +1104,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
   function cxTrilha(p) {
     var tr = cx && cx.querySelector('.kl-cx-trilha');
     if (!tr) return;
-    tr.style.setProperty('--pct', ((p - 1) / 3 * 100) + '%');
+    tr.style.setProperty('--pct', ((p - 1) / (cxN() - 1) * 100) + '%');
     tr.querySelectorAll('.kl-cx-no').forEach(function (li, i) {
       var k = i + 1, ic = li.querySelector('i');
       li.classList.toggle('ok', k < p);
@@ -1067,10 +1119,15 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
       : foco.getAttribute('data-action') ? '[data-action="' + foco.getAttribute('data-action') + '"][data-value="' + (foco.getAttribute('data-value') || '') + '"]'
       : foco.getAttribute('data-kc') ? '[data-kc="' + foco.getAttribute('data-kc') + '"]' : '';
     var corpo = cx.querySelector('.kl-cx-corpo'), rol = corpo ? corpo.scrollTop : 0;
+    var senhas = {};
+    cx.querySelectorAll('input[type=password]').forEach(function (i) { if (i.name && i.value) senhas[i.name] = i.value; });
     var de = cxVisto || cxStep, alvo = cxStep, atraso = cxAtraso;
     cxVisto = cxStep; cxAtraso = 0;
     cx.innerHTML = cxHTML(de);
     try { restoreDrafts(); } catch (e) {}
+    Object.keys(senhas).forEach(function (n) { var i = cx.querySelector('input[type=password][name="' + n + '"]'); if (i) i.value = senhas[n]; });
+    var lp = cx.querySelector('[name=lphone]'), fp = cx.querySelector('[name=phone]');
+    if (lp && !lp.value && fp && fp.value) lp.value = fp.value;
     cxRev();
     corpo = cx.querySelector('.kl-cx-corpo');
     if (corpo && rol) corpo.scrollTop = rol;
@@ -1128,30 +1185,98 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
         var d = String(tel.value || '').replace(/\D/g, '');
         tel.setCustomValidity(tel.value && (d.length < 10 || d.length > 11) ? 'Informe o WhatsApp com DDD (10 ou 11 números).' : '');
       }
-      var et = f.querySelector('.kl-cx-etapa[data-e="3"]');
+      var et = f.querySelector('.kl-cx-etapa[data-k="dados"]');
       if (et) et.querySelectorAll('input').forEach(function (i) { if (!ruim && !i.checkValidity()) ruim = i; });
       return ruim;
     };
     var ruim = achar();
     if (!ruim) return true;
-    if (cxStep !== 3) { cxIr(3, 3 > cxStep ? 1 : -1); ruim = achar(); }
-    if (ruim) { try { ruim.focus({ preventScroll: true }); } catch (e) {} setTimeout(function () { if (ruim.isConnected) ruim.reportValidity(); }, cxStep === 3 ? 0 : 720); }
+    var iD = cxIdx('dados'), jaLa = cxStep === iD;
+    if (!jaLa) { cxIr(iD, iD > cxStep ? 1 : -1); ruim = achar(); }
+    if (ruim) { try { ruim.focus({ preventScroll: true }); } catch (e) {} setTimeout(function () { if (ruim.isConnected) ruim.reportValidity(); }, jaLa ? 0 : 720); }
     return false;
   }
   function cxPasso(p) {
-    p = Math.max(1, Math.min(4, p));
-    if (p === cxStep) return;
-    if (p === 4 && !cxDadosOk()) return;
+    var N = cxN();
+    p = Math.max(1, Math.min(N, p));
+    if (p === cxStep || cxContaBusy) return;
+    if (p > cxIdx('dados') && !cxDadosOk()) return;
+    var iC = cxIdx('conta');
+    if (iC && !cliente() && p > iC) {              /* sem conta: cria ou entra antes de confirmar */
+      if (cxStep === iC) { cxCriarConta(); return; }
+      p = iC;
+    }
     cxIr(p, p > cxStep ? 1 : -1);
     var b = cx.querySelector('.kl-cx-etapa:not([hidden]) input, .kl-cx-nav .seg, .kl-cx-nav .fim');
     if (b && !estreito()) { try { b.focus({ preventScroll: true }); } catch (e) {} }
     var corpo = cx.querySelector('.kl-cx-corpo');
     if (corpo && cx.classList.contains('cheio')) corpo.scrollTop = 0;
   }
+  function hojeISO() { try { return diaCuiaba(); } catch (e) { return new Date().toISOString().slice(0, 10); } }
+  function cxMarca(el, msg) { if (!el) return false; el.setCustomValidity(msg); try { el.focus({ preventScroll: true }); } catch (e) {} el.reportValidity(); el.addEventListener('input', function lim() { el.setCustomValidity(''); el.removeEventListener('input', lim); }); return false; }
+  function cxCriarConta() {
+    var f = cx.querySelector('form');
+    if (!f || cxContaBusy) return;
+    var el = function (n) { return f.elements[n]; }, g = function (n) { var e = el(n); return e && e.value ? String(e.value).trim() : ''; };
+    var dig = function (v) { return String(v || '').replace(/\D/g, ''); };
+    var dados, tipo;
+    if (cxContaModo === 'entrar') {
+      if (dig(g('lphone')).length < 10) return cxMarca(el('lphone'), 'Informe o WhatsApp com DDD.');
+      if (!g('lpass')) return cxMarca(el('lpass'), 'Informe a senha.');
+      tipo = 'custLoginForm';
+      dados = { phone: g('lphone'), pass: g('lpass') };
+    } else {
+      var doc = dig(g('doc')), okDoc = false;
+      try { okDoc = validCPF(doc) || validCNPJ(doc); } catch (e) { okDoc = doc.length === 11 || doc.length === 14; }
+      if (!okDoc) return cxMarca(el('doc'), 'CPF ou CNPJ inválido.');
+      var idade = 99; try { idade = ageOf(g('birth')); } catch (e) {}
+      if (!g('birth')) return cxMarca(el('birth'), 'Informe a data de nascimento.');
+      if (idade < 18) return cxMarca(el('birth'), 'O cadastro é permitido somente para maiores de 18 anos.');
+      if (g('pass').length < 6) return cxMarca(el('pass'), 'A senha precisa ter pelo menos 6 caracteres.');
+      if (g('pass') !== g('pass2')) return cxMarca(el('pass2'), 'As senhas não conferem.');
+      if (!el('lgpd') || !el('lgpd').checked) return cxMarca(el('lgpd'), 'Autorize o uso dos dados para continuar.');
+      tipo = 'custSignupForm';
+      dados = { name: g('name'), doc: doc, birth: g('birth'), phone: g('phone'), street: g('street'), number: g('number'), neighborhood: g('neighborhood'),
+        reference: g('reference'), pass: g('pass'), pass2: g('pass2'), lgpd: 'on' };
+    }
+    /* manda pelo formulário oficial de cadastro/entrada do site (mesmas regras e mesmo banco) */
+    var hf = document.createElement('form');
+    hf.id = tipo; hf.hidden = true; hf.setAttribute('aria-hidden', 'true'); hf.noValidate = true;
+    Object.keys(dados).forEach(function (k) {
+      var i = document.createElement('input');
+      if (k === 'lgpd') { i.type = 'checkbox'; i.checked = true; i.value = 'on'; } else { i.type = 'hidden'; i.value = dados[k]; }
+      i.name = k; hf.appendChild(i);
+    });
+    var sb = document.createElement('button'); sb.type = 'submit'; hf.appendChild(sb);
+    document.body.appendChild(hf);
+    var btn = cx.querySelector('.kl-cx-nav .seg'), rot = btn && btn.textContent;
+    if (btn) { btn.disabled = true; btn.textContent = tipo === 'custLoginForm' ? 'Entrando…' : 'Criando sua conta…'; }
+    cxContaBusy = true; cxIndoConta = true; cxContaFeita = true;   /* mantém o passo "Sua conta" na trilha depois de entrar */
+    var t0 = Date.now();
+    try { if (hf.requestSubmit) hf.requestSubmit(); else sb.click(); } catch (e) { sb.click(); }
+    var tm = setInterval(function () {
+      var ok = !!cliente(), acabou = Date.now() - t0 > 500 && !sb.disabled, demorou = Date.now() - t0 > 30000;
+      if (!ok && !acabou && !demorou) return;
+      clearInterval(tm);
+      cxContaBusy = false; cxIndoConta = false;
+      if (hf.parentNode) hf.remove();
+      if (ok) {
+        cxContaFeita = true;
+        if (!cxOpen) return;
+        cxFill();
+        cxIr(cxIdx('confirmar'), 1);
+      } else {
+        if (demorou) avisar('Não deu para falar com o cadastro agora. Tente de novo em instantes.', true);
+        var b2 = cx.querySelector('.kl-cx-nav .seg');
+        if (b2) { b2.disabled = false; b2.textContent = rot || 'Continuar ›'; }
+      }
+    }, 150);
+  }
   function cxEnviar(btn) {
     var f = cx.querySelector('form');
     if (!f || pausada()) { avisar('🔴 Estamos fechados agora, voltamos já! Os pedidos pelo site estão pausados. Chame a K10 no WhatsApp.', true); return; }
     if (!cxDadosOk()) return;
+    if (!cliente()) { cxPasso(cxIdx('conta') || cxStep); return; }
     if (!f.reportValidity()) return;
     if (btn) { btn.disabled = true; setTimeout(function () { if (btn.isConnected) btn.disabled = false; }, 4000); }
     if (f.requestSubmit) f.requestSubmit();
@@ -1166,12 +1291,13 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     if (a === 'prox') { cxPasso(cxStep + 1); return; }
     if (a === 'ant') { cxPasso(cxStep - 1); return; }
     if (a === 'passo') { cxPasso(+b.getAttribute('data-p')); return; }
+    if (a === 'cmodo') { var v = b.getAttribute('data-v'); if (v !== cxContaModo) { cxContaModo = v; cxFill(); var i1 = cx.querySelector('.kl-cx-etapa:not([hidden]) input'); if (i1 && !estreito()) i1.focus({ preventScroll: true }); } return; }
     if (a === 'enviar') cxEnviar(b);
   }
   function cxKey(ev) {
     if (ev.key !== 'Enter' || !ev.target || ev.target.tagName !== 'INPUT' || ev.target.type === 'checkbox') return;
     ev.preventDefault();   /* Enter não envia o formulário escondido: vai para o próximo passo */
-    if (cxStep < 4) cxPasso(cxStep + 1);
+    if (cxStep < cxN()) cxPasso(cxStep + 1);
     else cxEnviar(cx.querySelector('[data-kc="enviar"]'));
   }
   function cxAnimar(el, quadros, op) {
@@ -1226,6 +1352,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     cx.hidden = true;
     cx.innerHTML = '';
     cxVisto = 0;
+    cxContaFeita = false;
     if (sec) sec.classList.remove('cx-on');
   }
   function fecharCaixa() {
@@ -1326,6 +1453,37 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
   if (app && window.MutationObserver) {
     new MutationObserver(function () { if (document.getElementById('k10LojaSlot')) mount(); }).observe(app, { childList: true, subtree: true });
   }
+  /* conta só na hora de pagar (13/12/2026):
+     - depois de confirmar a idade, o cliente entra direto na loja (sem a tela "Sou cliente / Cadastre-se");
+     - "Finalizar pedido" (no carrinho da foto ou na página do carrinho) abre o caixa nas portas;
+     - o cadastro feito pelo caixa não leva para "Minha conta": volta para o caixa. */
+  if (typeof go === 'function') {
+    var _goCx = go;
+    go = function (v) {
+      if (cxIndoConta && v === 'account') { cxIndoConta = false; try { render(); } catch (e) {} return; }
+      if (v === 'checkout' && wrap) {
+        _goCx.call(this, 'home');
+        setTimeout(function () { compreFacil(); }, 90);
+        return;
+      }
+      return _goCx.apply(this, arguments);
+    };
+  }
+  if (typeof renderGate === 'function') {
+    var _rgCx = renderGate;
+    renderGate = function () {
+      var st = ''; try { st = gateStep; } catch (e) {}
+      if (st === 'who' || st === 'client') { try { finishGate('home'); return; } catch (e) {} }
+      return _rgCx.apply(this, arguments);
+    };
+  }
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest && ev.target.closest('[data-kl="caixa"]');
+    if (!b || b.disabled) return;
+    ev.preventDefault(); ev.stopPropagation();
+    closePanel(); closeSheet();
+    compreFacil();
+  }, true);
   /* primeira tela: o app já desenhou antes deste arquivo carregar */
   try { render(); } catch (e) { console.warn('vitrine-loja', e); }
   window.addEventListener('resize', function () { hideTip(); setas(); });
