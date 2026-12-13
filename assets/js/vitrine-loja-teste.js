@@ -1,7 +1,8 @@
 /* VERSÃO DE TESTE (teste-vitrine.html) · 13/12/2026: geladeira de refrigerantes reorganizada —
    fileira 1 linha Coca-Cola (2 L a 600 ml), fileira 2 Fanta, Sukita, Fanta Uva, Sprite, Guaraná e Pepsi,
    fileira 3 águas (Lebrinha 1,5 L e 500 ml, Puríssima), Red Bull, Monster e Mango Loco; fileira 4 Vulcano e
-   os 6 Mansão Maromba. Foto: loja-k10-t8*.webp. O site oficial continua no vitrine-loja.js.
+   os 6 Mansão Maromba. Latinhas (5ª porta), fileira 1: só Coca, Coca Zero, Fanta Laranja, Fanta Uva e Sprite.
+   Foto: loja-k10-t9*.webp. O site oficial continua no vitrine-loja.js.
 
 /* K10 Delivery · Vitrine da loja na tela inicial (12/12/2026)
    Carregado só no site dos clientes (index.html), depois do app.js e do estoque-zerado.js.
@@ -28,7 +29,7 @@
   if (typeof hero !== 'function' || typeof render !== 'function' || typeof changeCart !== 'function') return;
 
   var W = 2576, H = 1288;
-  var FOTO = 'assets/img/ui/loja-k10-t8';
+  var FOTO = 'assets/img/ui/loja-k10-t9';
   /* [id do produto, x0, y0, x1, y1] em pixels da foto 2576×1288 */
   var SPOTS = [
     ['cx-budweiser',135,505,240,582],['cx-imperio-ultra',245,518,345,582],['cx-brahma',135,618,240,714],['cx-skol',242,618,347,714],
@@ -45,8 +46,7 @@
     ['brahma-lata',1095,613,1202,687],['amstel-lata',988,713,1093,777],['bud-lata',1095,713,1202,777],
     ['imperio-ultra-lata',988,808,1093,872],['imperio-lata',1095,808,1202,872],
     ['itaipava-latao',988,913,1092,1002],['itaipava-lata',1094,913,1202,1002],
-    ['coca-lata',1262,518,1300,567],['coca-zero-lata',1301,518,1340,567],['fanta-uva-lata',1341,518,1367,567],
-    ['fanta-lata',1368,518,1402,567],['sprite-lata',1403,518,1439,567],['guarana-lata',1440,518,1475,567],
+    ['coca-lata',1262,518,1314,567],['coca-zero-lata',1314,518,1354,567],['fanta-lata',1354,518,1391,567],['fanta-uva-lata',1391,518,1428,567],['sprite-lata',1428,518,1475,567],
     ['delvalle-1l',1263,603,1345,677],['kapo',1346,603,1474,677],['dv-lata-uva',1263,710,1370,762],
     ['dv-lata-pessego',1372,710,1474,762],['gatorade',1262,803,1368,878],['cantina',1369,803,1421,878],
     ['cantina-15',1422,803,1475,878],['lebrinha-500',1262,926,1355,1005],['purissima',1356,926,1401,1005],
@@ -588,7 +588,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     wrap.innerHTML =
       '<section class="kl" aria-label="Loja K10: escolha os produtos na foto">' +
         '<div class="kl-view"><div class="kl-stage">' +
-          '<img class="kl-bg" src="' + FOTO + '-1600.webp?v=t8" srcset="' + FOTO + '-1000.webp?v=t8 1000w, ' + FOTO + '-1600.webp?v=t8 1600w, ' + FOTO + '.webp?v=t8 2576w, ' + FOTO + '-3840.webp?v=t8 3840w" ' +
+          '<img class="kl-bg" src="' + FOTO + '-1600.webp?v=t9" srcset="' + FOTO + '-1000.webp?v=t9 1000w, ' + FOTO + '-1600.webp?v=t9 1600w, ' + FOTO + '.webp?v=t9 2576w, ' + FOTO + '-3840.webp?v=t9 3840w" ' +
             'sizes="(max-width:760px) 850px, 1170px" width="2576" height="1288" fetchpriority="high" decoding="async" ' +
             'alt="Distribuidora K10 por dentro: geladeiras e prateleiras com cervejas, refrigerantes, águas, energéticos, destilados e conveniência">' +
           '<div class="kl-spots">' + spotsHTML() + '</div>' +
