@@ -1,3 +1,13 @@
+# Vitrine da loja na tela inicial — PUBLICADA
+
+Publicada no site oficial em 13/12/2026 (https://k10delivery.com.br/).
+- `index.html` deste ramo = o `index.html` que está no ar (foto da loja no preload + `vitrine-loja.js?v=20261213`).
+- Cópias de antes no servidor: `public_html/index.html.20261213-antes-vitrine.bak` e
+  `public_html/assets/js/vitrine-loja.js.20261213-antes-conta-no-pagamento.bak`.
+- Junto com a vitrine entrou: caixa nas portas (painel preto com LED), logo nova `assets/img/ui/logo-k10.png`,
+  entrada direta na loja depois da idade e conta só na hora de pagar (passo "Sua conta" no caixa).
+
+---
 # Vitrine da loja na tela inicial — como publicar
 
 Versão salva em 12/12/2026, testada em https://k10delivery.com.br/teste-vitrine.html
