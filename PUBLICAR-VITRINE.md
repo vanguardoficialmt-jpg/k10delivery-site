@@ -1,3 +1,19 @@
+# Teste em andamento (13/12/2026) — geladeira de refrigerantes reorganizada
+
+Só na página de teste https://k10delivery.com.br/teste-vitrine.html (o site oficial não mudou).
+- Fileira 1: linha Coca-Cola (2 L, Zero 2 L, 1,5 L, Zero 1,5 L, 1 L, 600 ml).
+- Fileira 2: Fanta Laranja, Sukita, Fanta Uva, Sprite, Guaraná Antarctica, Pepsi (2 L).
+- Fileira de baixo: a 2ª lata verde de Monster virou Monster Juice Mango Loco (área de clique
+  `monster-mango-loco`, aparece quando o produto for cadastrado).
+- Foto nova: `assets/img/ui/loja-k10-t7*.webp` (4 tamanhos). Script: `assets/js/vitrine-loja-teste.js`
+  (cópia do vitrine-loja.js com a foto t7 e as áreas de clique novas).
+- No servidor: `teste-vitrine.html` passou a carregar a foto t7 e o vitrine-loja-teste.js
+  (cópia de antes: `teste-vitrine.html.20261213-antes-geladeira.bak`).
+
+Para publicar no oficial: trocar no `vitrine-loja.js` a FOTO para `loja-k10-t7` (`?v=t7`) e as
+áreas de clique da geladeira 6 pelas do vitrine-loja-teste.js, e no `index.html` o preload da foto.
+
+---
 # Vitrine da loja na tela inicial — PUBLICADA
 
 Publicada no site oficial em 13/12/2026 (https://k10delivery.com.br/).
