@@ -7,12 +7,15 @@ Só na página de teste https://k10delivery.com.br/teste-vitrine.html (o site of
   (área `monster-mango-loco` aparece quando o produto for cadastrado). Saíram Sprite, Guaraná, Sprite Zero e Kitubaína.
 - Fileira 4: Vulcano 2 L + Mansão Maromba Whisky, Double Darkness, Tigrinho, Maçã Verde, Vodka e Melancia.
 - Latinhas (5ª porta), fileira 1: só Coca (4), Coca Zero (3), Fanta Laranja (3), Fanta Uva (3) e Sprite (4); saiu o Guaraná lata.
-- Foto nova: `assets/img/ui/loja-k10-t9*.webp` (4 tamanhos; t7 e t8 eram etapas anteriores). Script: `assets/js/vitrine-loja-teste.js`
-  (cópia do vitrine-loja.js com a foto t9 e as áreas de clique novas).
+- Latinhas 2ª fileira: Guaraná lata (4), Del Valle Uva lata (3), Del Valle Pêssego lata (3), Tônica (3).
+- Latinhas 3ª fileira: Del Valle 1 L Maracujá, Pêssego e Uva + Kapo Maracujá, Morango e Uva.
+- Latinhas 4ª fileira: só Gatorade (3 Uva, 3 Cool Blue, 3 Morango, 3 Laranja); a Cantina saiu (5ª fileira aguardando produto).
+- Foto nova: `assets/img/ui/loja-k10-t10*.webp` (4 tamanhos; t7 a t9 eram etapas anteriores). Script: `assets/js/vitrine-loja-teste.js`
+  (cópia do vitrine-loja.js com a foto t10 e as áreas de clique novas).
 - No servidor: `teste-vitrine.html` passou a carregar a foto t7 e o vitrine-loja-teste.js
   (cópia de antes: `teste-vitrine.html.20261213-antes-geladeira.bak`).
 
-Para publicar no oficial: trocar no `vitrine-loja.js` a FOTO para `loja-k10-t9` (`?v=t9`) e as
+Para publicar no oficial: trocar no `vitrine-loja.js` a FOTO para `loja-k10-t10` (`?v=t10`) e as
 áreas de clique da geladeira 6 pelas do vitrine-loja-teste.js, e no `index.html` o preload da foto.
 
 ---
