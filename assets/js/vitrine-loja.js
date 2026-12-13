@@ -11,7 +11,10 @@
      somem também o botão "Combos" do menu.
    - Produto esgotado ou desativado continua visível na foto, mas não entra no carrinho.
    - Botão "Compre fácil aqui" (13/12/2026): com produto no carrinho vai direto para o pagamento;
-     com o carrinho vazio mostra o aviso embaixo do botão e faz os produtos da foto piscarem. */
+     com o carrinho vazio mostra o aviso embaixo do botão e faz os produtos da foto piscarem.
+   - Caixa nas portas (13/12/2026): com produto no carrinho, "Compre fácil aqui" abre o caixa dentro do
+     retângulo das 6 portas (no celular, cobrindo a loja): receber → pagamento → seus dados → confirmar.
+     "Faltou alguma coisa?" fecha o caixa e as geladeiras voltam. Quem envia o pedido é o app (form #checkoutForm). */
 (function () {
   'use strict';
   if ((window.K10_MODE || document.documentElement.getAttribute('data-k10-mode') || 'cliente') === 'equipe') return;
@@ -276,6 +279,154 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
       return a + sel.split(',').map(function (x) { return 'html.kl-cel ' + x.trim(); }).join(',') + '{';
     }) +
     'html.kl-cel #k10LojaWrap{width:390px;margin:0 auto 22px}html.kl-cel .kl{--kh:min(70vh,540px)}';
+  /* caixa nas portas (13/12/2026) */
+  var CXCSS = `
+.kl .kl-bg{transition:filter .6s ease}
+.kl.cx-on .kl-bg{filter:brightness(.55) saturate(.85)}
+.kl.cx-on .kl-hint,.kl.cx-on .kl-mini,.kl.cx-on .kl-seta{opacity:0!important;pointer-events:none!important}
+.kl-cx{position:absolute;z-index:6;container-type:size}
+.kl-cx[hidden]{display:none}
+.kl-cx.portas{left:3.69%;top:33.07%;width:65.34%;height:48.94%}
+.kl-cx.cheio{inset:0;z-index:9}
+.kl-cx-brilho{position:absolute;inset:0;overflow:hidden;pointer-events:none;border-radius:14px;z-index:2}
+.kl-cx-luz{position:absolute;top:-15%;bottom:-15%;left:0;width:36%;opacity:0;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(214,236,255,.6),rgba(255,255,255,0));mix-blend-mode:screen}
+.kl-cx-linha{position:absolute;left:0;right:0;top:50%;height:2px;margin-top:-1px;z-index:3;opacity:0;pointer-events:none;
+  background:linear-gradient(90deg,rgba(120,190,255,0),#9fd0ff 18%,#fff 50%,#9fd0ff 82%,rgba(120,190,255,0));
+  box-shadow:0 0 12px 2px rgba(120,190,255,.75),0 0 30px 6px rgba(43,140,255,.35)}
+.kl-cx-box{position:absolute;inset:0;z-index:1;margin:0;display:flex;flex-direction:column;gap:.6em;padding:.75em .85em .8em;border-radius:14px;box-sizing:border-box;
+  font:500 12.5px/1.35 Inter,system-ui,sans-serif;font-size:clamp(10px,1.72cqw,14px);color:#eef3ff;text-align:left;
+  background:linear-gradient(180deg,rgba(10,22,58,.9),rgba(5,11,32,.95));border:1px solid rgba(120,170,255,.4);
+  box-shadow:0 24px 50px -16px rgba(0,0,0,.75),inset 0 1px 0 rgba(255,255,255,.08);
+  -webkit-backdrop-filter:blur(12px) saturate(1.25);backdrop-filter:blur(12px) saturate(1.25)}
+.kl-cx button{font-family:inherit}
+.kl-cx button:focus-visible,.kl-cx input:focus-visible{outline:2px solid #9fd0ff;outline-offset:2px}
+.kl-cx-top{display:flex;align-items:center;gap:.8em;min-height:2.4em}
+.kl-cx-marca{display:flex;align-items:center;gap:.55em;flex:0 0 auto}
+.kl-cx-selo{display:grid;place-items:center;width:2.3em;height:2.3em;border-radius:.6em;background:linear-gradient(180deg,#ff2a32,#c40f17);color:#fff;
+  font:700 1.05em/1 'Saira Condensed',Inter,sans-serif;letter-spacing:.04em;box-shadow:0 4px 12px -4px rgba(227,19,27,.8)}
+.kl-cx-marca b{display:block;font:700 1.25em/1 'Saira Condensed',Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#fff}
+.kl-cx-marca small{display:block;font-size:.76em;color:#9fb0d6;margin-top:.2em}
+.kl-cx-pills{display:flex;gap:.3em;margin:0 0 0 auto;padding:0;list-style:none}
+.kl-cx-pill{display:flex;align-items:center;gap:.4em;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:#b9c6e6;border-radius:999px;
+  padding:.3em .7em .3em .3em;font:600 .8em/1 Inter,sans-serif;cursor:pointer;white-space:nowrap;transition:background .25s,border-color .25s,color .25s}
+.kl-cx-pill i{display:grid;place-items:center;width:1.6em;height:1.6em;border-radius:50%;background:rgba(255,255,255,.1);font-style:normal;font-size:.92em;font-weight:800}
+.kl-cx-pill:hover{border-color:rgba(120,170,255,.5)}
+.kl-cx-pill.at{background:linear-gradient(180deg,#2b8cff,#1258d8);border-color:#63aaff;color:#fff}
+.kl-cx-pill.at i{background:#fff;color:#1258d8}
+.kl-cx-pill.ok{color:#dfe8ff}
+.kl-cx-pill.ok i{background:#22c55e;color:#062b14}
+.kl-cx-px{display:none;margin-left:auto;font-size:.82em;font-weight:700;color:#9fc6ff;white-space:nowrap}
+.kl-cx-x{flex:0 0 auto;width:2.1em;height:2.1em;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#fff;font-size:.95em;cursor:pointer}
+.kl-cx-x:hover{background:rgba(255,255,255,.16)}
+.kl-cx-corpo{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 34%;gap:.8em}
+.kl-cx-main{min-height:0;display:flex;flex-direction:column;gap:.5em}
+.kl-cx-etapas{flex:1;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
+.kl-cx-etapa{display:flex;flex-direction:column;gap:.55em}
+.kl-cx-etapa[hidden]{display:none}
+.kl-cx-tt{margin:0;font:700 1.12em/1.2 Inter,sans-serif;color:#fff}
+.kl-cx-ops{display:grid;gap:.55em}
+.kl-cx-ops.dois{grid-template-columns:1fr 1fr}
+.kl-cx-ops.tres{grid-template-columns:repeat(3,1fr)}
+.kl-cx-op{position:relative;display:flex;align-items:center;gap:.65em;text-align:left;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#eef3ff;
+  border-radius:.8em;padding:.7em 1.9em .7em .8em;cursor:pointer;font-size:1em;transition:border-color .2s,background .2s,transform .15s,box-shadow .2s}
+.kl-cx-op:hover{border-color:rgba(120,170,255,.6);background:rgba(255,255,255,.08)}
+.kl-cx-op:active{transform:scale(.98)}
+.kl-cx-op.on{border-color:#4d9dff;background:linear-gradient(180deg,rgba(43,140,255,.32),rgba(18,88,216,.22));box-shadow:inset 0 0 0 1px #4d9dff,0 8px 18px -10px rgba(43,140,255,.9)}
+.kl-cx-op.on::after{content:'✓';position:absolute;top:.5em;right:.55em;width:1.4em;height:1.4em;border-radius:50%;background:#2b8cff;color:#fff;font:800 .74em/1.4em Inter,sans-serif;text-align:center}
+.kl-cx-ic{font-size:1.5em;line-height:1;flex:0 0 auto}
+.kl-cx-optx{display:flex;flex-direction:column;gap:.15em;min-width:0}
+.kl-cx-optx b{font-weight:800;font-size:1em;color:#fff}
+.kl-cx-optx small{font-size:.8em;color:#b9c6e6;line-height:1.25}
+.kl-cx-seg{display:grid;grid-template-columns:1fr 1fr;padding:.22em;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1)}
+.kl-cx-seg button{border:0;background:transparent;color:#c9d5f2;font:700 .88em/1 Inter,sans-serif;padding:.62em .6em;border-radius:999px;cursor:pointer;transition:background .2s,color .2s}
+.kl-cx-seg button.on{background:#fff;color:#0a1a44;box-shadow:0 4px 10px -4px rgba(0,0,0,.5)}
+.kl-cx-nota{margin:0;font-size:.82em;color:#b9c6e6;line-height:1.35}
+.kl-cx-nota b{color:#fff}
+.kl-cx-campos{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.45em .55em}
+.kl-cx-f{display:flex;flex-direction:column;gap:.22em;min-width:0;margin:0}
+.kl-cx-f.c1{grid-column:span 1}.kl-cx-f.c2{grid-column:span 2}.kl-cx-f.c3{grid-column:span 3}.kl-cx-f.c6{grid-column:span 6}
+.kl-cx-f span{font-size:.76em;font-weight:700;color:#a9bbe2;letter-spacing:.02em}
+.kl-cx-f em{font-style:normal;font-weight:500;opacity:.75}
+.kl-cx-f input{width:100%;box-sizing:border-box;height:2.25em;margin:0;border-radius:.55em;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.96);color:#0f1730;
+  font:500 .95em Inter,sans-serif;padding:0 .7em;outline:0}
+.kl-cx-f input:focus{border-color:#4d9dff;box-shadow:0 0 0 3px rgba(43,140,255,.35)}
+.kl-cx-rev{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.3em}
+.kl-cx-rev li{display:flex;align-items:center;gap:.55em;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);border-radius:.6em;padding:.35em .6em}
+.kl-cx-ri{flex:0 0 auto}
+.kl-cx-rt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.9em}
+.kl-cx-alt{flex:0 0 auto;border:0;background:none;color:#7fb6ff;font:700 .78em Inter,sans-serif;cursor:pointer;text-decoration:underline;padding:0}
+.kl-cx-chk{display:flex;align-items:flex-start;gap:.5em;font-size:.84em;line-height:1.3;color:#dbe4fb;cursor:pointer;margin:0}
+.kl-cx-chk input{width:1.15em;height:1.15em;margin:.05em 0 0;accent-color:#2b8cff;flex:0 0 auto}
+.kl-cx-link{border:0;background:none;color:#7fb6ff;font:inherit;text-decoration:underline;padding:0;cursor:pointer}
+.kl-cx-mod{margin:0;font-size:.72em;color:#8fa0c8}
+.kl-cx-pausa{margin:0;padding:.45em .7em;border-radius:.6em;background:rgba(127,29,29,.55);border:1px solid rgba(239,68,68,.6);font-size:.82em;color:#ffe1e1}
+.kl-cx-nav{display:flex;justify-content:space-between;align-items:center;gap:.6em}
+.kl-cx-btn{border:0;border-radius:.7em;font:800 .95em/1 Inter,sans-serif;padding:.75em 1.2em;cursor:pointer;transition:filter .15s,transform .15s}
+.kl-cx-btn:active{transform:scale(.98)}
+.kl-cx-btn.volta{background:transparent;color:#c9d5f2;border:1px solid rgba(255,255,255,.18)}
+.kl-cx-btn.seg{background:linear-gradient(180deg,#2b8cff,#1258d8);color:#fff;box-shadow:0 8px 18px -8px rgba(43,140,255,.9);min-width:9em}
+.kl-cx-btn.fim{flex:1;max-width:22em;background:linear-gradient(180deg,#ff2a32,#d10f17);color:#fff;box-shadow:0 10px 22px -10px rgba(227,19,27,.95);
+  font:700 1.15em/1 'Saira Condensed',Inter,sans-serif;letter-spacing:.05em;text-transform:uppercase}
+.kl-cx-btn.fim[disabled]{background:#4b5468;box-shadow:none;cursor:not-allowed;text-transform:none;font:700 .9em/1 Inter,sans-serif;letter-spacing:0}
+.kl-cx-btn:hover:not([disabled]){filter:brightness(1.08)}
+.kl-cx-lado{min-height:0;display:flex;flex-direction:column;gap:.55em}
+.kl-cx-res{flex:1 1 auto;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:.3em;background:rgba(255,255,255,.97);color:#141b33;border-radius:.8em;padding:.6em .7em;box-shadow:0 10px 24px -14px rgba(0,0,0,.8)}
+.kl-cx-res > *{flex:0 0 auto}
+.kl-cx-rh{display:flex;justify-content:space-between;align-items:baseline;font-size:.9em}
+.kl-cx-rh b{font-weight:800}
+.kl-cx-rh span{font-size:.85em;color:#5d6580}
+.kl-cx-res > .kl-cx-itens{flex:1 1 auto;min-height:0}
+.kl-cx-itens{list-style:none;margin:0;padding:0 0 .25em;overflow:auto;border-bottom:1px dashed #d5d9e4;scrollbar-width:thin}
+.kl-cx-itens li{display:flex;align-items:center;gap:.4em;font-size:.8em;padding:.16em 0}
+.kl-cx-q{display:inline-flex;align-items:center;border:1px solid #d9dce6;border-radius:999px;flex:0 0 auto}
+.kl-cx-q button{border:0;background:none;width:1.45em;height:1.45em;font:800 1em/1 Inter,sans-serif;color:#1258d8;cursor:pointer;padding:0}
+.kl-cx-q b{min-width:1.1em;text-align:center;font-size:.92em}
+.kl-cx-in{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kl-cx-iv{flex:0 0 auto;font-weight:700}
+.kl-cx-l{display:flex;justify-content:space-between;font-size:.82em;color:#3d4560}
+.kl-cx-l b{color:#141b33}
+.kl-cx-l b.g{color:#15803d}
+.kl-cx-frete{height:.32em;border-radius:9px;background:#e6e9f1;overflow:hidden;flex:0 0 auto}
+.kl-cx-frete i{display:block;height:100%;background:linear-gradient(90deg,#22c55e,#16a34a);border-radius:inherit}
+.kl-cx-tot{display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid #e3e6ee;padding-top:.3em;margin-top:.1em}
+.kl-cx-tot span{font-weight:800;font-size:.9em}
+.kl-cx-tot b{font:800 1.35em/1 Inter,sans-serif;color:#0a1a44}
+.kl-cx-mais{flex:0 0 auto;display:flex;align-items:flex-start;gap:.6em;text-align:left;border:1px solid rgba(245,197,66,.75);background:linear-gradient(135deg,rgba(245,197,66,.2),rgba(245,197,66,.06));
+  color:#fff3cf;border-radius:.8em;padding:.6em .7em;cursor:pointer;font-size:1em;transition:background .2s,transform .15s}
+.kl-cx-mais:hover{background:linear-gradient(135deg,rgba(245,197,66,.32),rgba(245,197,66,.1))}
+.kl-cx-mais:active{transform:scale(.98)}
+.kl-cx-mic{display:grid;place-items:center;flex:0 0 auto;width:1.9em;height:1.9em;border-radius:50%;background:linear-gradient(180deg,#ffd76a,#e9a91c);color:#3a2500;
+  font:800 1.2em/1 Inter,sans-serif;box-shadow:0 4px 12px -4px rgba(245,197,66,.8)}
+.kl-cx-mtx{display:flex;flex-direction:column;gap:.2em;min-width:0}
+.kl-cx-mtx b{font:700 1em/1.15 Inter,sans-serif;color:#ffd76a}
+.kl-cx-mtx small{font-size:.76em;line-height:1.3;color:#f3e6c2}
+.kl-cx-mtx small b{font:inherit;font-weight:800;color:#fff}
+.kl-cx-mtx em{font-style:normal;font-weight:800;font-size:.78em;letter-spacing:.04em;text-transform:uppercase;color:#ffd76a;margin-top:.1em}
+.kl-cx-mais:hover .kl-cx-mtx em{text-decoration:underline}
+/* caixa cobrindo a loja toda (telas menores e celular) */
+.kl-cx.cheio .kl-cx-box{border-radius:0;border:0;font-size:13.5px;padding:12px;gap:10px}
+.kl-cx.cheio .kl-cx-brilho{border-radius:0}
+.kl-cx.cheio .kl-cx-f input{font-size:16px;height:40px}
+.kl-cx.uma .kl-cx-pills,.kl-cx.uma .kl-cx-marca small{display:none}
+.kl-cx.uma .kl-cx-px{display:block}
+.kl-cx.uma .kl-cx-corpo{display:flex;flex-direction:column;gap:10px;overflow:auto;overscroll-behavior:contain;margin:0 -12px -12px;padding:0 12px}
+.kl-cx.uma .kl-cx-main{display:contents}
+.kl-cx.uma .kl-cx-pausa{order:0}
+.kl-cx.uma .kl-cx-etapas{order:1;flex:0 0 auto;overflow:visible}
+.kl-cx.uma .kl-cx-lado{order:2;flex:0 0 auto}
+.kl-cx.uma .kl-cx-res{flex:0 0 auto}
+.kl-cx.uma .kl-cx-itens{max-height:7.6em}
+.kl-cx.uma .kl-cx-nav{order:3;position:sticky;bottom:0;z-index:2;margin:0 -12px;padding:12px;background:linear-gradient(180deg,rgba(6,12,34,0),#071029 30%)}
+.kl-cx.uma .kl-cx-btn.seg{flex:1}
+.kl-cx.uma .kl-cx-btn.fim{max-width:none;font-size:1.05em}
+.kl-cx.uma .kl-cx-ops.tres .kl-cx-op{flex-direction:column;justify-content:center;text-align:center;gap:.3em;padding:.7em .4em}
+.kl-cx.uma .kl-cx-ops.tres .kl-cx-op.on::after{top:.35em;right:.35em}
+.kl-cx.uma .kl-cx-f.c3{grid-column:span 6}
+.kl-cx.uma .kl-cx-f.c1{grid-column:span 2}
+.kl-cx.uma .kl-cx-f.c2{grid-column:span 4}
+.kl-cx.uma .kl-cx-rt{white-space:normal}
+`;
+  css += CXCSS;
   var st = document.createElement('style');
   st.id = 'k10-vitrine-loja-css';
   st.textContent = css;
@@ -332,7 +483,7 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
     '</svg>';
 
   /* ---------- montagem ---------- */
-  var wrap, sec, viewEl, stage, tip, cartBtn, load, badge, pill, panel, sheet, back, setaE, setaD, mini, ctaMsg, mostraTimer;
+  var wrap, sec, viewEl, stage, tip, cartBtn, load, badge, pill, panel, sheet, back, setaE, setaD, mini, ctaMsg, mostraTimer, cx, cxOpen = false, cxStep = 1;
   var lastType = 'mouse', tipTimer = 0, panelOpen = false, downInside = false, sheetMode = '', sheetId = '';
   var lastSig = '', lastUnits = 0, prevCount = -1;
 
@@ -384,6 +535,15 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
     mini = wrap.querySelector('.kl-mini');
     ctaMsg = wrap.querySelector('.kl-cta-vazio');
     wrap.querySelector('.kl-cta-btn').addEventListener('click', compreFacil);
+    cx = document.createElement('div');
+    cx.className = 'kl-cx';
+    cx.hidden = true;
+    cx.setAttribute('role', 'region');
+    cx.setAttribute('aria-label', 'Caixa K10: finalizar o pedido');
+    sec.appendChild(cx);
+    cx.addEventListener('click', cxClick);
+    cx.addEventListener('keydown', cxKey);
+    cx.addEventListener('input', function (ev) { if (ev.target && ev.target.name === 'phone') ev.target.setCustomValidity(''); if (cxStep === 4) cxRev(); });
 
     back = document.createElement('div'); back.className = 'kl-back';
     sheet = document.createElement('div'); sheet.className = 'kl-sheet'; sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-modal', 'true');
@@ -432,7 +592,12 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
       downInside = !!(panel && (panel.contains(ev.target) || cartBtn.contains(ev.target)));
     }, true);
     document.addEventListener('click', function () { if (panelOpen && !downInside) closePanel(); });
-    document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') { closePanel(); closeSheet(); hideTip(); } });
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Escape') return;
+      var md = document.getElementById('modal');
+      if (cxOpen && !(md && !md.hidden)) fecharCaixa();
+      closePanel(); closeSheet(); hideTip();
+    });
 
     /* folha do celular */
     back.addEventListener('click', closeSheet);
@@ -617,25 +782,348 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
     if (ev) { ev.preventDefault(); ev.stopPropagation(); }
     closePanel(); closeSheet(); hideTip();
     var n = 0; try { n = cartCount(); } catch (e) { n = linhas().length; }
-    if (n > 0) {
-      if (document.documentElement.classList.contains('k10-pausada')) {   /* loja pausada no ADM */
-        avisar('🔴 Estamos fechados agora, voltamos já! Os pedidos pelo site estão pausados. Chame a K10 no WhatsApp.', true);
-        return;
-      }
-      try { go('checkout'); } catch (e) { console.warn('vitrine-loja', e); }
-      return;
-    }
+    if (n > 0) { abrirCaixa(); return; }   /* o caixa abre nas portas das geladeiras */
     var toque = estreito() || lastType === 'touch' || lastType === 'pen' || document.documentElement.classList.contains('kl-cel');
     ctaMsg.innerHTML = '<b>🛒 Seu carrinho está vazio</b><span>' +
       (toque ? 'Toque em um produto na foto da loja e depois em “Colocar no carrinho”.'
              : 'Clique em um produto na foto da loja: ele vai direto para o carrinho.') +
       ' Depois é só ' + (toque ? 'tocar' : 'clicar') + ' em <b>Compre fácil aqui</b> para ir ao pagamento.</span>';
     ctaMsg.hidden = false;
+    piscarProdutos();
+    try { wrap.scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'end' }); } catch (e) {}
+  }
+
+  /* ---------- caixa nas portas das geladeiras (13/12/2026) ----------
+     "Compre fácil aqui" com produto no carrinho: o retângulo das 6 portas vira o caixa
+     (receber → pagamento → seus dados → confirmar). O formulário é o mesmo do site
+     (id checkoutForm): quem envia o pedido continua sendo o app (Mercado Pago, pausa da loja etc.).
+     "Faltou alguma coisa?" fecha o caixa e as geladeiras voltam; o caixa fica guardado. */
+  var CX_PASSOS = ['Receber', 'Pagamento', 'Seus dados', 'Confirmar'];
+  function gMode() { try { return mode === 'retirada' ? 'retirada' : 'entrega'; } catch (e) { return 'entrega'; } }
+  function gPay() { try { return payment || 'pix'; } catch (e) { return 'pix'; } }
+  function onlineOn() { try { return !!pagamentoOnlineAtivo(); } catch (e) { return false; } }
+  function agoraOn() { try { return !!pagarAgora(); } catch (e) { return false; } }
+  function pausada() { return document.documentElement.classList.contains('k10-pausada'); }
+  function cliente() { try { return custUser() || null; } catch (e) { return null; } }
+  function cxConta() {
+    var ls = linhas(), sub = 0, fs = 0, tx = 0;
+    try { sub = cartTotal(); } catch (e) {}
+    try { fs = Number(DB.settings.freeShipping) || 0; tx = Number(DB.settings.fee) || 0; } catch (e) {}
+    var md = gMode(), fee = md === 'entrega' && sub < fs ? tx : 0;
+    return { ls: ls, sub: sub, fs: fs, tx: tx, fee: fee, md: md, tot: sub + fee, falta: md === 'entrega' && fs ? Math.max(0, fs - sub) : 0 };
+  }
+  function cxLayout() {
+    if (!cx || !sec) return;
+    var w = sec.clientWidth, portas = !estreito() && w >= 980;
+    cx.classList.toggle('portas', portas);
+    cx.classList.toggle('cheio', !portas);
+    cx.classList.toggle('uma', !portas && w < 640);
+  }
+  function op(acao, valor, on, ic, tit, sub) {
+    return '<button type="button" class="kl-cx-op' + (on ? ' on' : '') + '" data-action="' + acao + '" data-value="' + valor + '" aria-pressed="' + on + '">' +
+      '<span class="kl-cx-ic">' + ic + '</span><span class="kl-cx-optx"><b>' + tit + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</span></button>';
+  }
+  function campo(cls, rot, nome, extra, val) {
+    return '<label class="kl-cx-f ' + cls + '"><span>' + rot + '</span><input name="' + nome + '" value="' + e_(val || '') + '" ' + extra + '></label>';
+  }
+  function cxHTML() {
+    var c = cxConta(), md = c.md, pay = gPay(), on = onlineOn(), ag = agoraOn(), cu = cliente(), n = 0;
+    var v = function (k) { return cu && cu[k] ? cu[k] : ''; };
+    try { n = cartCount(); } catch (e) { n = c.ls.length; }
+    var passo = cxStep, fechada = pausada();
+
+    var pills = CX_PASSOS.map(function (t, i) {
+      var k = i + 1, cl = k === passo ? ' at' : (k < passo ? ' ok' : '');
+      return '<li><button type="button" class="kl-cx-pill' + cl + '" data-kc="passo" data-p="' + k + '"' + (k === passo ? ' aria-current="step"' : '') + '>' +
+        '<i>' + (k < passo ? '✓' : k) + '</i><span>' + t + '</span></button></li>';
+    }).join('');
+
+    /* 1 · receber */
+    var taxaTx = c.tx ? (c.fs ? 'Taxa ' + R$(c.tx) + ' · grátis acima de ' + R$(c.fs) : 'Taxa ' + R$(c.tx)) : 'Sem taxa de entrega';
+    if (md === 'entrega' && c.fs && c.sub >= c.fs) taxaTx = 'Frete grátis no seu pedido 🎉';
+    var ender = '';
+    try { ender = DB.settings.address || ''; } catch (e) {}
+    var nota1 = md === 'retirada' ? '📍 Retire na K10: ' + e_(ender)
+      : (cu && cu.street ? '📍 Entregar em: <b>' + e_(cu.street) + ', ' + e_(cu.number || '') + '</b> · ' + e_(cu.neighborhood || '') : '📍 O endereço você confirma no passo 3.');
+    var e1 = '<h4 class="kl-cx-tt">Como você quer receber?</h4>' +
+      '<div class="kl-cx-ops dois">' +
+        op('choose-mode', 'entrega', md === 'entrega', '🛵', 'Entrega', taxaTx) +
+        op('choose-mode', 'retirada', md === 'retirada', '🏪', 'Retirar na loja', 'Grátis · você busca na K10') +
+      '</div><p class="kl-cx-nota">' + nota1 + '</p>';
+
+    /* 2 · pagamento */
+    var quando = on ? '<div class="kl-cx-seg" role="group" aria-label="Quando você quer pagar?">' +
+        '<button type="button" class="' + (ag ? 'on' : '') + '" data-action="choose-paywhen" data-value="agora" aria-pressed="' + ag + '">💳 Pagar agora</button>' +
+        '<button type="button" class="' + (ag ? '' : 'on') + '" data-action="choose-paywhen" data-value="entrega" aria-pressed="' + !ag + '">' + (md === 'retirada' ? '🏪 Pagar na retirada' : '🛵 Pagar na entrega') + '</button>' +
+      '</div>' : '';
+    var formas, nota2;
+    if (ag) {
+      var sel = pay === 'cartao' ? 'cartao' : 'pix';
+      formas = '<div class="kl-cx-ops dois">' + op('choose-pay', 'pix', sel === 'pix', '⚡', 'PIX', 'QR Code e copia e cola') +
+        op('choose-pay', 'cartao', sel === 'cartao', '💳', 'Cartão de crédito', 'Formulário seguro do Mercado Pago') + '</div>';
+      nota2 = sel === 'cartao' ? '🔒 Depois de confirmar, abre o formulário seguro do Mercado Pago. Na fatura aparece K10 DELIVERY.'
+        : '🔒 Depois de confirmar, aparece o QR Code do Pix e o Pix copia e cola. A confirmação é automática.';
+    } else {
+      formas = '<div class="kl-cx-ops tres">' + op('choose-pay', 'pix', pay === 'pix', '⚡', 'PIX', '') +
+        op('choose-pay', 'cartao', pay === 'cartao', '💳', 'Cartão', '') + op('choose-pay', 'dinheiro', pay === 'dinheiro', '💵', 'Dinheiro', '') + '</div>';
+      nota2 = pay === 'dinheiro' ? '' : pay === 'cartao' ? '💳 O entregador leva a maquininha. Pagamento no ato da ' + (md === 'retirada' ? 'retirada.' : 'entrega.')
+        : '📲 PIX na ' + (md === 'retirada' ? 'retirada' : 'entrega') + ': mostramos o QR Code ou a chave.';
+    }
+    var troco = !ag && pay === 'dinheiro' ? '<div class="kl-cx-campos">' + campo('c3', 'Troco para quanto? <em>(deixe vazio se não precisar)</em>', 'changeFor', 'inputmode="decimal" placeholder="Ex.: 100,00" autocomplete="off"', '') + '</div>' : '';
+    var e2 = '<h4 class="kl-cx-tt">Forma de pagamento</h4>' + quando + formas + (nota2 ? '<p class="kl-cx-nota">' + nota2 + '</p>' : '') + troco;
+
+    /* 3 · seus dados */
+    var e3 = '<h4 class="kl-cx-tt">Seus dados' + (md === 'retirada' ? ' para a retirada' : ' para a entrega') + '</h4><div class="kl-cx-campos">' +
+      campo('c3', 'Nome completo', 'name', 'required autocomplete="name" placeholder="Seu nome"', v('name')) +
+      campo('c3', 'WhatsApp com DDD', 'phone', 'required type="tel" inputmode="tel" autocomplete="tel" placeholder="(65) 99999-9999"', v('phone')) +
+      (md === 'entrega'
+        ? campo('c3', 'Rua / avenida', 'street', 'required autocomplete="address-line1" placeholder="Endereço da entrega"', v('street')) +
+          campo('c1', 'Número', 'number', 'required inputmode="numeric" placeholder="Nº"', v('number')) +
+          campo('c2', 'Bairro', 'neighborhood', 'required autocomplete="address-level3" placeholder="Bairro"', v('neighborhood'))
+        : '') +
+      campo('c6', 'Referência <em>(opcional)</em>', 'reference', 'placeholder="Próximo de..."', v('reference')) +
+      '</div>';
+
+    /* 4 · confirmar */
+    var e4 = '<h4 class="kl-cx-tt">Confira e finalize</h4>' +
+      '<ul class="kl-cx-rev">' +
+        '<li><span class="kl-cx-ri">' + (md === 'retirada' ? '🏪' : '🛵') + '</span><span class="kl-cx-rt" data-rev="receber"></span><button type="button" class="kl-cx-alt" data-kc="passo" data-p="1">alterar</button></li>' +
+        '<li><span class="kl-cx-ri">' + (ag ? '💳' : '🤝') + '</span><span class="kl-cx-rt" data-rev="pagar"></span><button type="button" class="kl-cx-alt" data-kc="passo" data-p="2">alterar</button></li>' +
+        '<li><span class="kl-cx-ri">👤</span><span class="kl-cx-rt" data-rev="quem"></span><button type="button" class="kl-cx-alt" data-kc="passo" data-p="3">alterar</button></li>' +
+      '</ul>' +
+      '<label class="kl-cx-chk"><input type="checkbox" name="age" required><span>Sou maior de 18 anos e vou apresentar documento com foto na ' + (md === 'retirada' ? 'retirada.' : 'entrega.') + '</span></label>' +
+      '<label class="kl-cx-chk"><input type="checkbox" name="terms" required><span>Li e aceito os <button type="button" class="kl-cx-link" data-action="terms">Termos de uso</button>.</span></label>' +
+      '<p class="kl-cx-mod">Beba com moderação. Se beber, não dirija.</p>';
+
+    var etapas = [e1, e2, e3, e4].map(function (h, i) {
+      return '<div class="kl-cx-etapa" data-e="' + (i + 1) + '"' + (i + 1 === passo ? '' : ' hidden') + '>' + h + '</div>';
+    }).join('');
+
+    var btnFim = fechada
+      ? '<button type="button" class="kl-cx-btn fim" disabled>🔴 Loja fechada no momento</button>'
+      : '<button type="button" class="kl-cx-btn fim" data-kc="enviar">' + (ag ? 'Confirmar e pagar' : 'Confirmar pedido') + ' · ' + R$(c.tot) + '</button>';
+    var nav = '<div class="kl-cx-nav">' +
+      (passo > 1 ? '<button type="button" class="kl-cx-btn volta" data-kc="ant">‹ Voltar</button>' : '<span></span>') +
+      (passo < 4 ? '<button type="button" class="kl-cx-btn seg" data-kc="prox">Continuar ›</button>' : btnFim) +
+      '</div>';
+
+    /* resumo + "faltou alguma coisa?" */
+    var itens = c.ls.map(function (l) {
+      var pts = l.key.indexOf('r:') === 0, val = '';
+      try { val = pts ? rewardCost(l.key.slice(2)) + ' pts' : R$(l.price * l.q); } catch (e) { val = ''; }
+      return '<li><span class="kl-cx-q">' +
+          '<button type="button" data-action="qty" data-id="' + e_(l.key) + '" data-delta="-1" aria-label="Tirar um">−</button>' +
+          '<b>' + l.q + '</b>' +
+          '<button type="button" data-action="qty" data-id="' + e_(l.key) + '" data-delta="1" aria-label="Pôr mais um">+</button></span>' +
+        '<span class="kl-cx-in">' + e_(l.name) + '</span><b class="kl-cx-iv">' + val + '</b></li>';
+    }).join('');
+    var linhaTaxa = md === 'retirada'
+      ? '<div class="kl-cx-l"><span>Retirada na loja</span><b class="g">Grátis</b></div>'
+      : '<div class="kl-cx-l"><span>Entrega</span><b' + (c.fee ? '>' + R$(c.fee) : ' class="g">Grátis') + '</b></div>';
+    var barra = c.falta > 0 && c.fs ? '<div class="kl-cx-frete"><i style="width:' + Math.min(100, Math.round(c.sub / c.fs * 100)) + '%"></i></div>' : '';
+    var maisTx = c.falta > 0
+      ? 'Faltam <b>' + R$(c.falta) + '</b> para o frete grátis. Seu caixa fica guardado.'
+      : 'Gelo, energético, mais uma gelada… Seu caixa fica guardado.';
+
+    return '<span class="kl-cx-brilho" aria-hidden="true"><i class="kl-cx-luz"></i></span><span class="kl-cx-linha" aria-hidden="true"></span>' +
+      '<form class="kl-cx-box" id="checkoutForm" autocomplete="on">' +
+        '<header class="kl-cx-top">' +
+          '<div class="kl-cx-marca"><span class="kl-cx-selo">K10</span><span><b>Caixa K10</b><small>Seu pedido sem sair da loja</small></span></div>' +
+          '<ol class="kl-cx-pills">' + pills + '</ol>' +
+          '<span class="kl-cx-px">Passo ' + passo + ' de 4 · ' + CX_PASSOS[passo - 1] + '</span>' +
+          '<button type="button" class="kl-cx-x" data-kc="voltar" aria-label="Fechar o caixa e voltar às geladeiras" title="Voltar às geladeiras">✕</button>' +
+        '</header>' +
+        '<div class="kl-cx-corpo">' +
+          '<section class="kl-cx-main">' +
+            (fechada ? '<p class="kl-cx-pausa">🔴 Estamos fechados agora. Você pode montar o pedido; o envio volta quando a K10 abrir.</p>' : '') +
+            '<div class="kl-cx-etapas">' + etapas + '</div>' + nav +
+          '</section>' +
+          '<aside class="kl-cx-lado">' +
+            '<div class="kl-cx-res">' +
+              '<div class="kl-cx-rh"><b>Seu pedido</b><span>' + n + (n === 1 ? ' item' : ' itens') + '</span></div>' +
+              '<ul class="kl-cx-itens">' + itens + '</ul>' +
+              '<div class="kl-cx-l"><span>Produtos</span><b>' + R$(c.sub) + '</b></div>' + linhaTaxa + barra +
+              '<div class="kl-cx-tot"><span>Total</span><b>' + R$(c.tot) + '</b></div>' +
+            '</div>' +
+            '<button type="button" class="kl-cx-mais" data-kc="voltar">' +
+              '<span class="kl-cx-mic" aria-hidden="true">+</span>' +
+              '<span class="kl-cx-mtx"><b>Faltou alguma coisa?</b><small>' + maisTx + '</small><em>Acrescentar ao pedido ›</em></span>' +
+            '</button>' +
+          '</aside>' +
+        '</div>' +
+      '</form>';
+  }
+  /* textos do passo 4 com o que a pessoa digitou */
+  function cxRev() {
+    if (!cx) return;
+    var f = cx.querySelector('form');
+    if (!f) return;
+    var g = function (n) { var el = f.elements[n]; return el && el.value ? String(el.value).trim() : ''; };
+    var md = gMode(), ag = agoraOn(), pay = gPay(), ender = '';
+    try { ender = DB.settings.address || ''; } catch (e) {}
+    var nomes = { pix: 'PIX', cartao: ag ? 'Cartão de crédito' : 'Cartão', dinheiro: 'Dinheiro' };
+    var rec = md === 'retirada' ? 'Retirada na K10' + (ender ? ' · ' + ender.split('·')[0].trim() : '')
+      : 'Entrega em ' + (g('street') ? g('street') + ', ' + g('number') + (g('neighborhood') ? ' · ' + g('neighborhood') : '') : '(endereço no passo 3)');
+    var pg = (nomes[ag && pay === 'dinheiro' ? 'pix' : pay] || 'PIX') + ' · ' + (ag ? 'pagar agora pelo Mercado Pago' : (md === 'retirada' ? 'pagar na retirada' : 'pagar na entrega')) +
+      (!ag && pay === 'dinheiro' && g('changeFor') ? ' · troco para R$ ' + g('changeFor') : '');
+    var qm = (g('name') || '(seu nome)') + (g('phone') ? ' · ' + g('phone') : '');
+    var put = function (k, t) { var el = cx.querySelector('[data-rev="' + k + '"]'); if (el) el.textContent = t; };
+    put('receber', rec); put('pagar', pg); put('quem', qm);
+  }
+  function cxFill(anim) {
+    if (!cx) return;
+    var foco = document.activeElement, chave = '';
+    if (foco && cx.contains(foco)) chave = foco.name ? '[name="' + foco.name + '"]'
+      : foco.getAttribute('data-action') ? '[data-action="' + foco.getAttribute('data-action') + '"][data-value="' + (foco.getAttribute('data-value') || '') + '"]'
+      : foco.getAttribute('data-kc') ? '[data-kc="' + foco.getAttribute('data-kc') + '"]' : '';
+    var corpo = cx.querySelector('.kl-cx-corpo'), rol = corpo ? corpo.scrollTop : 0;
+    cx.innerHTML = cxHTML();
+    try { restoreDrafts(); } catch (e) {}
+    cxRev();
+    corpo = cx.querySelector('.kl-cx-corpo');
+    if (corpo && rol) corpo.scrollTop = rol;
+    if (chave) { try { var de = cx.querySelector(chave); if (de) de.focus({ preventScroll: true }); } catch (e) {} }
+    if (anim && !RM) {
+      var et = cx.querySelector('.kl-cx-etapa:not([hidden])');
+      if (et && et.animate) et.animate([{ opacity: 0, transform: 'translateX(' + (anim > 0 ? 18 : -18) + 'px)' }, { opacity: 1, transform: 'none' }],
+        { duration: 300, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    }
+  }
+  function cxDadosOk() {
+    var achar = function () {
+      var f = cx && cx.querySelector('form');
+      if (!f) return null;
+      var tel = f.elements.phone, ruim = null;
+      if (tel) {
+        var d = String(tel.value || '').replace(/\D/g, '');
+        tel.setCustomValidity(tel.value && (d.length < 10 || d.length > 11) ? 'Informe o WhatsApp com DDD (10 ou 11 números).' : '');
+      }
+      var et = f.querySelector('.kl-cx-etapa[data-e="3"]');
+      if (et) et.querySelectorAll('input').forEach(function (i) { if (!ruim && !i.checkValidity()) ruim = i; });
+      return ruim;
+    };
+    var ruim = achar();
+    if (!ruim) return true;
+    if (cxStep !== 3) { cxStep = 3; cxFill(-1); ruim = achar(); }
+    if (ruim) { try { ruim.focus(); } catch (e) {} ruim.reportValidity(); }
+    return false;
+  }
+  function cxPasso(p) {
+    p = Math.max(1, Math.min(4, p));
+    if (p === cxStep) return;
+    if (p === 4 && !cxDadosOk()) return;
+    var dir = p > cxStep ? 1 : -1;
+    cxStep = p;
+    cxFill(dir);
+    var b = cx.querySelector('.kl-cx-etapa:not([hidden]) input, .kl-cx-nav .seg, .kl-cx-nav .fim');
+    if (b && !estreito()) { try { b.focus({ preventScroll: true }); } catch (e) {} }
+    var corpo = cx.querySelector('.kl-cx-corpo');
+    if (corpo && cx.classList.contains('cheio')) corpo.scrollTop = 0;
+  }
+  function cxEnviar(btn) {
+    var f = cx.querySelector('form');
+    if (!f || pausada()) { avisar('🔴 Estamos fechados agora, voltamos já! Os pedidos pelo site estão pausados. Chame a K10 no WhatsApp.', true); return; }
+    if (!cxDadosOk()) return;
+    if (!f.reportValidity()) return;
+    if (btn) { btn.disabled = true; setTimeout(function () { if (btn.isConnected) btn.disabled = false; }, 4000); }
+    if (f.requestSubmit) f.requestSubmit();
+    else { var s = document.createElement('button'); s.type = 'submit'; s.hidden = true; f.appendChild(s); s.click(); s.remove(); }
+  }
+  function cxClick(ev) {
+    var b = ev.target.closest && ev.target.closest('[data-kc]');
+    if (!b || !cx.contains(b)) return;
+    ev.preventDefault();
+    var a = b.getAttribute('data-kc');
+    if (a === 'voltar') { fecharCaixa(); return; }
+    if (a === 'prox') { cxPasso(cxStep + 1); return; }
+    if (a === 'ant') { cxPasso(cxStep - 1); return; }
+    if (a === 'passo') { cxPasso(+b.getAttribute('data-p')); return; }
+    if (a === 'enviar') cxEnviar(b);
+  }
+  function cxKey(ev) {
+    if (ev.key !== 'Enter' || !ev.target || ev.target.tagName !== 'INPUT' || ev.target.type === 'checkbox') return;
+    ev.preventDefault();   /* Enter não envia o formulário escondido: vai para o próximo passo */
+    if (cxStep < 4) cxPasso(cxStep + 1);
+    else cxEnviar(cx.querySelector('[data-kc="enviar"]'));
+  }
+  function cxAnimar(el, quadros, op) {
+    if (RM || !el || !el.animate) return null;
+    try { return el.animate(quadros, op); } catch (e) { return null; }
+  }
+  function cxLimpaAnim() { try { cx.getAnimations({ subtree: true }).forEach(function (a) { a.cancel(); }); } catch (e) {} }
+  function abrirCaixa() {
+    if (!cx) return;
+    var n = 0; try { n = cartCount(); } catch (e) {}
+    if (!n) return;
+    hideTip(); closePanel(); closeSheet();
+    if (ctaMsg) ctaMsg.hidden = true;
+    var jaAberto = cxOpen;
+    cxOpen = true;
+    cxLayout();
+    cxLimpaAnim();
+    cxFill(0);
+    cx.hidden = false;
+    sec.classList.add('cx-on', 'usou');
+    if (estreito() && viewEl && viewEl.scrollLeft) { try { viewEl.scrollTo({ left: 0, behavior: RM ? 'auto' : 'smooth' }); } catch (e) { viewEl.scrollLeft = 0; } }
+    var r = sec.getBoundingClientRect();
+    if (r.top < 60 || r.bottom > window.innerHeight) { try { sec.scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'center' }); } catch (e) {} }
+    if (jaAberto) return;
+    /* animação: luz passa nas portas, uma linha acende no meio e o caixa abre a partir dela */
+    var box = cx.querySelector('.kl-cx-box'), linha = cx.querySelector('.kl-cx-linha'), luz = cx.querySelector('.kl-cx-luz');
+    if (luz) cxAnimar(luz, [{ transform: 'translateX(-60%) skewX(-16deg)', opacity: 0 }, { opacity: 1, offset: 0.35 }, { transform: 'translateX(160%) skewX(-16deg)', opacity: 0 }],
+      { duration: 760, easing: 'cubic-bezier(.4,0,.2,1)' });
+    cxAnimar(linha, [{ transform: 'scaleX(0)', opacity: 0 }, { transform: 'scaleX(1)', opacity: 1, offset: 0.4 }, { transform: 'scaleX(1)', opacity: 1, offset: 0.62 }, { transform: 'scaleX(1)', opacity: 0 }],
+      { duration: 820, easing: 'cubic-bezier(.3,0,.2,1)' });
+    cxAnimar(box, [{ clipPath: 'inset(49.6% 0 49.6% 0 round 14px)', opacity: 0 }, { clipPath: 'inset(49.6% 0 49.6% 0 round 14px)', opacity: 1, offset: 0.12 }, { clipPath: 'inset(0 0 0 0 round 14px)', opacity: 1 }],
+      { duration: 640, delay: 260, easing: 'cubic-bezier(.22,.9,.24,1)', fill: 'backwards' });
+    cx.querySelectorAll('.kl-cx-top > *, .kl-cx-pausa, .kl-cx-etapa:not([hidden]) > *, .kl-cx-nav, .kl-cx-res, .kl-cx-mais').forEach(function (el, i) {
+      cxAnimar(el, [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }],
+        { duration: 420, delay: 560 + i * 45, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
+    });
+    var mais = cx.querySelector('.kl-cx-mais');
+    cxAnimar(mais, [{ boxShadow: '0 0 0 0 rgba(245,197,66,0)' }, { boxShadow: '0 0 0 6px rgba(245,197,66,.28)', offset: 0.5 }, { boxShadow: '0 0 0 0 rgba(245,197,66,0)' }],
+      { duration: 1100, delay: 1250, easing: 'ease-out' });
+  }
+  function cxReset() {
+    if (!cx) return;
+    cxLimpaAnim();
+    cxOpen = false;
+    cx.hidden = true;
+    cx.innerHTML = '';
+    if (sec) sec.classList.remove('cx-on');
+  }
+  function fecharCaixa() {
+    if (!cx || !cxOpen) return;
+    cxOpen = false;
+    var box = cx.querySelector('.kl-cx-box'), linha = cx.querySelector('.kl-cx-linha');
+    var fim = function () { cxLimpaAnim(); if (!cxOpen) { cx.hidden = true; piscarProdutos(); } };
+    sec.classList.remove('cx-on');
+    if (RM || !box || !box.animate) { fim(); return; }
+    cx.querySelectorAll('.kl-cx-top, .kl-cx-corpo').forEach(function (el) {
+      cxAnimar(el, [{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: 'ease-in', fill: 'forwards' });
+    });
+    var a = cxAnimar(box, [{ clipPath: 'inset(0 0 0 0 round 14px)', opacity: 1 }, { clipPath: 'inset(49.6% 0 49.6% 0 round 14px)', opacity: 1, offset: 0.78 }, { clipPath: 'inset(49.6% 0 49.6% 0 round 14px)', opacity: 0 }],
+      { duration: 560, delay: 90, easing: 'cubic-bezier(.6,0,.35,1)', fill: 'forwards' });
+    cxAnimar(linha, [{ transform: 'scaleX(1)', opacity: 0 }, { transform: 'scaleX(1)', opacity: 1, offset: 0.6 }, { transform: 'scaleX(0)', opacity: 0 }],
+      { duration: 820, easing: 'cubic-bezier(.5,0,.3,1)', fill: 'forwards' });
+    if (a) a.onfinish = fim; else fim();
+  }
+  function piscarProdutos() {
+    if (!sec) return;
     sec.classList.remove('usou');                     /* a dica em cima da foto volta a aparecer */
     sec.classList.remove('kl-mostra'); void sec.offsetWidth; sec.classList.add('kl-mostra');
     clearTimeout(mostraTimer); mostraTimer = setTimeout(function () { sec.classList.remove('kl-mostra'); }, 3600);
-    try { wrap.scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'end' }); } catch (e) {}
   }
+  /* depois de cada redesenho do app: atualiza o caixa aberto (ou fecha se o carrinho esvaziou / saiu da página inicial) */
+  function cxSync() {
+    if (!cx || !cxOpen) return;
+    var n = 0; try { n = cartCount(); } catch (e) {}
+    if (!wrap || !wrap.isConnected || tela() !== 'home') { cxReset(); cxStep = 1; return; }
+    if (!n) { cxStep = 1; fecharCaixa(); return; }   /* tirou tudo do carrinho no caixa */
+    cxLayout();
+    cxFill(0);
+  }
+  window.addEventListener('resize', function () { if (cxOpen) cxLayout(); });
 
   function addItem(id, from) {
     var p = P(id);
@@ -686,6 +1174,7 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
       if (viewEl && sl && viewEl.isConnected && viewEl.scrollLeft !== sl) viewEl.scrollLeft = sl;
       /* a loja sai e volta no redesenho: não deixa a página pular */
       if (wrap && wrap.isConnected && tela() === t0 && Math.abs(window.scrollY - y0) > 1) window.scrollTo(window.scrollX, y0);
+      cxSync();
     } catch (e) { console.warn('vitrine-loja', e); }
     return r;
   };
@@ -693,7 +1182,7 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
     var _sc = saveCart;
     saveCart = function () { var r = _sc.apply(this, arguments); setTimeout(function () { syncCart(); }, 0); return r; };
   }
-  window.addEventListener('storage', function (e) { if (e.key === 'k10-carrinho') setTimeout(syncCart, 0); });
+  window.addEventListener('storage', function (e) { if (e.key === 'k10-carrinho') setTimeout(function () { syncCart(); cxSync(); }, 0); });
   /* caso alguma parte do app desenhe a página sem passar por render() */
   var app = document.getElementById('app');
   if (app && window.MutationObserver) {
