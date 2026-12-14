@@ -1,3 +1,18 @@
+# 14/12/2026 — já no servidor (ramo produtos-balcao-20261214)
+
+- Página de teste: foto `loja-k10-t13*.webp` (4 tamanhos) com 2 Heineken lata 350 ml no meio da fileira das Heineken
+  (porta 3, fileira 3: 2 Heineken 269, 2 Heineken 350, 2 Heineken Zero); `vitrine-loja-teste.js` com a área
+  `heineken-lata-350` e a Spaten ligada pelo id `spaten`. Cópia de antes: `assets/js/vitrine-loja-teste.js.20261214-antes-heineken350.bak`.
+- `catalogo.js`: foto da Original 300 ml (`original-300.png`) e Spaten com `?v=20261214`. Cópia: `catalogo.js.20261214-antes-original300.bak`.
+- Fotos novas em `assets/img/produtos`: bala-freegells, pirulito-bigbig, palheiro-pequeno, palheiro-grande, bolacha-mousse
+  (só autoatendimento), original-300 (.png e .webp) e spaten.webp (lata; cópia do logo antigo em `spaten.webp.20261214-antes.bak`).
+- Banco: catuaba R$ 8,00 ativa (estoque 10); Spaten lata 350 ml R$ 7,00 (36); Heineken lata 350 ml estoque 36 (caixinha = 3);
+  bala, pirulito, palheiros e bolacha Mousse desativados no site (aparecem só no balcão).
+- Envio de arquivos: pelo File Browser da Hostinger (srv811-files), API `/api/resources/...` (o SSH está desligado no plano).
+- Para o site oficial: trocar no `vitrine-loja.js` a FOTO para `loja-k10-t13` (`?v=t13`), as áreas da porta 3 e da geladeira 6
+  pelas do `vitrine-loja-teste.js`, e no `index.html` o preload da foto.
+
+---
 # Teste em andamento (13/12/2026) — geladeira de refrigerantes reorganizada
 
 Só na página de teste https://k10delivery.com.br/teste-vitrine.html (o site oficial não mudou).
