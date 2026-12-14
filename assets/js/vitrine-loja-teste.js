@@ -114,7 +114,7 @@
   function rid(code) {
     if (code.charAt(0) !== '~') return code;
     try {
-      var rx = new RegExp(code.slice(1), 'i'), lista = (DB.products || []).filter(function (p) { return p && rx.test(semAcento(p.name)); });
+      var rx = new RegExp(code.slice(1), 'i'), lista = (DB.products || []).filter(function (p) { return p && p.active !== false && rx.test(semAcento(p.name)); });  /* 14/12: só produto à venda no site (bala, pirulito e palheiro são só do balcão) */
       lista.sort(function (a, b) { return (b.active !== false) - (a.active !== false); });
       return lista[0] ? lista[0].id : null;
     } catch (e) { return null; }
