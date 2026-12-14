@@ -1,9 +1,11 @@
-/* VERSÃO DE TESTE (teste-vitrine.html) · 13/12/2026: geladeira de refrigerantes reorganizada —
+/* VERSÃO DE TESTE (teste-vitrine.html) · 14/12/2026: foto t13 — Heineken lata 350 ml (2) no meio da fileira das Heineken
+   (porta 3, fileira 3: 2 Heineken 269, 2 Heineken 350, 2 Heineken Zero); Spaten cadastrada (id spaten) e ligada na foto.
+   13/12/2026: geladeira de refrigerantes reorganizada —
    fileira 1 linha Coca-Cola (2 L a 600 ml), fileira 2 Fanta, Sukita, Fanta Uva, Sprite, Guaraná e Pepsi,
    fileira 3 águas (Lebrinha 1,5 L e 500 ml, Puríssima), Red Bull, Monster e Mango Loco; fileira 4 só os 6 Mansão
    Maromba (maiores). Latinhas (5ª porta), fileira 1: só Coca, Coca Zero, Fanta Laranja, Fanta Uva e Sprite.
    Latinhas 2ª Guaraná, Del Valle lata, Tônica; 3ª Del Valle 1 L e Kapo; 4ª só Gatorade (Uva, Cool Blue, Morango, Laranja, Limão);
-   5ª Cantina 880 ml e 1,5 L, Catuaba e Vulcano. Foto: loja-k10-t12*.webp. O site oficial continua no vitrine-loja.js.
+   5ª Cantina 880 ml e 1,5 L, Catuaba e Vulcano. Foto: loja-k10-t13*.webp. O site oficial continua no vitrine-loja.js.
 
 /* K10 Delivery · Vitrine da loja na tela inicial (12/12/2026)
    Carregado só no site dos clientes (index.html), depois do app.js e do estoque-zerado.js.
@@ -30,7 +32,7 @@
   if (typeof hero !== 'function' || typeof render !== 'function' || typeof changeCart !== 'function') return;
 
   var W = 2576, H = 1288;
-  var FOTO = 'assets/img/ui/loja-k10-t12';
+  var FOTO = 'assets/img/ui/loja-k10-t13';
   /* [id do produto, x0, y0, x1, y1] em pixels da foto 2576×1288 */
   var SPOTS = [
     ['cx-budweiser',135,505,240,582],['cx-imperio-ultra',245,518,345,582],['cx-brahma',135,618,240,714],['cx-skol',242,618,347,714],
@@ -41,7 +43,7 @@
     ['cabare-ice',424,848,652,927],['kit-budweiser',420,948,496,1027],['kit-heineken',498,948,577,1027],
     ['kit-corona',579,948,652,1027],
     ['original-300',718,493,926,572],['brahma-300',722,603,818,692],['skol-300',820,603,926,692],
-    ['heineken-lata',722,718,821,778],['heineken-zero-lata',823,718,926,778],['petra-lata',823,808,926,888],
+    ['heineken-lata',722,718,786,778],['heineken-lata-350',788,700,853,778],['heineken-zero-lata',855,718,926,778],['petra-lata',823,808,926,888],
     ['itaipava-300',718,918,926,1017],
     ['original-lata',988,518,1093,582],['amstel-lata',1095,518,1202,582],['skol-lata',988,613,1093,687],
     ['brahma-lata',1095,613,1202,687],['amstel-lata',988,713,1093,777],['bud-lata',1095,713,1202,777],
@@ -69,7 +71,7 @@
     ['cup-galinha-caipira',2388,722,2447,802],['cup-galinha-picante',2448,722,2507,802],
     ['camelinho',2112,826,2320,938],['cantina',2321,820,2512,938],['mansao',2248,962,2514,1132],
     /* ainda não cadastrados: "~nome" procura pelo nome do produto; quando for cadastrado, o ponto passa a funcionar sozinho */
-    ['~spaten',722,808,821,888],['~presidente',2226,472,2298,582],['~jamel',2118,966,2242,1132],
+    ['spaten',722,808,821,888],['~presidente',2226,472,2298,582],['~jamel',2118,966,2242,1132],
     ['~bala|jujuba|pirulito',2310,318,2505,432],['~chocolate|bombom|baton',2418,486,2512,582]
   ];
   /* lugares das unidades dentro do cesto (viewBox 400×360). O fundo do cesto vai de
@@ -589,7 +591,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     wrap.innerHTML =
       '<section class="kl" aria-label="Loja K10: escolha os produtos na foto">' +
         '<div class="kl-view"><div class="kl-stage">' +
-          '<img class="kl-bg" src="' + FOTO + '-1600.webp?v=t12" srcset="' + FOTO + '-1000.webp?v=t12 1000w, ' + FOTO + '-1600.webp?v=t12 1600w, ' + FOTO + '.webp?v=t12 2576w, ' + FOTO + '-3840.webp?v=t12 3840w" ' +
+          '<img class="kl-bg" src="' + FOTO + '-1600.webp?v=t13" srcset="' + FOTO + '-1000.webp?v=t13 1000w, ' + FOTO + '-1600.webp?v=t13 1600w, ' + FOTO + '.webp?v=t13 2576w, ' + FOTO + '-3840.webp?v=t13 3840w" ' +
             'sizes="(max-width:760px) 850px, 1170px" width="2576" height="1288" fetchpriority="high" decoding="async" ' +
             'alt="Distribuidora K10 por dentro: geladeiras e prateleiras com cervejas, refrigerantes, águas, energéticos, destilados e conveniência">' +
           '<div class="kl-spots">' + spotsHTML() + '</div>' +
