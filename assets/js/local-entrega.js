@@ -3,7 +3,8 @@
    - Cliente: no pedido com entrega (formulário #checkoutForm, no carrinho ou no caixa das portas) aparece
      "Marque o local exato da entrega": botão "Usar minha localização" (GPS do celular), botão "Achar meu endereço"
      e um mapa gratuito (OpenStreetMap + Leaflet) com um pino para arrastar até o portão.
-     O ponto vai junto no pedido: customer.lat, customer.lng, customer.geo (gps | endereco | mapa) e customer.geoPrec (m).
+     O ponto vai junto no pedido: customer.lat, customer.lng, customer.geo (gps | mapa) e customer.geoPrec (m).
+     O ponto achado só pelo endereço é aproximado: ele só vai no pedido depois que o cliente confirma (arrasta o pino ou usa o GPS).
      Sem ponto marcado o pedido segue normal, só com o endereço escrito.
    - Entregador (Portal da Equipe): a rota "Google Maps" e o "Waze" vão direto para o ponto marcado (lat,lng),
      com o aviso "Ponto exato marcado pelo cliente no mapa". Sem ponto, continua usando o endereço escrito.
@@ -56,7 +57,7 @@
   var venda0 = sell;
   sell = function (o) {
     try {
-      if (o && o.origin === 'site' && o.delivery === 'entrega' && o.customer && G && (nesta || G.end === endDe(o.customer))) {
+      if (o && o.origin === 'site' && o.delivery === 'entrega' && o.customer && G && G.fonte !== 'endereco' && (nesta || G.end === endDe(o.customer))) {
         o.customer.lat = Number(G.lat).toFixed(6);
         o.customer.lng = Number(G.lng).toFixed(6);
         o.customer.geo = G.fonte || 'mapa';
@@ -123,6 +124,7 @@
   }
   function okMsg() {
     if (!G) return;
+    if (G.fonte === 'endereco') { status('Achei a rua. Arraste o pino até o seu portão (ou toque no ponto certo) para confirmar.', 'av'); return; }
     if (G.fonte === 'gps' && G.prec > 60) status('Localização aproximada (cerca de ' + Math.round(G.prec) + ' m). Arraste o pino até o seu portão.', 'av');
     else status('✅ Local marcado. Se precisar, arraste o pino até o portão certo.', 'ok');
   }
@@ -159,8 +161,7 @@
           if (!auto) status('Não achei esse endereço no mapa. Use "Usar minha localização" ou arraste o pino até o seu portão.', 'av');
           return;
         }
-        marcar(la, ln, 'endereco', null, 17);
-        status('Achei a rua. Agora arraste o pino até o seu portão exato.', 'av');
+        marcar(la, ln, 'endereco', null, 17); okMsg();
       })
       .catch(function () { if (btn) btn.disabled = false; if (!auto) status('Não consegui buscar o endereço agora. Arraste o pino até o seu portão.', 'av'); });
   }
