@@ -1,5 +1,6 @@
 /* VERSÃO DE TESTE (teste-vitrine.html) · 14/12/2026: foto t13 — Heineken lata 350 ml (2) no meio da fileira das Heineken
-   (porta 3, fileira 3: 2 Heineken 269, 2 Heineken 350, 2 Heineken Zero); Spaten cadastrada (id spaten) e ligada na foto.
+   (porta 3, fileira 3: 2 Heineken 269, 2 Heineken 350, 2 Heineken Zero); Spaten cadastrada (id spaten) e ligada na foto. Salgadinhos: os 3 primeiros pacotes (Batata Ondulada) são a
+   Batata Keleek e os 6 seguintes o Keleek. Catálogo: em "Todos" os subgrupos seguem na mesma grade (sem linha vazia).
    13/12/2026: geladeira de refrigerantes reorganizada —
    fileira 1 linha Coca-Cola (2 L a 600 ml), fileira 2 Fanta, Sukita, Fanta Uva, Sprite, Guaraná e Pepsi,
    fileira 3 águas (Lebrinha 1,5 L e 500 ml, Puríssima), Red Bull, Monster e Mango Loco; fileira 4 só os 6 Mansão
@@ -66,7 +67,7 @@
     ['red-label',1662,110,1762,252],['red-label',1872,110,1968,252],['red-label',2058,110,2122,252],
     ['redbull',2123,182,2152,252],['red-label',2252,110,2342,252],['monster',2412,122,2528,252],
     ['kislla-tradicional',2122,295,2212,432],['kislla-red-fruits',2214,295,2302,432],['cantina',2110,472,2224,582],
-    ['batata-keleek',2114,612,2212,700],['keleek',2213,612,2522,700],['lamen-galinha-caipira',2120,722,2225,802],
+    ['batata-keleek',2114,612,2254,700],['keleek',2256,612,2522,700],['lamen-galinha-caipira',2120,722,2225,802],
     ['lamen-carne',2227,722,2325,802],['cup-carne-defumada',2328,722,2387,802],
     ['cup-galinha-caipira',2388,722,2447,802],['cup-galinha-picante',2448,722,2507,802],
     ['camelinho',2112,826,2320,938],['cantina',2321,820,2512,938],['mansao',2248,962,2514,1132],
@@ -1495,4 +1496,36 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
   /* primeira tela: o app já desenhou antes deste arquivo carregar */
   try { render(); } catch (e) { console.warn('vitrine-loja', e); }
   window.addEventListener('resize', function () { hideTip(); setas(); });
+})();
+
+/* 14/12/2026 · Catálogo: em "Todos", os subgrupos (ex.: Latão 473 ml e Latinhas 269 ml nas Caixinhas) seguem na
+   mesma grade, um atrás do outro, sem deixar o resto da linha vazio. O nome do subgrupo vai no alto de cada cartão
+   (no lugar do nome da categoria) e os botões de subgrupo continuam em cima para filtrar. */
+(function () {
+  'use strict';
+  if (typeof catalog !== 'function' || window.__k10SubJunto) return;
+  window.__k10SubJunto = 1;
+  var antes = catalog;
+  catalog = function () {
+    var h = antes.apply(this, arguments);
+    try {
+      if (typeof subcat !== 'undefined' && subcat !== 'Todos') return h;
+      if (h.indexOf('sub-sec') < 0) return h;
+      var doc = document.createElement('div'); doc.innerHTML = h;
+      var secs = doc.querySelectorAll('.sub-sec'); if (secs.length < 2) return h;
+      var grade = document.createElement('div'); grade.className = 'products sub-junto';
+      for (var i = 0; i < secs.length; i++) {
+        var t = secs[i].querySelector('.sub-h'), nome = t && t.firstChild ? String(t.firstChild.textContent || '').trim() : '';
+        var cards = secs[i].querySelectorAll('.product-card');
+        for (var j = 0; j < cards.length; j++) {
+          var sm = cards[j].querySelector('.product-content > small');
+          if (sm && nome) sm.textContent = nome;
+          grade.appendChild(cards[j]);
+        }
+      }
+      secs[0].parentNode.insertBefore(grade, secs[0]);
+      for (var k = 0; k < secs.length; k++) secs[k].parentNode.removeChild(secs[k]);
+      return doc.innerHTML;
+    } catch (e) { return h; }
+  };
 })();
