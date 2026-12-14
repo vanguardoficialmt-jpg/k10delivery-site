@@ -310,6 +310,16 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
   font:800 13.5px/1 Inter,system-ui,sans-serif;padding:9px 13px;box-shadow:0 8px 20px rgba(0,0,0,.45);cursor:pointer}
 .kl.k3d.virado .kl-mini .kl-mn{font-weight:800;background:#fff;color:#e3131b;border-radius:999px;min-width:22px;height:22px;line-height:22px;text-align:center;padding:0 5px}
 .kl.k3d.virado .kl-panel{left:auto;right:14px;bottom:64px;top:auto}
+.kl-piso,.kl-teto{display:none}
+.kl.k3d .kl-piso,.kl.k3d .kl-teto{display:block;position:absolute;left:50%;top:50%;width:var(--kw,1170px);height:var(--kw,1170px);
+  margin:calc(var(--kw,1170px) / -2) 0 0 calc(var(--kw,1170px) / -2);backface-visibility:hidden;-webkit-backface-visibility:hidden;pointer-events:none}
+.kl.k3d .kl-piso{transform:translateY(var(--kh2,292px)) rotateX(90deg);background-color:#d7ae98;
+  background-image:radial-gradient(ellipse 60% 60% at 50% 50%,rgba(255,236,220,.35),transparent 70%),
+    linear-gradient(rgba(96,58,44,.34) 2px,transparent 2px),linear-gradient(90deg,rgba(96,58,44,.34) 2px,transparent 2px);
+  background-size:100% 100%,calc(var(--kw,1170px) / 9) calc(var(--kw,1170px) / 9),calc(var(--kw,1170px) / 9) calc(var(--kw,1170px) / 9)}
+.kl.k3d .kl-teto{transform:translateY(calc(-1 * var(--kh2,292px))) rotateX(-90deg);background:#171112;
+  background-image:linear-gradient(90deg,transparent 49.6%,rgba(255,170,90,.18) 49.8%,rgba(255,170,90,.18) 50.2%,transparent 50.4%)}
+.kl.k3d.plano .kl-piso,.kl.k3d.plano .kl-teto{visibility:hidden}
 @media (prefers-reduced-motion:reduce){.kl-u.novo,.kl-cart.bump,.kl-panel,.kl-cta-vazio,.kl.kl-mostra .kl-spot{animation:none}.kl-sheet{transition:none}}
 `;
   var MOB = `
@@ -644,7 +654,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     wrap.id = 'k10LojaWrap';
     wrap.innerHTML =
       '<div class="kl-trilho"><section class="kl" aria-label="Loja K10: escolha os produtos na foto">' +
-        '<div class="kl-view"><div class="kl-cam"><div class="kl-stage kl-frente">' +
+        '<div class="kl-view"><div class="kl-cam"><div class="kl-piso" aria-hidden="true"></div><div class="kl-teto" aria-hidden="true"></div><div class="kl-stage kl-frente">' +
           '<img class="kl-bg" src="' + FOTO + '-1600.webp?v=t15" srcset="' + FOTO + '-1000.webp?v=t15 1000w, ' + FOTO + '-1600.webp?v=t15 1600w, ' + FOTO + '.webp?v=t15 2576w, ' + FOTO + '-3840.webp?v=t15 3840w" ' +
             'sizes="(max-width:760px) 850px, 1170px" width="2576" height="1288" fetchpriority="high" decoding="async" ' +
             'alt="Distribuidora K10 por dentro: geladeiras e prateleiras com cervejas, refrigerantes, águas, energéticos, destilados e conveniência">' +
@@ -1504,10 +1514,22 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     catch (e) { return false; }
   }
   function giroPx() { return Math.round(Math.max(420, window.innerHeight * GIRO)); }
-  function camEls() { return { cam: wrap.querySelector('.kl-cam'), fr: wrap.querySelector('.kl-frente'), dr: wrap.querySelector('.kl-dir'), tr: wrap.querySelector('.kl-trilho') }; }
+  function camEls() { return { cam: wrap.querySelector('.kl-cam'), fr: wrap.querySelector('.kl-frente'), dr: wrap.querySelector('.kl-dir'), tr: wrap.querySelector('.kl-trilho'),
+    pi: wrap.querySelector('.kl-piso'), te: wrap.querySelector('.kl-teto') }; }
+  /* recorta um quadrado (lado 2d, centro 0,0) pelo semiplano a·u + b·v > n e devolve o polygon() em px do canto */
+  function corte(d, a, b, n) {
+    var q = [[-d, -d], [d, -d], [d, d], [-d, d]], out = [];
+    for (var i = 0; i < 4; i++) {
+      var p = q[i], r = q[(i + 1) % 4], fp = a * p[0] + b * p[1] - n, fr = a * r[0] + b * r[1] - n;
+      if (fp > 0) out.push(p);
+      if ((fp > 0) !== (fr > 0)) { var t = fp / (fp - fr); out.push([p[0] + (r[0] - p[0]) * t, p[1] + (r[1] - p[1]) * t]); }
+    }
+    if (out.length < 3) return null;
+    return 'polygon(' + out.map(function (p) { return (p[0] + d).toFixed(1) + 'px ' + (p[1] + d).toFixed(1) + 'px'; }).join(',') + ')';
+  }
   function limpaCam() {
     var e = camEls();
-    [e.cam, e.fr, e.dr].forEach(function (x) { if (x) { x.style.transform = ''; x.style.clipPath = ''; x.style.visibility = ''; } });
+    [e.cam, e.fr, e.dr, e.pi, e.te].forEach(function (x) { if (x) { x.style.transform = ''; x.style.clipPath = ''; x.style.visibility = ''; } });
     if (e.tr) e.tr.style.height = '';
     sec.classList.remove('plano', 'virando', 'virado');
     ultimoAng = -1;
@@ -1521,6 +1543,8 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     if (hd) { var cs = getComputedStyle(hd); if (cs.position === 'sticky' || cs.position === 'fixed') topo = hd.offsetHeight; }
     sec.style.setProperty('--kl-top', Math.round(topo + 8) + 'px');
     sec.style.setProperty('--kp', Math.round(viewEl.clientWidth / 2) + 'px');
+    sec.style.setProperty('--kw', Math.round(viewEl.clientWidth) + 'px');
+    sec.style.setProperty('--kh2', Math.round(viewEl.clientHeight / 2) + 'px');
     camEls().tr.style.height = Math.round(sec.offsetHeight + giroPx()) + 'px';
     if (!roCam && window.ResizeObserver) { roCam = new ResizeObserver(function () { camLiga(); }); roCam.observe(sec); }
     ultimoAng = -1; camFrame();
@@ -1554,6 +1578,10 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     var cr = co > 1e-4 ? Math.max(0, Math.min(W, W / 2 - (d * si - n) / co)) : 0;   /* parede da direita: aparece onde u < (d·sen − n)/cos */
     e.dr.style.clipPath = cr > 0.5 ? 'inset(0px ' + cr.toFixed(1) + 'px 0px 0px)' : '';
     e.dr.style.visibility = cr >= W - 1 ? 'hidden' : '';
+    /* chão e teto entre as paredes: só a parte na frente da câmera */
+    var cp = corte(d, si, -co, n), ct = corte(d, si, co, n);
+    if (e.pi) { e.pi.style.clipPath = cp || ''; e.pi.style.visibility = cp ? '' : 'hidden'; }
+    if (e.te) { e.te.style.clipPath = ct || ''; e.te.style.visibility = ct ? '' : 'hidden'; }
   }
   function camAgenda() { if (k3d && !rafCam) rafCam = requestAnimationFrame(camFrame); }
   window.addEventListener('scroll', camAgenda, { passive: true });
