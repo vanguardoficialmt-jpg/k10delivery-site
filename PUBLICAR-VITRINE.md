@@ -1,3 +1,12 @@
+# 14/12/2026 (manhã) — seda
+
+- Banco: `seda` (Seda caixinha, livreto Zomo Mini Black 50 folhas) R$ 7,00 no site, K10 e K11; `seda-unidade` (1 folha) R$ 1,00,
+  desativada no site (só autoatendimento). Ligadas em `k10_embalagens`: 50 unidades = 1 caixinha. Estoque ainda em branco
+  (no site a caixinha só aparece depois de lançar o estoque K10).
+- Fotos em `assets/img/produtos`: seda.webp/.png e seda-unidade.webp/.png; `catalogo.js` com as duas no ASSETS
+  (cópia: `catalogo.js.20261214-antes-seda.bak`); `index.html` com `catalogo.js?v=20261214seda` (cópia: `index.html.20261214-antes-seda.bak`).
+
+---
 # 14/12/2026 — já no servidor (ramo produtos-balcao-20261214)
 
 - Página de teste: foto `loja-k10-t13*.webp` (4 tamanhos) com 2 Heineken lata 350 ml no meio da fileira das Heineken
