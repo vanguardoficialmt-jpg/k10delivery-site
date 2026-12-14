@@ -11,7 +11,7 @@
 (function () {
   'use strict';
   var STAFF = (window.K10_MODE || document.documentElement.getAttribute('data-k10-mode') || 'cliente') === 'equipe';
-  var CDN = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/';
+  var CDN = 'assets/js/vendor/leaflet/';   /* Leaflet 1.9.4 hospedado no próprio site (a trava de segurança não deixa carregar de fora) */
   var CUIABA = [-15.6014, -56.0979];
   var KEY = 'k10-local-entrega';
 
@@ -72,8 +72,8 @@
     if (window.L && window.L.map) return Promise.resolve(window.L);
     if (carregando) return carregando;
     carregando = new Promise(function (ok, erro) {
-      var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = CDN + 'leaflet.min.css'; document.head.appendChild(css);
-      var js = document.createElement('script'); js.src = CDN + 'leaflet.min.js'; js.async = true;
+      var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = CDN + 'leaflet.css?v=1.9.4'; document.head.appendChild(css);
+      var js = document.createElement('script'); js.src = CDN + 'leaflet.js?v=1.9.4'; js.async = true;
       js.onload = function () { window.L ? ok(window.L) : erro(new Error('mapa')); };
       js.onerror = function () { carregando = null; erro(new Error('mapa')); };
       document.head.appendChild(js);
