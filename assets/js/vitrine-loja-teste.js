@@ -77,6 +77,23 @@
     ['spaten',722,808,821,888],['~presidente',2226,472,2298,582],['~jamel',2118,966,2242,1132],
     ['~bala|jujuba|pirulito',2310,318,2505,432],['~chocolate|bombom|baton',2418,486,2512,582]
   ];
+  /* PAREDE DA DIREITA (14/12/2026): foto assets/img/ui/parede-dir-v1*.webp (mesmo tamanho da foto da loja, 2576×1288).
+     [id, x0, y0, x1, y1, 1] — o 1 no fim diz que o ponto é da parede da direita. */
+  var FOTO2 = 'assets/img/ui/parede-dir-v1';
+  var SPOTS2 = [
+    ['ess-zomo-strong-mint',1009,409,1079,511,1],['ess-ziggy-menta',1104,409,1184,511,1],['ess-ziggy-melancia',1208,409,1285,511,1],
+    ['ess-ziggy-uva',1308,409,1388,511,1],['ess-zomo-alphis',1412,409,1492,511,1],['camelinho',1015,539,1068,655,1],['catuaba',1016,680,1068,793,1],
+    ['carvao-narguile',1004,833,1077,927,1],['carvao-narguile',1001,948,1077,1012,1],['rothmans-silver',1095,544,1141,651,1],
+    ['rothmans-red',1143,544,1189,651,1],['ny-azul',1191,544,1237,651,1],['palheiro-santropez',1239,544,1287,651,1],['rothmans-blue',1305,544,1352,651,1],
+    ['rothmans-azul',1353,544,1400,651,1],['marlboro-gold',1401,544,1448,651,1],['marlboro-melancia',1450,544,1497,651,1],['carlton',1095,674,1141,783,1],
+    ['marlboro-blue',1143,674,1189,783,1],['marlboro-red',1191,674,1237,783,1],['lucky-double',1239,674,1287,783,1],['kent-blue',1353,674,1400,783,1],
+    ['kent-prata',1401,674,1448,783,1],['kent-red',1450,674,1497,783,1],['prudence',1532,551,1595,653,1],['prudence-uva',1534,692,1596,799,1],
+    ['prudence-morango',1530,824,1595,929,1],['seda',1520,971,1605,1037,1],['papel-aluminio',1514,1062,1605,1142,1],['halls',1099,833,1289,890,1],
+    ['halls',1305,833,1498,890,1],['trident',1099,934,1289,1000,1],['trident',1304,934,1365,1000,1],['ess-adalya-love66',1010,1030,1089,1142,1],
+    ['ess-ziggy-banana',1111,1030,1189,1142,1],['ess-ziggy-goiaba',1210,1030,1292,1142,1],['ess-ziggy-yogurt',1313,1030,1392,1142,1],
+    ['ess-ziggy-fruti',1415,1030,1497,1142,1]
+  ];
+  SPOTS2.forEach(function (s) { SPOTS.push(s); });
   /* lugares das unidades dentro do cesto (viewBox 400×360). O fundo do cesto vai de
      (72..300, y 232) na frente até (112..338, y 206) atrás. [centro x, base y, escala, camada, x mín, x máx] */
   function fileira(t, cent, esc, cam) {
@@ -269,6 +286,30 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
 .kl-chip.at{border-color:#e3131b;box-shadow:0 0 0 2px rgba(227,19,27,.18)}
 .kl-chip img{width:44px;height:44px;object-fit:contain}
 .kl-chip i{font-style:normal;font-size:10.5px;line-height:1.15;text-align:center;max-height:2.3em;overflow:hidden}
+.kl-trilho{position:relative}
+.kl-cam{position:relative}
+.kl-vira{display:none}
+.kl.k3d{position:sticky;top:var(--kl-top,92px)}
+.kl.k3d .kl-view{aspect-ratio:2576/1288;perspective:var(--kp,585px);perspective-origin:50% 50%}
+.kl.k3d .kl-cam{position:absolute;inset:0;transform-style:preserve-3d;will-change:transform}
+.kl.k3d .kl-stage{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.kl.k3d .kl-frente{transform:translateZ(calc(-1 * var(--kp,585px)))}
+.kl.k3d .kl-dir{transform:rotateY(-90deg) translateZ(calc(-1 * var(--kp,585px)))}
+.kl.k3d.plano .kl-cam,.kl.k3d.plano .kl-frente{transform:none!important;clip-path:none!important}
+.kl.k3d.plano .kl-dir{visibility:hidden}
+.kl.k3d .kl-vira{display:flex;flex-direction:column;align-items:center;gap:1px;position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:4;pointer-events:none;
+  background:rgba(8,10,22,.72);color:#fff;font:600 12.5px/1.2 Inter,system-ui,sans-serif;padding:8px 14px 5px;border-radius:14px;border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(6px);transition:opacity .35s}
+.kl.k3d .kl-vira i{font-style:normal;font-size:17px;line-height:1;animation:klVira 1.4s ease-in-out infinite}
+@keyframes klVira{50%{transform:translateY(4px)}}
+.kl.k3d.virando .kl-vira,.kl.k3d.virado .kl-vira{opacity:0}
+.kl.k3d.virando .kl-hint,.kl.k3d.virado .kl-hint{opacity:0}
+.kl.k3d::after{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;border-radius:inherit;
+  background:radial-gradient(ellipse 75% 70% at 50% 50%,transparent 58%,rgba(0,0,0,.38));opacity:0;transition:opacity .25s}
+.kl.k3d.virando::after{opacity:1}
+.kl.k3d.virado .kl-mini{display:flex;align-items:center;gap:7px;position:absolute;right:14px;bottom:14px;z-index:7;border:2px solid #fff;border-radius:999px;background:#e3131b;color:#fff;
+  font:800 13.5px/1 Inter,system-ui,sans-serif;padding:9px 13px;box-shadow:0 8px 20px rgba(0,0,0,.45);cursor:pointer}
+.kl.k3d.virado .kl-mini .kl-mn{font-weight:800;background:#fff;color:#e3131b;border-radius:999px;min-width:22px;height:22px;line-height:22px;text-align:center;padding:0 5px}
+.kl.k3d.virado .kl-panel{left:auto;right:14px;bottom:64px;top:auto}
 @media (prefers-reduced-motion:reduce){.kl-u.novo,.kl-cart.bump,.kl-panel,.kl-cta-vazio,.kl.kl-mostra .kl-spot{animation:none}.kl-sheet{transition:none}}
 `;
   var MOB = `
@@ -276,7 +317,8 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
   .kl{border-radius:18px}
   .kl-view{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;overscroll-behavior-x:contain}
   .kl-view::-webkit-scrollbar{display:none}
-  .kl-stage{height:var(--kh);width:calc(var(--kh) * 2);aspect-ratio:auto}
+  .kl-stage{height:var(--kh);width:calc(var(--kh) * 2);aspect-ratio:auto;flex:0 0 auto}
+  .kl-cam{display:flex;width:max-content}
   .kl-hint{top:12px;left:12px;transform:none;font-size:12.5px;padding:8px 12px}
   .kl-mini{display:flex;align-items:center;gap:7px;position:absolute;right:10px;bottom:10px;z-index:7;border:2px solid #fff;border-radius:999px;background:#e3131b;color:#fff;font:800 13.5px/1 Inter,system-ui,sans-serif;padding:9px 13px;box-shadow:0 8px 20px rgba(0,0,0,.45);cursor:pointer;-webkit-tap-highlight-color:transparent}
   .kl-mini .kl-mn{font-weight:800;background:#fff;color:#e3131b;border-radius:999px;min-width:22px;height:22px;line-height:22px;text-align:center;padding:0 5px}
@@ -579,37 +621,47 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
   var lastSig = '', lastUnits = 0, prevCount = -1;
 
   function pct(n, d) { return (n / d * 100).toFixed(3) + '%'; }
-  function spotsHTML() {
-    IDS = SPOTS.map(function (s) { return rid(s[0]); });
+  function spotsHTML(face) {
+    face = face || 0;
+    if (!face) IDS = SPOTS.map(function (s) { return rid(s[0]); });
     return SPOTS.map(function (s, i) {
+      if ((s[5] || 0) !== face) return '';
       var p = P(IDS[i]);
       if (!p) return '';
       return '<button type="button" class="kl-spot" data-kl-i="' + i + '" data-id="' + e_(IDS[i]) + '" style="left:' + pct(s[1], W) + ';top:' + pct(s[2], H) +
         ';width:' + pct(s[3] - s[1], W) + ';height:' + pct(s[4] - s[2], H) + '" aria-label="' + e_(p.name) + ', ' + e_(R$(preco(p))) + '"></button>';
     }).join('');
   }
+  function parede2() {
+    return '<div class="kl-stage kl-dir">' +
+      '<img class="kl-bg" src="' + FOTO2 + '-1600.webp?v=1" srcset="' + FOTO2 + '-1000.webp?v=1 1000w, ' + FOTO2 + '-1600.webp?v=1 1600w, ' + FOTO2 + '.webp?v=1 2576w, ' + FOTO2 + '-3840.webp?v=1 3840w" ' +
+        'sizes="(max-width:760px) 850px, 1170px" width="2576" height="1288" decoding="async" ' +
+        'alt="Parede da direita da K10: tabacaria, balas, chicletes e preservativos">' +
+      '<div class="kl-spots">' + spotsHTML(1) + '</div></div>';
+  }
   function build() {
     wrap = document.createElement('div');
     wrap.id = 'k10LojaWrap';
     wrap.innerHTML =
-      '<section class="kl" aria-label="Loja K10: escolha os produtos na foto">' +
-        '<div class="kl-view"><div class="kl-stage">' +
+      '<div class="kl-trilho"><section class="kl" aria-label="Loja K10: escolha os produtos na foto">' +
+        '<div class="kl-view"><div class="kl-cam"><div class="kl-stage kl-frente">' +
           '<img class="kl-bg" src="' + FOTO + '-1600.webp?v=t15" srcset="' + FOTO + '-1000.webp?v=t15 1000w, ' + FOTO + '-1600.webp?v=t15 1600w, ' + FOTO + '.webp?v=t15 2576w, ' + FOTO + '-3840.webp?v=t15 3840w" ' +
             'sizes="(max-width:760px) 850px, 1170px" width="2576" height="1288" fetchpriority="high" decoding="async" ' +
             'alt="Distribuidora K10 por dentro: geladeiras e prateleiras com cervejas, refrigerantes, águas, energéticos, destilados e conveniência">' +
-          '<div class="kl-spots">' + spotsHTML() + '</div>' +
+          '<div class="kl-spots">' + spotsHTML(0) + '</div>' +
           '<button type="button" class="kl-cart" aria-label="Carrinho">' +
             '<span class="kl-sombra"></span>' + FUNDO + '<div class="kl-load"></div>' + FRENTE +
             '<span class="kl-badge" hidden>0</span><span class="kl-pill">🛒 Carrinho vazio</span>' +
           '</button>' +
-        '</div></div>' +
+        '</div>' + parede2() + '</div></div>' +
         '<div class="kl-hint">' + (estreito() ? '👆 Toque no produto · arraste para ver a loja' : '🖱️ Passe o mouse nos produtos · clique para pôr no carrinho') + '</div>' +
         '<button type="button" class="kl-seta e" aria-label="Ver a parte da esquerda da loja" disabled>‹</button>' +
         '<button type="button" class="kl-seta d" aria-label="Ver a parte da direita da loja">›</button>' +
         '<button type="button" class="kl-mini" aria-label="Abrir o carrinho">🛒 <b class="kl-mn">0</b><span class="kl-mt">Carrinho</span></button>' +
         '<div class="kl-tip" role="tooltip" hidden></div>' +
         '<div class="kl-panel" role="dialog" aria-label="Seu carrinho" hidden></div>' +
-      '</section>' +
+        '<div class="kl-vira" aria-hidden="true"><span>Role para ver a parede da direita</span><i>⌄</i></div>' +
+      '</section></div>' +
       '<div class="kl-cta"><button type="button" class="kl-cta-btn">Compre fácil aqui</button><small>🛵 Entrega e retirada 🏪</small>' +
         '<div class="kl-cta-vazio" role="status" aria-live="polite" hidden></div></div>';
     sec = wrap.querySelector('.kl');
@@ -665,7 +717,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
         else addItem(sp.dataset.id, sp);
         return;
       }
-      if (ev.target.closest('.kl-mini')) { ev.preventDefault(); ev.stopPropagation(); openCartSheet(); return; }
+      if (ev.target.closest('.kl-mini')) { ev.preventDefault(); ev.stopPropagation(); if (sec.classList.contains('k3d')) togglePanel(); else openCartSheet(); return; }
       if (ev.target.closest('.kl-cart')) {
         ev.preventDefault(); ev.stopPropagation();
         if (estreito() || lastType === 'touch' || lastType === 'pen') openCartSheet(); else togglePanel();
@@ -716,6 +768,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     if (sl && viewEl.scrollLeft !== sl) viewEl.scrollLeft = sl;
     syncCart();
     setas();
+    camLiga();
     return true;
   }
 
@@ -770,8 +823,9 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
   var MOVEIS = [[100,380],[400,680],[700,945],[970,1225],[1245,1495],[1515,1775],[2095,2540]];
   function movel(x, y) { if (y < 270) return -1; for (var k = 0; k < MOVEIS.length; k++) if (x >= MOVEIS[k][0] && x <= MOVEIS[k][1]) return k; return -2; }
   function vizinhos(i) {
-    var s = SPOTS[i], cy = (s[2] + s[4]) / 2, cx = (s[1] + s[3]) / 2, m = movel(cx, cy), vistos = {}, out = [];
+    var s = SPOTS[i], cy = (s[2] + s[4]) / 2, cx = (s[1] + s[3]) / 2, m = s[5] ? -2 : movel(cx, cy), vistos = {}, out = [];
     SPOTS.forEach(function (o, j) {
+      if ((o[5] || 0) !== (s[5] || 0)) return;
       var oy = (o[2] + o[4]) / 2, ox = (o[1] + o[3]) / 2, oid = IDS[j];
       var junto = m >= 0 ? movel(ox, oy) === m : Math.abs(ox - cx) < 420;
       if (junto && Math.abs(oy - cy) < 45 && oid && !vistos[oid] && P(oid)) { vistos[oid] = 1; out.push([oid, j, ox]); }
@@ -1417,7 +1471,8 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
   function fly(from, id) {
     if (RM || !from || !cartBtn || !from.getBoundingClientRect) return;
     var alvo = cartBtn, t = cartBtn.getBoundingClientRect();
-    if (estreito() && mini && viewEl) {   /* no celular o carrinho pode estar fora da tela: vai para o botão do canto */
+    if (sec && sec.classList.contains('virado') && mini) { alvo = mini; t = mini.getBoundingClientRect(); }
+    else if (estreito() && mini && viewEl) {   /* no celular o carrinho pode estar fora da tela: vai para o botão do canto */
       var v = viewEl.getBoundingClientRect();
       if (t.left + t.width * 0.5 < v.left || t.left + t.width * 0.5 > v.right) { alvo = mini; t = mini.getBoundingClientRect(); }
     }
@@ -1437,6 +1492,81 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     ], { duration: 620, easing: 'cubic-bezier(.35,.1,.3,1)' });
     a.onfinish = a.oncancel = function () { im.remove(); };
   }
+
+
+  /* ---------- câmera 3D (14/12/2026): no computador, ao rolar a página a loja fica parada na tela e a câmera
+     vira para a parede da direita (tabacaria, balas, chicletes). Passar o mouse mostra o produto; 1 clique põe no
+     carrinho. No celular as duas paredes ficam lado a lado e é só arrastar. Com "reduzir movimento" do sistema,
+     as duas ficam uma embaixo da outra. ---------- */
+  var GIRO = 0.9, ANG_MAX = 90, k3d = false, rafCam = 0, ultimoAng = -1, roCam = null;
+  function pode3d() {
+    try { return !estreito() && !RM && CSS.supports('transform-style', 'preserve-3d') && CSS.supports('clip-path', 'inset(0px 0px 0px 1px)'); }
+    catch (e) { return false; }
+  }
+  function giroPx() { return Math.round(Math.max(420, window.innerHeight * GIRO)); }
+  function camEls() { return { cam: wrap.querySelector('.kl-cam'), fr: wrap.querySelector('.kl-frente'), dr: wrap.querySelector('.kl-dir'), tr: wrap.querySelector('.kl-trilho') }; }
+  function limpaCam() {
+    var e = camEls();
+    [e.cam, e.fr, e.dr].forEach(function (x) { if (x) { x.style.transform = ''; x.style.clipPath = ''; x.style.visibility = ''; } });
+    if (e.tr) e.tr.style.height = '';
+    sec.classList.remove('plano', 'virando', 'virado');
+    ultimoAng = -1;
+  }
+  function camLiga() {
+    if (!wrap || !sec || !viewEl) return;
+    var on = pode3d();
+    if (on !== k3d) { k3d = on; sec.classList.toggle('k3d', on); if (!on) limpaCam(); }
+    if (!on) return;
+    var hd = document.querySelector('header.top'), topo = 0;
+    if (hd) { var cs = getComputedStyle(hd); if (cs.position === 'sticky' || cs.position === 'fixed') topo = hd.offsetHeight; }
+    sec.style.setProperty('--kl-top', Math.round(topo + 8) + 'px');
+    sec.style.setProperty('--kp', Math.round(viewEl.clientWidth / 2) + 'px');
+    camEls().tr.style.height = Math.round(sec.offsetHeight + giroPx()) + 'px';
+    if (!roCam && window.ResizeObserver) { roCam = new ResizeObserver(function () { camLiga(); }); roCam.observe(sec); }
+    ultimoAng = -1; camFrame();
+  }
+  function progresso() {
+    var tr = camEls().tr; if (!tr) return 0;
+    var topo = parseFloat(sec.style.getPropertyValue('--kl-top')) || 0;
+    return Math.max(0, Math.min(1, (topo - tr.getBoundingClientRect().top) / giroPx()));
+  }
+  function suave(t) { return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+  function camFrame() {
+    rafCam = 0;
+    if (!k3d || !wrap || !wrap.isConnected) return;
+    var ang = cxOpen ? 0 : ANG_MAX * suave(progresso());
+    if (Math.abs(ang - ultimoAng) < 0.03) return;
+    var antes = ultimoAng; ultimoAng = ang;
+    var e = camEls(), W = viewEl.clientWidth, d = W / 2, n = 4;
+    sec.classList.toggle('plano', ang < 0.05);
+    sec.classList.toggle('virando', ang >= 0.05 && ang < 62);
+    sec.classList.toggle('virado', ang >= 62);
+    if (ang < 0.05) { e.cam.style.transform = ''; e.fr.style.clipPath = ''; e.fr.style.visibility = ''; e.dr.style.clipPath = ''; return; }
+    if (antes >= 0 && Math.abs(ang - antes) > 0.4) hideTip();
+    if (panelOpen && ang > 5 && ang < 62) closePanel();
+    var t = ang * Math.PI / 180, si = Math.sin(t), co = Math.cos(t);
+    e.cam.style.transform = 'translateZ(' + d.toFixed(1) + 'px) rotateY(' + ang.toFixed(3) + 'deg)';
+    /* o que fica atrás da câmera é cortado (senão o navegador desenha esticado) */
+    var xlim = (n - d * co) / si;                                  /* parede da frente: aparece onde x > xlim */
+    var cl = Math.max(0, Math.min(W, xlim + W / 2));
+    e.fr.style.clipPath = cl > 0.5 ? 'inset(0px 0px 0px ' + cl.toFixed(1) + 'px)' : '';
+    e.fr.style.visibility = cl >= W - 1 ? 'hidden' : '';
+    var cr = co > 1e-4 ? Math.max(0, Math.min(W, W / 2 - (d * si - n) / co)) : 0;   /* parede da direita: aparece onde u < (d·sen − n)/cos */
+    e.dr.style.clipPath = cr > 0.5 ? 'inset(0px ' + cr.toFixed(1) + 'px 0px 0px)' : '';
+    e.dr.style.visibility = cr >= W - 1 ? 'hidden' : '';
+  }
+  function camAgenda() { if (k3d && !rafCam) rafCam = requestAnimationFrame(camFrame); }
+  window.addEventListener('scroll', camAgenda, { passive: true });
+  window.addEventListener('resize', function () { camLiga(); });
+  if (NARROW.addEventListener) NARROW.addEventListener('change', function () { camLiga(); });
+  /* com o caixa aberto a câmera volta para a frente (o caixa fica nas portas das geladeiras) */
+  var _abrirCx = abrirCaixa, _fecharCx = fecharCaixa;
+  abrirCaixa = function () {
+    if (k3d && progresso() > 0) { var tr = camEls().tr, topo = parseFloat(sec.style.getPropertyValue('--kl-top')) || 0;
+      window.scrollTo({ top: window.scrollY + tr.getBoundingClientRect().top - topo, behavior: 'auto' }); }
+    var r = _abrirCx.apply(this, arguments); ultimoAng = -1; camAgenda(); return r;
+  };
+  fecharCaixa = function () { var r = _fecharCx.apply(this, arguments); ultimoAng = -1; camAgenda(); return r; };
 
   /* ---------- liga no app ---------- */
   var _render = render;
