@@ -1,3 +1,13 @@
+# 14/12/2026 (06h) — página de teste com foto t14
+
+- `loja-k10-t14*.webp`: ao lado da Presidente só vinho Campo Largo (área `vinho-campo-largo`, no lugar das caixinhas de doce);
+  ao lado da Camelinho, Cantina da Serra 880 ml (3, área `cantina`) e 1,5 L (2, área `cantina-15`).
+- Keleek: os 3 primeiros pacotes (Batata Ondulada) = `batata-keleek`, os 6 seguintes = `keleek`.
+- Catálogo (só na página de teste, no fim do `vitrine-loja-teste.js`): em "Todos" os subgrupos seguem na mesma grade e o
+  nome do subgrupo vai no alto do cartão. Cópias: `vitrine-loja-teste.js.20261214-antes-t14.bak`, `catalogo.js.20261214-antes-mousse.bak`.
+- Bolacha Mousse ativa no site, mas sem estoque lançado o site esconde (estoque-zerado.js trata estoque vazio como zero).
+
+---
 # 14/12/2026 (manhã) — seda
 
 - Banco: `seda` (Seda caixinha, livreto Zomo Mini Black 50 folhas) R$ 7,00 no site, K10 e K11; `seda-unidade` (1 folha) R$ 1,00,
