@@ -79,19 +79,19 @@
   ];
   /* PAREDE DA DIREITA (14/12/2026): foto assets/img/ui/parede-dir-v1*.webp (mesmo tamanho da foto da loja, 2576×1288).
      [id, x0, y0, x1, y1, 1] — o 1 no fim diz que o ponto é da parede da direita. */
-  var FOTO2 = 'assets/img/ui/parede-dir-v1';
+  var FOTO2 = 'assets/img/ui/parede-dir-v2';   /* versão deitada (2:1) mandada pelo cliente em 14/12 */
   var SPOTS2 = [
-    ['ess-zomo-strong-mint',1009,409,1079,511,1],['ess-ziggy-menta',1104,409,1184,511,1],['ess-ziggy-melancia',1208,409,1285,511,1],
-    ['ess-ziggy-uva',1308,409,1388,511,1],['ess-zomo-alphis',1412,409,1492,511,1],['camelinho',1015,539,1068,655,1],['catuaba',1016,680,1068,793,1],
-    ['carvao-narguile',1004,833,1077,927,1],['carvao-narguile',1001,948,1077,1012,1],['rothmans-silver',1095,544,1141,651,1],
-    ['rothmans-red',1143,544,1189,651,1],['ny-azul',1191,544,1237,651,1],['palheiro-santropez',1239,544,1287,651,1],['rothmans-blue',1305,544,1352,651,1],
-    ['rothmans-azul',1353,544,1400,651,1],['marlboro-gold',1401,544,1448,651,1],['marlboro-melancia',1450,544,1497,651,1],['carlton',1095,674,1141,783,1],
-    ['marlboro-blue',1143,674,1189,783,1],['marlboro-red',1191,674,1237,783,1],['lucky-double',1239,674,1287,783,1],['kent-blue',1353,674,1400,783,1],
-    ['kent-prata',1401,674,1448,783,1],['kent-red',1450,674,1497,783,1],['prudence',1532,551,1595,653,1],['prudence-uva',1534,692,1596,799,1],
-    ['prudence-morango',1530,824,1595,929,1],['seda',1520,971,1605,1037,1],['papel-aluminio',1514,1062,1605,1142,1],['halls',1099,833,1289,890,1],
-    ['halls',1305,833,1498,890,1],['trident',1099,934,1289,1000,1],['trident',1304,934,1365,1000,1],['ess-adalya-love66',1010,1030,1089,1142,1],
-    ['ess-ziggy-banana',1111,1030,1189,1142,1],['ess-ziggy-goiaba',1210,1030,1292,1142,1],['ess-ziggy-yogurt',1313,1030,1392,1142,1],
-    ['ess-ziggy-fruti',1415,1030,1497,1142,1]
+    ['ess-zomo-strong-mint',966,375,1043,482,1],['ess-ziggy-menta',1077,375,1159,482,1],['ess-ziggy-melancia',1192,375,1275,482,1],
+    ['ess-ziggy-uva',1308,375,1388,482,1],['ess-zomo-alphis',1423,375,1504,482,1],['camelinho',970,508,1034,627,1],['catuaba',970,648,1034,764,1],
+    ['carvao-narguile',961,796,1048,900,1],['carvao-narguile',955,918,1048,985,1],['rothmans-silver',1067,520,1122,627,1],
+    ['rothmans-red',1125,520,1179,627,1],['ny-azul',1181,520,1236,627,1],['palheiro-santropez',1239,520,1289,627,1],['rothmans-blue',1305,520,1361,627,1],
+    ['rothmans-azul',1362,520,1414,627,1],['marlboro-gold',1416,520,1470,627,1],['marlboro-melancia',1471,520,1519,627,1],['carlton',1067,648,1122,758,1],
+    ['marlboro-blue',1125,648,1179,758,1],['marlboro-red',1181,648,1236,758,1],['lucky-double',1239,648,1289,758,1],['kent-blue',1362,648,1414,758,1],
+    ['kent-prata',1416,648,1470,758,1],['kent-red',1471,648,1519,758,1],['prudence',1548,523,1623,624,1],['prudence-uva',1548,659,1623,765,1],
+    ['prudence-morango',1548,788,1623,889,1],['seda',1536,924,1637,983,1],['papel-aluminio',1536,1005,1637,1115,1],['halls',1072,802,1288,857,1],
+    ['halls',1303,802,1520,857,1],['trident',1072,900,1288,970,1],['trident',1301,900,1374,970,1],['ess-adalya-love66',963,999,1048,1118,1],
+    ['ess-ziggy-banana',1079,999,1165,1118,1],['ess-ziggy-goiaba',1195,999,1281,1118,1],['ess-ziggy-yogurt',1308,999,1394,1118,1],
+    ['ess-ziggy-fruti',1424,999,1507,1118,1]
   ];
   SPOTS2.forEach(function (s) { SPOTS.push(s); });
   /* lugares das unidades dentro do cesto (viewBox 400×360). O fundo do cesto vai de
@@ -644,7 +644,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
   }
   function parede2() {
     return '<div class="kl-stage kl-dir">' +
-      '<img class="kl-bg" src="' + FOTO2 + '-1600.webp?v=1" srcset="' + FOTO2 + '-1000.webp?v=1 1000w, ' + FOTO2 + '-1600.webp?v=1 1600w, ' + FOTO2 + '.webp?v=1 2576w, ' + FOTO2 + '-3840.webp?v=1 3840w" ' +
+      '<img class="kl-bg" src="' + FOTO2 + '-1600.webp?v=2" srcset="' + FOTO2 + '-1000.webp?v=2 1000w, ' + FOTO2 + '-1600.webp?v=2 1600w, ' + FOTO2 + '.webp?v=2 2576w, ' + FOTO2 + '-3840.webp?v=2 3840w" ' +
         'sizes="(max-width:760px) 850px, 1170px" width="2576" height="1288" decoding="async" ' +
         'alt="Parede da direita da K10: tabacaria, balas, chicletes e preservativos">' +
       '<div class="kl-spots">' + spotsHTML(1) + '</div></div>';
@@ -1568,6 +1568,12 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     if (ang < 0.05) { e.cam.style.transform = ''; e.fr.style.clipPath = ''; e.fr.style.visibility = ''; e.dr.style.clipPath = ''; return; }
     if (antes >= 0 && Math.abs(ang - antes) > 0.4) hideTip();
     if (panelOpen && ang > 5 && ang < 62) closePanel();
+    /* câmera parada de frente para a parede da direita: desenha sem 3D (imagem nítida) */
+    var fim = ang > 89.95;
+    sec.classList.toggle('fim3d', fim);
+    if (fim) { e.cam.style.transform = 'none'; e.dr.style.transform = 'none'; e.dr.style.clipPath = ''; e.dr.style.visibility = ''; e.fr.style.visibility = 'hidden';
+      if (e.pi) e.pi.style.visibility = 'hidden'; if (e.te) e.te.style.visibility = 'hidden'; return; }
+    e.dr.style.transform = '';
     var t = ang * Math.PI / 180, si = Math.sin(t), co = Math.cos(t);
     e.cam.style.transform = 'translateZ(' + d.toFixed(1) + 'px) rotateY(' + ang.toFixed(3) + 'deg)';
     /* o que fica atrás da câmera é cortado (senão o navegador desenha esticado) */
