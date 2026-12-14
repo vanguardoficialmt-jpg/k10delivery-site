@@ -1,3 +1,18 @@
+# 14/12/2026 (07h) — câmera 3D, parede da direita e local exato da entrega
+
+- Página de teste (`vitrine-loja-teste.js`): no computador a loja fica parada na tela ao rolar e a câmera vira 90° para a
+  parede da direita (`assets/img/ui/parede-dir-v1*.webp`, montada a partir da foto vertical do cliente, com parede e piso
+  estendidos, placa de venda proibida a menores e o neon da K10). Chão e teto entre as paredes; o que fica atrás da câmera
+  é cortado com clip-path. 38 pontos clicáveis na parede da direita (`SPOTS2`, 6º campo = 1). No celular as duas paredes
+  ficam lado a lado (arrastar). Cópia de antes: `vitrine-loja-teste.js.20261214-antes-3d.bak`.
+- Local exato da entrega (site oficial, teste e Portal da Equipe): `assets/js/local-entrega.js` + Leaflet 1.9.4 em
+  `assets/js/vendor/leaflet/`; `.htaccess` com `tile.openstreetmap.org` (img-src) e `nominatim.openstreetmap.org`
+  (connect-src). Cópias: `.htaccess.20261214-antes-mapa.bak`, `index.html`/`teste-vitrine.html`/`equipe-c2d62835e4.html`
+  `.20261214-antes-mapa.bak`. Pedido leva `customer.lat/lng/geo/geoPrec`; a rota do entregador usa o ponto.
+- Para levar a câmera 3D ao site oficial: copiar para o `vitrine-loja.js` as partes da foto t15, SPOTS2/parede2, CSS `.k3d`
+  e o bloco "câmera 3D"; o `index.html` não precisa mudar.
+
+---
 # 14/12/2026 (06h) — página de teste com foto t14
 
 - `loja-k10-t14*.webp`: ao lado da Presidente só vinho Campo Largo (área `vinho-campo-largo`, no lugar das caixinhas de doce);
