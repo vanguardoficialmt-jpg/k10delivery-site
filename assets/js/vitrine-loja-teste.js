@@ -1,5 +1,5 @@
-/* VERSÃO DE TESTE (teste-vitrine.html) · 14/12/2026 (manhã): foto t14 — prateleira da direita: ao lado da Presidente só
-   vinho Campo Largo (6 na frente e 5 atrás); ao lado da Camelinho, Cantina da Serra 880 ml (3) e 1,5 L (2).
+/* VERSÃO DE TESTE (teste-vitrine.html) · 14/12/2026 (manhã): foto t15 — prateleira da direita: à esquerda da Presidente só
+   vinho Campo Largo (3 na frente e 2 atrás, no lugar das garrafas escuras; as caixinhas de doce à direita voltaram); ao lado da Camelinho, Cantina da Serra 880 ml (3) e 1,5 L (2).
    14/12/2026: foto t13 — Heineken lata 350 ml (2) no meio da fileira das Heineken
    (porta 3, fileira 3: 2 Heineken 269, 2 Heineken 350, 2 Heineken Zero); Spaten cadastrada (id spaten) e ligada na foto. Salgadinhos: os 3 primeiros pacotes (Batata Ondulada) são a
    Batata Keleek e os 6 seguintes o Keleek. Catálogo: em "Todos" os subgrupos seguem na mesma grade (sem linha vazia).
@@ -8,7 +8,7 @@
    fileira 3 águas (Lebrinha 1,5 L e 500 ml, Puríssima), Red Bull, Monster e Mango Loco; fileira 4 só os 6 Mansão
    Maromba (maiores). Latinhas (5ª porta), fileira 1: só Coca, Coca Zero, Fanta Laranja, Fanta Uva e Sprite.
    Latinhas 2ª Guaraná, Del Valle lata, Tônica; 3ª Del Valle 1 L e Kapo; 4ª só Gatorade (Uva, Cool Blue, Morango, Laranja, Limão);
-   5ª Cantina 880 ml e 1,5 L, Catuaba e Vulcano. Foto: loja-k10-t14*.webp. O site oficial continua no vitrine-loja.js.
+   5ª Cantina 880 ml e 1,5 L, Catuaba e Vulcano. Foto: loja-k10-t15*.webp. O site oficial continua no vitrine-loja.js.
 
 /* K10 Delivery · Vitrine da loja na tela inicial (12/12/2026)
    Carregado só no site dos clientes (index.html), depois do app.js e do estoque-zerado.js.
@@ -35,7 +35,7 @@
   if (typeof hero !== 'function' || typeof render !== 'function' || typeof changeCart !== 'function') return;
 
   var W = 2576, H = 1288;
-  var FOTO = 'assets/img/ui/loja-k10-t14';
+  var FOTO = 'assets/img/ui/loja-k10-t15';
   /* [id do produto, x0, y0, x1, y1] em pixels da foto 2576×1288 */
   var SPOTS = [
     ['cx-budweiser',135,505,240,582],['cx-imperio-ultra',245,518,345,582],['cx-brahma',135,618,240,714],['cx-skol',242,618,347,714],
@@ -68,14 +68,14 @@
     ['old-parr',1103,118,1197,252],['old-parr',1272,118,1338,252],['monster',1339,182,1372,252],
     ['red-label',1662,110,1762,252],['red-label',1872,110,1968,252],['red-label',2058,110,2122,252],
     ['redbull',2123,182,2152,252],['red-label',2252,110,2342,252],['monster',2412,122,2528,252],
-    ['kislla-tradicional',2122,295,2212,432],['kislla-red-fruits',2214,295,2302,432],['cantina',2110,472,2224,582],
+    ['kislla-tradicional',2122,295,2212,432],['kislla-red-fruits',2214,295,2302,432],['vinho-campo-largo',2110,472,2226,582],
     ['batata-keleek',2114,612,2254,700],['keleek',2256,612,2522,700],['lamen-galinha-caipira',2120,722,2225,802],
     ['lamen-carne',2227,722,2325,802],['cup-carne-defumada',2328,722,2387,802],
     ['cup-galinha-caipira',2388,722,2447,802],['cup-galinha-picante',2448,722,2507,802],
     ['camelinho',2112,826,2320,938],['cantina',2321,820,2427,938],['cantina-15',2428,820,2512,938],['mansao',2248,962,2514,1132],
     /* ainda não cadastrados: "~nome" procura pelo nome do produto; quando for cadastrado, o ponto passa a funcionar sozinho */
     ['spaten',722,808,821,888],['~presidente',2226,472,2298,582],['~jamel',2118,966,2242,1132],
-    ['~bala|jujuba|pirulito',2310,318,2505,432],['vinho-campo-largo',2302,472,2512,582]
+    ['~bala|jujuba|pirulito',2310,318,2505,432],['~chocolate|bombom|baton',2418,486,2512,582]
   ];
   /* lugares das unidades dentro do cesto (viewBox 400×360). O fundo do cesto vai de
      (72..300, y 232) na frente até (112..338, y 206) atrás. [centro x, base y, escala, camada, x mín, x máx] */
@@ -594,7 +594,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     wrap.innerHTML =
       '<section class="kl" aria-label="Loja K10: escolha os produtos na foto">' +
         '<div class="kl-view"><div class="kl-stage">' +
-          '<img class="kl-bg" src="' + FOTO + '-1600.webp?v=t14" srcset="' + FOTO + '-1000.webp?v=t14 1000w, ' + FOTO + '-1600.webp?v=t14 1600w, ' + FOTO + '.webp?v=t14 2576w, ' + FOTO + '-3840.webp?v=t14 3840w" ' +
+          '<img class="kl-bg" src="' + FOTO + '-1600.webp?v=t15" srcset="' + FOTO + '-1000.webp?v=t15 1000w, ' + FOTO + '-1600.webp?v=t15 1600w, ' + FOTO + '.webp?v=t15 2576w, ' + FOTO + '-3840.webp?v=t15 3840w" ' +
             'sizes="(max-width:760px) 850px, 1170px" width="2576" height="1288" fetchpriority="high" decoding="async" ' +
             'alt="Distribuidora K10 por dentro: geladeiras e prateleiras com cervejas, refrigerantes, águas, energéticos, destilados e conveniência">' +
           '<div class="kl-spots">' + spotsHTML() + '</div>' +
