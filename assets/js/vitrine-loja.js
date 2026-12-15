@@ -641,7 +641,8 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
       '<img class="kl-bg" src="' + FOTO2 + '-1600.webp?v=5" srcset="' + FOTO2 + '-1000.webp?v=5 1000w, ' + FOTO2 + '-1170.webp?v=5 1170w, ' + FOTO2 + '-1600.webp?v=5 1600w, ' + FOTO2 + '.webp?v=5 2576w, ' + FOTO2 + '-3840.webp?v=5 3840w" ' +
         'sizes="(max-width:760px) 850px, 1170px" width="2576" height="1288" decoding="async" ' +
         'alt="Parede da direita da K10: tabacaria, balas, chicletes e preservativos">' +
-      '<div class="kl-spots">' + spotsHTML(1) + '</div></div>';
+      '<div class="kl-spots">' + spotsHTML(1) + '</div>' +
+      '<button type="button" class="kl-tv larga" hidden><span class="kl-tv-luz"></span><span class="kl-tv-mon"><span class="kl-tv-tela"></span></span></button></div>';
   }
   function build() {
     wrap = document.createElement('div');
@@ -1601,7 +1602,9 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
   /* ---------- tela de anúncios na porta (14/12/2026): uma tela de verdade presa na porta preta, acima do
      "Carrinho vazio", passando os MESMOS anúncios do site (banner das Caixinhas, Long neck, Refrigerantes,
      Energéticos e Drinks), com as etiquetas de preço de visor do app (adFrame). Um anúncio de cada categoria por vez;
-     sem tabacaria/essência e sem 600 ml; anúncio de produto esgotado não entra. Clique abre o anúncio ampliado. ---------- */
+     sem tabacaria/essência e sem 600 ml; anúncio de produto esgotado não entra. Clique abre o anúncio ampliado.
+     Segunda tela, maior e na horizontal, na parede da estante (direita do armário): mesmos anúncios, começando
+     em outro ponto da lista para as duas não mostrarem o mesmo anúncio ao mesmo tempo. ---------- */
   var TV_CATS = [
     { w: 'c-cx', nome: 'Caixinhas', luz: 'rgba(255,70,60,.7)' },
     { w: 'c-ln', nome: 'Long neck', luz: 'rgba(255,214,60,.7)' },
@@ -1609,7 +1612,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     { w: 'c-ene', nome: 'Energéticos', luz: 'rgba(110,255,80,.6)' },
     { w: 'c-drk', nome: 'Drinks', luz: 'rgba(190,110,255,.65)' }
   ];
-  var TV_MS = 5600, tvEl = null, tvLista = [], tvI = 0, tvTimer = 0, tvSig = '', tvVis = true, tvHover = false, tvIO = null;
+  var TV_MS = 5600, TELAS = [];
   var css2 = `
 .kl-tv{position:absolute;z-index:3;left:71.27%;top:23.45%;width:9.01%;height:38.35%;padding:0;margin:0;border:0;background:none;cursor:zoom-in;
   -webkit-tap-highlight-color:transparent;display:block;--luz:rgba(255,214,40,.7)}
@@ -1638,6 +1641,10 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
   color:#fff;opacity:.85;letter-spacing:.04em}
 .kl-tv-s.on .adf{animation:klTvEntra .7s cubic-bezier(.2,.8,.2,1) both}
 @keyframes klTvEntra{from{transform:scale(.9);opacity:0}to{transform:none;opacity:1}}
+/* anúncio deitado que não cabe: ocupa a altura toda e passa devagar na horizontal (nítido, sem encolher) */
+.kl-tv-s .ad-slide.pan{justify-content:flex-start!important;overflow:hidden}
+.kl-tv-s .ad-slide.pan .adf{width:calc(100cqh * var(--ar))!important;max-width:none!important;flex:0 0 auto;will-change:transform}
+.kl-tv-s.on .ad-slide.pan .adf{animation:none}
 .kl-tv-bar{position:absolute;left:0;right:0;bottom:0;height:.9cqh;background:rgba(255,255,255,.18);z-index:3;display:block}
 .kl-tv-bar i{display:block;height:100%;width:100%;transform-origin:0 50%;transform:scaleX(0);background:rgba(255,255,255,.85)}
 .kl-tv.roda .kl-tv-bar i{animation:klTvBar var(--ms,5600ms) linear forwards}
@@ -1645,6 +1652,17 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
 @keyframes klTvBar{to{transform:scaleX(1)}}
 .kl-tv-vidro{position:absolute;inset:0;z-index:4;pointer-events:none;display:block;
   background:linear-gradient(118deg,rgba(255,255,255,.14) 0,rgba(255,255,255,.04) 26%,transparent 27%,transparent 100%)}
+/* tela larga na parede da estante (horizontal) */
+.kl-tv.larga{left:67.16%;top:25.62%;width:26.79%;height:30.12%}
+.kl-tv.larga .kl-tv-mon{padding:2.2% 2.2% 3.6%;border-radius:6px}
+.kl-tv.larga .kl-tv-mon::after{bottom:1.2%;width:6%;height:1.2%}
+.kl-tv.larga .kl-tv-luz{left:-22%;right:-22%;top:-30%;bottom:-30%;opacity:.42}
+.kl-tv.larga .kl-tv-s .kl-tv-cab{right:auto;top:3.5cqh;left:2.4cqw;padding:1.6cqh 2.2cqw;border-radius:1.4cqh;background:rgba(0,0,0,.55);
+  font-size:5.2cqh;letter-spacing:.1em;display:flex;align-items:center;gap:1.4cqw;backdrop-filter:blur(4px)}
+.kl-tv.larga .kl-tv-s .kl-tv-cab i{margin:0;font-size:3.6cqh}
+.kl-tv.larga .kl-tv-s .ad-slide{top:3cqh;bottom:4cqh;left:2cqw;right:2cqw}
+.kl-tv.larga .kl-tv-s .kl-tv-pe{left:auto;right:2.6cqw;bottom:3.4cqh;font-size:4.2cqh;padding:1.2cqh 1.8cqw;border-radius:1.2cqh;background:rgba(0,0,0,.5);opacity:.9}
+.kl-tv.larga .kl-tv-bar{height:1cqh}
 @media (prefers-reduced-motion:reduce){.kl-tv-s{transition:none}.kl-tv-s.on .adf{animation:none}.kl-tv.roda .kl-tv-bar i{animation:none}}
 `;
   /* lista: uma volta = um anúncio de cada categoria (o banner das caixinhas a cada 2 voltas) */
@@ -1685,69 +1703,93 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
   }
   function tvLiga() {
     if (!wrap) return;
-    var el = wrap.querySelector('.kl-tv');
-    if (!el) return;
-    if (el !== tvEl) {
-      tvEl = el; tvSig = '';
-      if (!document.getElementById('kl-tv-css')) { var st = document.createElement('style'); st.id = 'kl-tv-css'; st.textContent = css2; document.head.appendChild(st); }
-      el.addEventListener('click', function (ev) {
-        ev.preventDefault(); ev.stopPropagation();
-        var o = tvLista[tvI]; if (!o) return;
-        try { openAdZoom(o.c.w, o.i); }
-        catch (e) {
-          try { category = o.a.cat; search = ''; subLastCat = o.a.cat; subcat = 'Todos'; go('catalog'); window.scrollTo({ top: 0 }); } catch (e2) { console.warn('tela da porta', e2); }
-        }
-      });
-      el.addEventListener('pointerenter', function (ev) { if (!ev.pointerType || ev.pointerType === 'mouse') { tvHover = true; tvRoda(); } });
-      el.addEventListener('pointerleave', function () { tvHover = false; tvRoda(); });
-      if (window.IntersectionObserver) {
-        if (tvIO) tvIO.disconnect();
-        tvIO = new IntersectionObserver(function (es) { tvVis = es[es.length - 1].isIntersecting; tvRoda(); }, { threshold: 0.2 });
-        tvIO.observe(el);
-      }
-    }
+    if (!document.getElementById('kl-tv-css')) { var st = document.createElement('style'); st.id = 'kl-tv-css'; st.textContent = css2; document.head.appendChild(st); }
     var lista = tvEscolhe();
     var sig = lista.map(function (o) { var p = null; try { p = adProd(o.a); } catch (e) {} return o.a.img + (p ? ':' + preco(p) + ':' + (ok(p) ? 1 : 0) : ''); }).join('|');
-    if (sig === tvSig) return;
-    tvSig = sig; tvLista = lista;
-    if (!lista.length) { el.hidden = true; return; }
-    if (tvI >= lista.length) tvI = 0;
-    el.hidden = false;
-    el.querySelector('.kl-tv-tela').innerHTML = '<span class="kl-tv-vidro"></span><span class="kl-tv-bar"><i></i></span>';
-    tvMostra(tvI);
+    wrap.querySelectorAll('.kl-tv').forEach(function (el, n) {
+      var t = null;
+      TELAS.forEach(function (x) { if (x.el === el) t = x; });
+      if (!t) { t = tvNova(el, n); TELAS.push(t); }
+      if (sig === t.sig) return;
+      t.sig = sig; t.lista = lista;
+      if (!lista.length) { el.hidden = true; return; }
+      if (t.i >= lista.length || !t.ja) t.i = n ? Math.floor(lista.length / 2) : 0;
+      t.ja = 1;
+      el.hidden = false;
+      el.querySelector('.kl-tv-tela').innerHTML = '<span class="kl-tv-vidro"></span><span class="kl-tv-bar"><i></i></span>';
+      tvMostra(t, t.i);
+    });
+    TELAS = TELAS.filter(function (x) { return x.el.isConnected || wrap.contains(x.el); });
   }
-  /* só a tela atual fica montada (as fotos dos anúncios não pesam todas de uma vez); a próxima é pré-carregada */
-  function tvMostra(k) {
-    if (!tvEl || !tvLista.length) return;
-    tvI = (k + tvLista.length) % tvLista.length;
-    var o = tvLista[tvI], tela = tvEl.querySelector('.kl-tv-tela');
+  function tvNova(el, n) {
+    var t = { el: el, lista: [], i: 0, timer: 0, sig: '', vis: true, hover: false, resto: TV_MS, t0: 0 };
+    el.addEventListener('click', function (ev) {
+      ev.preventDefault(); ev.stopPropagation();
+      var o = t.lista[t.i]; if (!o) return;
+      try { openAdZoom(o.c.w, o.i); }
+      catch (e) {
+        try { category = o.a.cat; search = ''; subLastCat = o.a.cat; subcat = 'Todos'; go('catalog'); window.scrollTo({ top: 0 }); } catch (e2) { console.warn('tela de anúncios', e2); }
+      }
+    });
+    el.addEventListener('pointerenter', function (ev) { if (!ev.pointerType || ev.pointerType === 'mouse') { t.hover = true; tvRoda(t); } });
+    el.addEventListener('pointerleave', function () { t.hover = false; tvRoda(t); });
+    if (window.IntersectionObserver) {
+      new IntersectionObserver(function (es) { t.vis = es[es.length - 1].isIntersecting; tvRoda(t); }, { threshold: 0.2 }).observe(el);
+    }
+    return t;
+  }
+  /* só o anúncio atual fica montado (as fotos não pesam todas de uma vez); o próximo é pré-carregado */
+  function tvMostra(t, k) {
+    if (!t.lista.length) return;
+    t.i = (k + t.lista.length) % t.lista.length;
+    var o = t.lista[t.i], tela = t.el.querySelector('.kl-tv-tela');
     var tmp = document.createElement('span'); tmp.innerHTML = tvSlideHTML(o);
     var s = tmp.firstChild, velhos = tela.querySelectorAll('.kl-tv-s');
     tela.insertBefore(s, tela.querySelector('.kl-tv-vidro'));
+    t.dur = TV_MS; t.anim = null;
+    /* anúncio mais largo que a tela: passa devagar da esquerda para a direita (pausa no começo e no fim) */
+    try {
+      var box = s.querySelector('.ad-slide'), f = s.querySelector('.adf'), sz = ADSZ[o.a.img] || [16, 9], ar = sz[0] / sz[1];
+      var bw = box.clientWidth, bh = box.clientHeight;
+      if (bw > 20 && bh > 20 && ar > (bw / bh) * 1.3 && f && f.animate) {
+        box.classList.add('pan');
+        var fim = bw - bh * ar, larguras = (bh * ar) / bw - 1, pausa = 1400, viagem = Math.max(2600, larguras * 4200);
+        t.dur = Math.max(TV_MS, pausa * 2 + viagem);
+        var h = pausa / t.dur;
+        t.anim = f.animate([
+          { transform: 'translateX(0px)', offset: 0 },
+          { transform: 'translateX(0px)', offset: h, easing: 'ease-in-out' },
+          { transform: 'translateX(' + fim.toFixed(1) + 'px)', offset: 1 - h },
+          { transform: 'translateX(' + fim.toFixed(1) + 'px)', offset: 1 }
+        ], { duration: t.dur, fill: 'forwards' });
+        if (RM) { t.anim.cancel(); t.anim = null; box.classList.remove('pan'); t.dur = TV_MS; }
+      }
+    } catch (e) {}
     void s.offsetWidth; s.classList.add('on');
     velhos.forEach(function (v) { v.classList.remove('on'); setTimeout(function () { if (v.parentNode) v.parentNode.removeChild(v); }, 800); });
-    tvEl.style.setProperty('--luz', (o.a && o.a.c) || o.c.luz);
-    tvEl.setAttribute('aria-label', 'Tela de ofertas: ' + (o.a.alt || o.c.nome) + '. Clique para ampliar');
-    tvEl.title = o.a.alt || o.c.nome;
-    var nx = tvLista[(tvI + 1) % tvLista.length]; try { if (nx) { var im = new Image(); im.src = ADS[nx.a.img]; } } catch (e) {}
-    clearTimeout(tvTimer); tvTimer = 0;
-    tvEl.classList.remove('roda'); void tvEl.offsetWidth;
-    tvEl._resto = TV_MS;
-    tvRoda();
+    t.el.style.setProperty('--luz', (o.a && o.a.c) || o.c.luz);
+    t.el.setAttribute('aria-label', 'Tela de ofertas: ' + (o.a.alt || o.c.nome) + '. Clique para ampliar');
+    t.el.title = o.a.alt || o.c.nome;
+    var nx = t.lista[(t.i + 1) % t.lista.length]; try { if (nx) { var im = new Image(); im.src = ADS[nx.a.img]; } } catch (e) {}
+    clearTimeout(t.timer); t.timer = 0;
+    t.el.classList.remove('roda'); void t.el.offsetWidth;
+    t.resto = t.dur;
+    tvRoda(t);
   }
-  function tvRoda() {
-    if (!tvEl) return;
-    var anda = tvVis && !tvHover && !document.hidden && tvLista.length > 1 && tvEl.isConnected && !document.getElementById('adZoom');
-    if (tvTimer) { clearTimeout(tvTimer); tvTimer = 0; guardaResto(); }
-    tvEl.style.setProperty('--ms', TV_MS + 'ms');
-    tvEl.classList.toggle('pausa', !anda);
-    if (!anda) { if (tvEl.isConnected && tvLista.length > 1) tvTimer = setTimeout(tvRoda, 1500), tvEl._t0 = Date.now(); return; }
-    if (!tvEl.classList.contains('roda')) { tvEl.classList.add('roda'); tvEl._resto = TV_MS; }
-    tvEl._t0 = Date.now();
-    tvTimer = setTimeout(function () { tvTimer = 0; tvMostra(tvI + 1); }, tvEl._resto || TV_MS);
+  function tvRoda(t) {
+    var anda = t.vis && !t.hover && !document.hidden && t.lista.length > 0 && t.el.isConnected && !document.getElementById('adZoom');
+    var dur = t.dur || TV_MS;
+    if (t.timer) { clearTimeout(t.timer); t.timer = 0; if (t.el.classList.contains('roda') && !t.el.classList.contains('pausa') && t.t0) t.resto = Math.max(300, t.resto - (Date.now() - t.t0)); }
+    t.el.style.setProperty('--ms', dur + 'ms');
+    t.el.classList.toggle('pausa', !anda);
+    if (t.anim) { try { if (anda) t.anim.play(); else t.anim.pause(); } catch (e) {} }
+    if (!anda) { if (t.el.isConnected && t.lista.length) t.timer = setTimeout(function () { tvRoda(t); }, 1500); return; }
+    if (!t.el.classList.contains('roda')) { t.el.classList.add('roda'); t.resto = dur; }
+    t.t0 = Date.now();
+    if (t.lista.length < 2 && !t.anim) return;
+    t.timer = setTimeout(function () { t.timer = 0; tvMostra(t, t.i + 1); }, t.resto || dur);
   }
-  document.addEventListener('visibilitychange', function () { tvRoda(); });
-  function guardaResto() { if (tvEl && tvEl._t0 && tvEl.classList.contains('roda') && !tvEl.classList.contains('pausa')) tvEl._resto = Math.max(300, (tvEl._resto || TV_MS) - (Date.now() - tvEl._t0)); }
+  document.addEventListener('visibilitychange', function () { TELAS.forEach(function (t) { tvRoda(t); }); });
 
   /* ---------- liga no app ---------- */
   var _render = render;
