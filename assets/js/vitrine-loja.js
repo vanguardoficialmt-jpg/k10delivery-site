@@ -1,5 +1,5 @@
 /* SITE OFICIAL · 14/12/2026: tudo o que estava na página de teste — foto t15 da loja, câmera 3D que vira para a parede da
-   direita (parede-dir-v4: armário de frente, nítido e sem o neon antigo), pontos da tabacaria conferidos, tela de anúncios na porta (sem cigarro)
+   direita (parede-dir-v5: armário original nivelado, acima do rodapé, nítido e sem o neon antigo), pontos da tabacaria conferidos, tela de anúncios na porta (sem cigarro)
    e catálogo com os subgrupos na mesma grade. Cópia da versão anterior no servidor: vitrine-loja.js.20261214-antes-oficial.bak */
 /* K10 Delivery · Vitrine da loja na tela inicial (12/12/2026)
    Carregado só no site dos clientes (index.html), depois do app.js e do estoque-zerado.js.
@@ -68,23 +68,23 @@
     ['spaten',722,808,821,888],['~presidente',2226,472,2298,582],['~jamel',2118,966,2242,1132],
     ['~bala|jujuba|pirulito',2310,318,2505,432],['~chocolate|bombom|baton',2418,486,2512,582]
   ];
-  /* PAREDE DA DIREITA (14/12/2026): foto assets/img/ui/parede-dir-v4*.webp (mesmo tamanho da foto da loja, 2576×1288),
-     montada com a foto nítida do armário mandada pelo cliente (sem o neon antigo da K10), com o armário desentortado
-     (de frente) e o troféu em pé em cima. Versão de 1170 px para o computador (sem reamostrar = nítida). Pontos conferidos produto a produto.
+  /* PAREDE DA DIREITA (14/12/2026): foto assets/img/ui/parede-dir-v5*.webp (mesmo tamanho da foto da loja, 2576×1288),
+     com o armário da foto original do cliente (produtos e luz originais, lateral à mostra = profundidade), só nivelado,
+     pendurado na parede logo acima do rodapé; sem o neon antigo da K10. Versão de 1170 px para o computador (nítida).
      [id, x0, y0, x1, y1, 1] — o 1 no fim diz que o ponto é da parede da direita. */
-  var FOTO2 = 'assets/img/ui/parede-dir-v4';
+  var FOTO2 = 'assets/img/ui/parede-dir-v5';
   var SPOTS2 = [
-    ['ess-zomo-alphis',996,407,1073,519,1],['ess-ziggy-menta',1100,410,1177,520,1],['ess-ziggy-yogurt',1202,413,1275,522,1],['ess-ziggy-uva',1310,416,1382,523,1],
-    ['ess-zomo-strong-mint',1412,419,1484,525,1],['camelinho',995,543,1061,665,1],['rothmans-silver',1088,550,1139,668,1],['rothmans-red',1140,550,1189,668,1],
-    ['ny-azul',1189,551,1238,668,1],['palheiro-santropez',1238,552,1286,668,1],['rothmans-blue',1302,552,1352,668,1],['rothmans-azul',1353,553,1400,668,1],
-    ['marlboro-gold',1401,553,1449,667,1],['marlboro-forest',1449,554,1495,667,1],['prudence-morango',1519,557,1589,667,1],['catuaba',995,685,1060,798,1],
-    ['marlboro-melancia',1088,677,1139,796,1],['marlboro-blue',1139,677,1188,795,1],['marlboro-red',1189,677,1238,794,1],['lucky-double',1238,677,1285,793,1],
-    ['carlton',1302,676,1352,792,1],['kent-blue',1352,676,1400,791,1],['kent-prata',1400,676,1448,791,1],['kent-red',1449,676,1494,790,1],
-    ['prudence-uva',1519,693,1588,797,1],['seda',988,845,1067,935,1],['halls',1091,843,1286,908,1],['halls',1301,838,1492,901,1],
-    ['prudence',1519,824,1588,927,1],['carvao-narguile',984,958,1066,1032,1],['trident',1090,939,1285,1019,1],['trident',1301,938,1360,1008,1],
-    ['~pirulito',1361,927,1416,1007,1],['~bala|jujuba',1419,946,1485,1005,1],['seda',1517,968,1594,1023,1],['ess-adalya-love66',992,1042,1079,1176,1],
-    ['ess-ziggy-banana',1102,1037,1174,1169,1],['ess-ziggy-melancia',1204,1033,1274,1163,1],['ess-ziggy-frutas-roxas',1308,1028,1376,1156,1],['ess-ziggy-goiaba',1409,1023,1476,1150,1],
-    ['papel-aluminio',1510,1050,1594,1152,1]
+    ['ess-zomo-alphis',1008,381,1079,486,1],['ess-ziggy-menta',1105,383,1177,487,1],['ess-ziggy-yogurt',1201,384,1270,488,1],['ess-ziggy-uva',1304,386,1374,489,1],
+    ['ess-zomo-strong-mint',1403,388,1473,490,1],['camelinho',1007,510,1068,625,1],['rothmans-silver',1094,516,1142,628,1],['rothmans-red',1142,516,1189,628,1],
+    ['ny-azul',1190,516,1236,628,1],['palheiro-santropez',1236,517,1281,628,1],['rothmans-blue',1297,517,1345,628,1],['rothmans-azul',1346,517,1392,628,1],
+    ['marlboro-gold',1392,518,1439,628,1],['marlboro-forest',1439,518,1484,628,1],['prudence-morango',1507,521,1576,627,1],['catuaba',1007,644,1068,751,1],
+    ['marlboro-melancia',1094,637,1142,750,1],['marlboro-blue',1142,637,1189,749,1],['marlboro-red',1189,637,1235,749,1],['lucky-double',1236,636,1281,748,1],
+    ['carlton',1297,636,1345,747,1],['kent-blue',1346,636,1391,747,1],['kent-prata',1392,636,1438,746,1],['kent-red',1439,636,1483,746,1],
+    ['prudence-uva',1507,652,1576,754,1],['seda',1001,796,1074,880,1],['halls',1097,796,1281,856,1],['halls',1297,793,1481,852,1],
+    ['prudence',1507,780,1576,880,1],['carvao-narguile',997,903,1074,971,1],['trident',1097,888,1281,962,1],['trident',1297,888,1353,954,1],
+    ['~pirulito',1354,879,1407,955,1],['~bala|jujuba',1410,897,1474,953,1],['seda',1505,920,1581,972,1],['ess-adalya-love66',1005,983,1086,1108,1],
+    ['ess-ziggy-banana',1108,980,1175,1104,1],['ess-ziggy-melancia',1204,977,1271,1100,1],['ess-ziggy-frutas-roxas',1303,975,1369,1096,1],['ess-ziggy-goiaba',1401,972,1465,1093,1],
+    ['papel-aluminio',1499,1000,1581,1098,1]
 
   ];
   SPOTS2.forEach(function (s) { SPOTS.push(s); });
@@ -638,7 +638,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
   }
   function parede2() {
     return '<div class="kl-stage kl-dir">' +
-      '<img class="kl-bg" src="' + FOTO2 + '-1600.webp?v=4" srcset="' + FOTO2 + '-1000.webp?v=4 1000w, ' + FOTO2 + '-1170.webp?v=4 1170w, ' + FOTO2 + '-1600.webp?v=4 1600w, ' + FOTO2 + '.webp?v=4 2576w, ' + FOTO2 + '-3840.webp?v=4 3840w" ' +
+      '<img class="kl-bg" src="' + FOTO2 + '-1600.webp?v=5" srcset="' + FOTO2 + '-1000.webp?v=5 1000w, ' + FOTO2 + '-1170.webp?v=5 1170w, ' + FOTO2 + '-1600.webp?v=5 1600w, ' + FOTO2 + '.webp?v=5 2576w, ' + FOTO2 + '-3840.webp?v=5 3840w" ' +
         'sizes="(max-width:760px) 850px, 1170px" width="2576" height="1288" decoding="async" ' +
         'alt="Parede da direita da K10: tabacaria, balas, chicletes e preservativos">' +
       '<div class="kl-spots">' + spotsHTML(1) + '</div></div>';
