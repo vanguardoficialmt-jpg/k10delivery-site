@@ -1,3 +1,5 @@
+/* SITE OFICIAL · 15/12/2026: no celular a rolagem anda pela loja e vira em 3D para a parede da direita (igual ao computador);
+   caixa com foto e preço de cada produto. Cópia da versão anterior no servidor: vitrine-loja.js.20261215-antes-cel3d.bak */
 /* SITE OFICIAL · 14/12/2026: tudo o que estava na página de teste — foto t15 da loja, câmera 3D que vira para a parede da
    direita (parede-dir-v5: armário original nivelado, acima do rodapé, nítido e sem o neon antigo), pontos da tabacaria conferidos, tela de anúncios na porta (sem cigarro)
    e catálogo com os subgrupos na mesma grade. Cópia da versão anterior no servidor: vitrine-loja.js.20261214-antes-oficial.bak */
@@ -331,6 +333,11 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
   .kl-seta.e{left:8px}.kl-seta.d{right:8px}
   .kl-seta[disabled]{opacity:0;pointer-events:none}
   .kl-panel{display:none!important}
+  .kl.k3d .kl-view{overflow:hidden;aspect-ratio:auto;height:var(--kh);touch-action:pan-y}
+  .kl.k3d .kl-view *{touch-action:pan-y}
+  .kl.k3d .kl-cam{display:block;width:auto}
+  .kl.k3d .kl-stage{inset:auto;left:0;top:0;width:calc(var(--kh) * 2);height:var(--kh)}
+  .kl.k3d .kl-vira{display:none}
 `;
   /* regras de celular: valem até 760px de largura, ou na prévia "#celular" (html.kl-cel) */
   css += '@media (max-width:760px){' + MOB + '}' +
@@ -749,7 +756,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
         else addItem(sp.dataset.id, sp);
         return;
       }
-      if (ev.target.closest('.kl-mini')) { ev.preventDefault(); ev.stopPropagation(); if (sec.classList.contains('k3d')) togglePanel(); else openCartSheet(); return; }
+      if (ev.target.closest('.kl-mini')) { ev.preventDefault(); ev.stopPropagation(); if (sec.classList.contains('k3d') && !estreito()) togglePanel(); else openCartSheet(); return; }
       if (ev.target.closest('.kl-cart')) {
         ev.preventDefault(); ev.stopPropagation();
         if (estreito() || lastType === 'touch' || lastType === 'pen') openCartSheet(); else togglePanel();
@@ -757,7 +764,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
       }
       if (ev.target.closest('.kl-x')) { ev.preventDefault(); closePanel(); return; }
       var s = ev.target.closest('.kl-seta');
-      if (s) { ev.preventDefault(); viewEl.scrollBy({ left: (s.classList.contains('d') ? 1 : -1) * viewEl.clientWidth * 0.7, behavior: RM ? 'auto' : 'smooth' }); }
+      if (s) { ev.preventDefault(); if (k3d && celOn) { celSeta(s.classList.contains('d') ? 1 : -1); return; } viewEl.scrollBy({ left: (s.classList.contains('d') ? 1 : -1) * viewEl.clientWidth * 0.7, behavior: RM ? 'auto' : 'smooth' }); }
     });
     viewEl.addEventListener('scroll', function () { sec.classList.add('usou'); setas(); }, { passive: true });
     viewEl.addEventListener('scroll', hideTip, { passive: true });
@@ -808,6 +815,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
 
   function setas() {
     if (!viewEl || !setaE) return;
+    if (k3d && celOn) { var pc = progresso(); setaE.disabled = pc < 0.005; setaD.disabled = pc > 0.995; return; }
     var max = viewEl.scrollWidth - viewEl.clientWidth;
     setaE.disabled = viewEl.scrollLeft < 8;
     setaD.disabled = max <= 8 || viewEl.scrollLeft > max - 8;
@@ -1535,14 +1543,15 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
 
   /* ---------- câmera 3D (14/12/2026): no computador, ao rolar a página a loja fica parada na tela e a câmera
      vira para a parede da direita (tabacaria, balas, chicletes). Passar o mouse mostra o produto; 1 clique põe no
-     carrinho. No celular as duas paredes ficam lado a lado e é só arrastar. Com "reduzir movimento" do sistema,
-     as duas ficam uma embaixo da outra. ---------- */
-  var GIRO = 0.9, ANG_MAX = 90, k3d = false, rafCam = 0, ultimoAng = -1, roCam = null;
+     carrinho. No celular (15/12/2026) a rolagem também anda pela loja: primeiro passa pela parede da frente da esquerda
+     para a direita, depois a câmera vira no canto para a parede da direita e passa por ela; arrastar para o lado e as
+     setas fazem o mesmo caminho. Com "reduzir movimento" do sistema, o celular volta ao arrastar com as paredes lado a lado. ---------- */
+  var GIRO = 0.9, ANG_MAX = 90, k3d = false, rafCam = 0, ultimoAng = -1, roCam = null, celOn = false, CEL = null, ultimoCel = '', celArrOk = false, celW = 0;
   function pode3d() {
-    try { return !estreito() && !RM && CSS.supports('transform-style', 'preserve-3d') && CSS.supports('clip-path', 'inset(0px 0px 0px 1px)'); }
+    try { return !RM && CSS.supports('transform-style', 'preserve-3d') && CSS.supports('clip-path', 'inset(0px 0px 0px 1px)'); }
     catch (e) { return false; }
   }
-  function giroPx() { return Math.round(Math.max(420, window.innerHeight * GIRO)); }
+  function giroPx() { if (celOn && CEL) return cxOpen ? 0 : CEL.tot; return Math.round(Math.max(420, window.innerHeight * GIRO)); }
   function camEls() { return { cam: wrap.querySelector('.kl-cam'), fr: wrap.querySelector('.kl-frente'), dr: wrap.querySelector('.kl-dir'), tr: wrap.querySelector('.kl-trilho'),
     pi: wrap.querySelector('.kl-piso'), te: wrap.querySelector('.kl-teto') }; }
   /* recorta um quadrado (lado 2d, centro 0,0) pelo semiplano a·u + b·v > n e devolve o polygon() em px do canto */
@@ -1559,14 +1568,15 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
   function limpaCam() {
     var e = camEls();
     [e.cam, e.fr, e.dr, e.pi, e.te].forEach(function (x) { if (x) { x.style.transform = ''; x.style.clipPath = ''; x.style.visibility = ''; } });
+    [e.fr, e.dr].forEach(function (x) { if (x) { x.style.left = ''; x.style.transformOrigin = ''; } });
     if (e.tr) e.tr.style.height = '';
-    sec.classList.remove('plano', 'virando', 'virado');
-    ultimoAng = -1;
+    sec.classList.remove('plano', 'virando', 'virado', 'fim3d');
+    ultimoAng = -1; ultimoCel = '';
   }
   function camLiga() {
     if (!wrap || !sec || !viewEl) return;
-    var on = pode3d();
-    if (on !== k3d) { k3d = on; sec.classList.toggle('k3d', on); if (!on) limpaCam(); }
+    var on = pode3d(), cel = on && estreito();
+    if (on !== k3d || cel !== celOn) { if (celOn && !cel) { sec.style.removeProperty('--kh'); celW = 0; } limpaCam(); k3d = on; celOn = cel; sec.classList.toggle('k3d', on); dica(); setas(); }
     if (!on) return;
     var hd = document.querySelector('header.top'), topo = 0;
     if (hd) { var cs = getComputedStyle(hd); if (cs.position === 'sticky' || cs.position === 'fixed') topo = hd.offsetHeight; }
@@ -1574,19 +1584,29 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     sec.style.setProperty('--kp', Math.round(viewEl.clientWidth / 2) + 'px');
     sec.style.setProperty('--kw', Math.round(viewEl.clientWidth) + 'px');
     sec.style.setProperty('--kh2', Math.round(viewEl.clientHeight / 2) + 'px');
+    if (celOn) {
+      if (window.innerWidth !== celW) {
+        celW = window.innerWidth;
+        var kh = Math.round(Math.min(window.innerHeight * 0.7, 540, window.innerHeight - topo - 16));
+        if (kh >= 240) sec.style.setProperty('--kh', kh + 'px'); else sec.style.removeProperty('--kh');
+        sec.style.setProperty('--kh2', Math.round(viewEl.clientHeight / 2) + 'px');
+      }
+      celMede(); celArrasto();
+    }
     camEls().tr.style.height = Math.round(sec.offsetHeight + giroPx()) + 'px';
     if (!roCam && window.ResizeObserver) { roCam = new ResizeObserver(function () { camLiga(); }); roCam.observe(sec); }
     ultimoAng = -1; camFrame();
   }
   function progresso() {
-    var tr = camEls().tr; if (!tr) return 0;
+    var tr = camEls().tr, g = giroPx(); if (!tr || g <= 0) return 0;
     var topo = parseFloat(sec.style.getPropertyValue('--kl-top')) || 0;
-    return Math.max(0, Math.min(1, (topo - tr.getBoundingClientRect().top) / giroPx()));
+    return Math.max(0, Math.min(1, (topo - tr.getBoundingClientRect().top) / g));
   }
   function suave(t) { return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
   function camFrame() {
     rafCam = 0;
     if (!k3d || !wrap || !wrap.isConnected) return;
+    if (celOn) return camFrameCel();
     var ang = cxOpen ? 0 : ANG_MAX * suave(progresso());
     if (Math.abs(ang - ultimoAng) < 0.03) return;
     var antes = ultimoAng; ultimoAng = ang;
@@ -1618,6 +1638,122 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     if (e.pi) { e.pi.style.clipPath = cp || ''; e.pi.style.visibility = cp ? '' : 'hidden'; }
     if (e.te) { e.te.style.clipPath = ct || ''; e.te.style.visibility = ct ? '' : 'hidden'; }
   }
+
+  /* ---- celular: a parede (2× a altura) é mais larga que a tela; o "cubo" da virada tem o lado da largura da tela,
+     no canto entre as duas paredes (a parte da direita da parede da frente e a parte da esquerda da parede nova) ---- */
+  function dica() {
+    var h = wrap && wrap.querySelector('.kl-hint'); if (!h) return;
+    h.textContent = celOn ? '👆 Toque no produto · role para andar pela loja' :
+      (estreito() ? (RM ? '👆 Toque no produto · arraste para ver a loja' : '👆 Toque no produto · role para andar na loja') : '🖱️ Passe o mouse nos produtos · clique para pôr no carrinho');
+  }
+  function celMede() {
+    var e = camEls(), Vw = viewEl.clientWidth, Sw = e.fr.offsetWidth || Vw * 2;
+    var pan = Math.round(Math.max(0, Sw - Vw) * 0.8), vira = 380;   /* px de rolagem: andar 1,25 px por px rolado; virar em 380 px */
+    CEL = { Vw: Vw, Sw: Sw, pan: pan, vira: vira, tot: pan * 2 + vira };
+    e.fr.style.transformOrigin = (Sw - Vw / 2).toFixed(1) + 'px 50%';
+    e.dr.style.transformOrigin = (Vw / 2).toFixed(1) + 'px 50%';
+    ultimoCel = '';
+  }
+  function celParadas() { var t = CEL.tot || 1; return [0, CEL.pan / t, (CEL.pan + CEL.vira) / t, 1]; }
+  function camFrameCel() {
+    if (!CEL) return;
+    var e = camEls(), C = CEL, p = cxOpen ? 0 : progresso(), st = celParadas(), a1 = st[1], a2 = st[2], ang = 0, x = 0, x2 = -1;
+    if (p <= a1) x = a1 > 0 ? (C.Sw - C.Vw) * p / a1 : 0;
+    else if (p < a2) { x = C.Sw - C.Vw; ang = ANG_MAX * suave((p - a1) / (a2 - a1)); if (ang > 89.95) { ang = ANG_MAX; x2 = 0; } }
+    else { ang = ANG_MAX; x2 = a2 < 1 ? (C.Sw - C.Vw) * (p - a2) / (1 - a2) : 0; }
+    var chave = ang.toFixed(2) + '|' + Math.round(x) + '|' + Math.round(x2);
+    if (chave === ultimoCel) return;
+    var antes = ultimoAng; ultimoCel = chave; ultimoAng = ang;
+    if (p > 0.02) sec.classList.add('usou');
+    setas();
+    sec.classList.toggle('plano', ang < 0.05);
+    sec.classList.toggle('virando', ang >= 0.05 && ang < 62);
+    sec.classList.toggle('virado', ang >= 62);
+    if (antes >= 0 && Math.abs(ang - antes) > 0.4) hideTip();
+    var fim = x2 >= 0;
+    sec.classList.toggle('fim3d', fim);
+    if (ang < 0.05) {                                   /* andando pela parede da frente (sem 3D: nítido) */
+      e.cam.style.transform = ''; e.fr.style.clipPath = ''; e.fr.style.visibility = ''; e.dr.style.clipPath = ''; e.dr.style.transform = '';
+      e.fr.style.left = -Math.round(x) + 'px'; e.dr.style.left = '0px';
+      return;
+    }
+    if (fim) {                                          /* andando pela parede da direita (sem 3D: nítido) */
+      e.cam.style.transform = 'none'; e.dr.style.transform = 'none'; e.dr.style.clipPath = ''; e.dr.style.visibility = ''; e.fr.style.visibility = 'hidden';
+      e.dr.style.left = -Math.round(x2) + 'px';
+      if (e.pi) e.pi.style.visibility = 'hidden'; if (e.te) e.te.style.visibility = 'hidden';
+      return;
+    }
+    e.dr.style.transform = ''; e.dr.style.left = '0px'; e.fr.style.left = (C.Vw - C.Sw) + 'px';
+    var W = C.Vw, d = W / 2, n = 4, t = ang * Math.PI / 180, si = Math.sin(t), co = Math.cos(t);
+    e.cam.style.transform = 'translateZ(' + d.toFixed(1) + 'px) rotateY(' + ang.toFixed(3) + 'deg)';
+    var xlim = (n - d * co) / si;
+    var cl = Math.max(0, Math.min(C.Sw, C.Sw - W / 2 + xlim));
+    e.fr.style.clipPath = cl > 0.5 ? 'inset(0px 0px 0px ' + cl.toFixed(1) + 'px)' : '';
+    e.fr.style.visibility = cl >= C.Sw - 1 ? 'hidden' : '';
+    var cr = co > 1e-4 ? Math.max(0, Math.min(C.Sw, C.Sw - W / 2 - (d * si - n) / co)) : 0;
+    e.dr.style.clipPath = cr > 0.5 ? 'inset(0px ' + cr.toFixed(1) + 'px 0px 0px)' : '';
+    e.dr.style.visibility = cr >= C.Sw - 1 ? 'hidden' : '';
+    var cp = corte(d, si, -co, n), ct = corte(d, si, co, n);
+    if (e.pi) { e.pi.style.clipPath = cp || ''; e.pi.style.visibility = cp ? '' : 'hidden'; }
+    if (e.te) { e.te.style.clipPath = ct || ''; e.te.style.visibility = ct ? '' : 'hidden'; }
+  }
+  function celLimites() {
+    var tr = camEls().tr, topo = parseFloat(sec.style.getPropertyValue('--kl-top')) || 0;
+    var y0 = window.scrollY + tr.getBoundingClientRect().top - topo; return [y0, y0 + giroPx()];
+  }
+  function celRola(dy) {
+    var l = celLimites(), y = Math.max(l[0], Math.min(l[1], window.scrollY + dy));
+    if (Math.abs(y - window.scrollY) >= 0.5) {   /* o site usa rolagem suave no html: aqui tem que ser na hora, senão o arrasto atrasa */
+      var de = document.documentElement, sb = de.style.scrollBehavior; de.style.scrollBehavior = 'auto';
+      try { window.scrollTo({ top: y, left: window.scrollX, behavior: 'instant' }); } catch (e) { window.scrollTo(window.scrollX, y); }
+      de.style.scrollBehavior = sb;
+    }
+    return y > l[0] + 0.5 && y < l[1] - 0.5;
+  }
+  function celSeta(dir) {
+    if (!CEL) return;
+    var st = celParadas(), p = progresso(), alvo = null, i;
+    if (dir > 0) { for (i = 0; i < st.length; i++) if (st[i] > p + 0.01) { alvo = st[i]; break; } }
+    else { for (i = st.length - 1; i >= 0; i--) if (st[i] < p - 0.01) { alvo = st[i]; break; } }
+    if (alvo === null) return;
+    sec.classList.add('usou'); hideTip();
+    var l = celLimites();
+    try { window.scrollTo({ top: Math.round(l[0] + alvo * giroPx()), behavior: RM ? 'auto' : 'smooth' }); } catch (e) { window.scrollTo(0, Math.round(l[0] + alvo * giroPx())); }
+  }
+  /* arrastar para o lado com o dedo = andar pela loja (move a rolagem da página, com embalo no fim) */
+  function celArrasto() {
+    if (celArrOk) return; celArrOk = true;
+    var arr = null, solto = 0, emb = 0, K = 0.8;
+    viewEl.addEventListener('pointerdown', function (ev) {
+      if (!k3d || !celOn || cxOpen || ev.pointerType === 'mouse') return;
+      if (emb) { cancelAnimationFrame(emb); emb = 0; }
+      arr = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, lx: ev.clientX, h: null, v: 0, t: performance.now() };
+    }, { passive: true });
+    viewEl.addEventListener('pointermove', function (ev) {
+      if (!arr || ev.pointerId !== arr.id) return;
+      if (arr.h === null) {
+        var dx = ev.clientX - arr.x, dy = ev.clientY - arr.y;
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        if (Math.abs(dx) <= Math.abs(dy)) { arr = null; return; }
+        arr.h = true; arr.lx = ev.clientX; hideTip(); sec.classList.add('usou'); return;
+      }
+      var ddx = ev.clientX - arr.lx, now = performance.now(), dt = Math.max(1, now - arr.t);
+      arr.v = 0.7 * arr.v + 0.3 * (ddx / dt); arr.lx = ev.clientX; arr.t = now;
+      celRola(-ddx * K);
+    }, { passive: true });
+    function solta(ev) {
+      if (!arr || (ev && ev.pointerId !== arr.id)) return;
+      var foi = arr.h, v = arr.v, parado = performance.now() - arr.t > 90; arr = null;
+      if (!foi) return;
+      solto = Date.now();
+      if (RM || parado) return;
+      var vel = -v * K * 16;
+      (function passo() { if (Math.abs(vel) < 0.4) { emb = 0; return; } if (!celRola(vel)) { emb = 0; return; } vel *= 0.94; emb = requestAnimationFrame(passo); })();
+    }
+    viewEl.addEventListener('pointerup', solta);
+    viewEl.addEventListener('pointercancel', solta);
+    viewEl.addEventListener('click', function (ev) { if (Date.now() - solto < 400) { ev.preventDefault(); ev.stopPropagation(); } }, true);
+  }
   function camAgenda() { if (k3d && !rafCam) rafCam = requestAnimationFrame(camFrame); }
   window.addEventListener('scroll', camAgenda, { passive: true });
   window.addEventListener('resize', function () { camLiga(); });
@@ -1627,9 +1763,9 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
   abrirCaixa = function () {
     if (k3d && progresso() > 0) { var tr = camEls().tr, topo = parseFloat(sec.style.getPropertyValue('--kl-top')) || 0;
       window.scrollTo({ top: window.scrollY + tr.getBoundingClientRect().top - topo, behavior: 'auto' }); }
-    var r = _abrirCx.apply(this, arguments); ultimoAng = -1; camAgenda(); return r;
+    var r = _abrirCx.apply(this, arguments); ultimoAng = -1; ultimoCel = ''; if (celOn) camLiga(); camAgenda(); return r;
   };
-  fecharCaixa = function () { var r = _fecharCx.apply(this, arguments); ultimoAng = -1; camAgenda(); return r; };
+  fecharCaixa = function () { var r = _fecharCx.apply(this, arguments); ultimoAng = -1; ultimoCel = ''; if (celOn) camLiga(); camAgenda(); return r; };
 
   /* ---------- celular (15/12/2026): ao rolar a página para baixo a loja fica parada na tela e anda de lado
      (geladeiras → parede da direita) até o fim da parede; só depois sobe o "Compre fácil aqui" e o resto do site.
