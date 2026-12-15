@@ -289,6 +289,7 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
 .kl-chip img{width:44px;height:44px;object-fit:contain}
 .kl-chip i{font-style:normal;font-size:10.5px;line-height:1.15;text-align:center;max-height:2.3em;overflow:hidden}
 .kl-trilho{position:relative}
+.kl.klado{position:sticky;top:var(--kl-top,70px)}
 .kl-cam{position:relative}
 .kl-vira{display:none}
 .kl.k3d{position:sticky;top:var(--kl-top,92px)}
@@ -414,7 +415,7 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
 .kl-cx-x{flex:0 0 auto;width:2.1em;height:2.1em;padding:0;border-radius:50%;border:1.5px solid rgba(255,255,255,.7);background:rgba(0,0,0,.18);color:#fff;font-size:.95em;cursor:pointer;transition:background .2s,box-shadow .2s}
 .kl-cx-x:hover{background:#fff;color:#b10f18;box-shadow:0 0 10px rgba(255,255,255,.6)}
 /* corpo */
-.kl-cx-corpo{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 33%;gap:.8em}
+.kl-cx-corpo{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 42%;gap:.7em}
 .kl-cx-main{min-height:0;display:flex;flex-direction:column;gap:.5em}
 .kl-cx-etapas{position:relative;flex:1;min-height:0;perspective:1100px;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.45) transparent}
 .kl-cx-etapas.cubo{overflow:visible}
@@ -447,6 +448,12 @@ html.k10-sem-combos [data-action="combos"]{display:none!important}
 .kl-cx-chip.livre{color:#fff;background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.75)}
 .kl-cx-op.on .kl-cx-chip.livre{color:#15803d;border-color:#22c55e;background:#effaf3}
 .kl-cx-ops.alto .kl-cx-op{flex-direction:column;align-items:flex-start;justify-content:center;gap:.45em;padding:.75em .9em}
+/* 15/12/2026: Entrega e Retirar na loja compactos (título e preço na mesma linha) */
+.kl-cx-ops.rec .kl-cx-op{padding:.45em 1.9em .45em .6em;gap:.55em}
+.kl-cx-ops.rec .kl-cx-anel{width:1.95em;height:1.95em;font-size:.95em}
+.kl-cx-ops.rec .kl-cx-optx{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:.45em;row-gap:.12em}
+.kl-cx-ops.rec .kl-cx-optx small{grid-column:1/-1;grid-row:2;font-size:.76em}
+.kl-cx-ops.rec .kl-cx-chip{margin:0;justify-self:start;font-size:.74em}
 .kl-cx-seg{display:grid;grid-template-columns:1fr 1fr;padding:.22em;border-radius:999px;background:rgba(60,0,4,.35);border:1.5px solid rgba(255,255,255,.3)}
 .kl-cx-seg button{border:0;background:transparent;color:rgba(255,255,255,.88);font:700 .88em/1 Inter,sans-serif;padding:.62em .6em;border-radius:999px;cursor:pointer;transition:background .25s,color .25s,box-shadow .25s}
 .kl-cx-seg button.on{background:#fff;color:#a00d15;box-shadow:0 2px 10px rgba(0,0,0,.25)}
@@ -474,7 +481,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
 .kl-cx-rh4{display:flex;align-items:center;justify-content:space-between;gap:.4em;font:800 .68em/1 Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#fff}
 .kl-cx-rt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:.84em;line-height:1.3;color:rgba(255,255,255,.95)}
 .kl-cx-alt{flex:0 0 auto;border:0;background:none;color:#fff;font:700 .95em Inter,sans-serif;letter-spacing:0;text-transform:none;cursor:pointer;text-decoration:underline;padding:0;opacity:.9}
-.kl-cx-chk{display:flex;align-items:flex-start;gap:.5em;font-size:.84em;line-height:1.3;color:#fff;cursor:pointer;margin:0}
+.kl-cx-chk{display:flex;align-items:flex-start;gap:.5em;font-size:.8em;line-height:1.3;color:#fff;cursor:pointer;margin:0}
 .kl-cx-chk input{width:1.15em;height:1.15em;margin:.05em 0 0;accent-color:#fff;flex:0 0 auto}
 .kl-cx-link{border:0;background:none;color:#fff;font:inherit;font-weight:700;text-decoration:underline;padding:0;cursor:pointer}
 .kl-cx-mod{margin:0;font-size:.72em;color:rgba(255,255,255,.7)}
@@ -483,7 +490,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
 .kl-cx-contaok > span:last-child{display:flex;flex-direction:column;gap:.2em}
 .kl-cx-contaok b{color:#7c070d;font-size:1.02em}
 .kl-cx-contaok small{color:#6a4a4c;font-size:.82em}
-.kl-cx-pausa{margin:0;padding:.42em .7em;border-radius:.6em;background:#fff;border:1px solid #fff;font-size:.8em;color:#a00d15;font-weight:700}
+.kl-cx-pausa{margin:0;padding:.42em .7em;border-radius:.6em;background:#fff;border:1px solid #fff;font-size:.76em;color:#a00d15;font-weight:700}
 /* botões */
 .kl-cx-nav{display:flex;justify-content:space-between;align-items:center;gap:.6em}
 .kl-cx-btn{border:0;border-radius:.7em;font:800 .93em/1 Inter,sans-serif;padding:.75em 1.15em;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;transition:filter .15s,transform .15s,box-shadow .2s}
@@ -498,31 +505,44 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
 .kl-cx-btn:hover:not([disabled]){filter:brightness(1.05)}
 /* resumo + faltou alguma coisa */
 .kl-cx-lado{min-height:0;display:flex;flex-direction:column;gap:.55em}
-.kl-cx-res{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:.3em;
-  background:#fff;color:#1b1215;border:2px solid #fff;border-radius:.8em;padding:.65em .75em .6em;box-shadow:0 10px 22px -12px rgba(0,0,0,.7)}
+.kl-cx-res{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:.28em;
+  background:#fff;color:#1b1215;border:2px solid #fff;border-radius:.8em;padding:.55em .65em .5em;box-shadow:0 10px 22px -12px rgba(0,0,0,.7)}
 .kl-cx-res::before{content:'';position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,#c3141d,#e3131b,#c3141d)}
 .kl-cx-res > *{flex:0 0 auto}
 .kl-cx-rh{display:flex;justify-content:space-between;align-items:baseline;font-size:.9em}
 .kl-cx-rh b{font-weight:800;color:#1b1215}
 .kl-cx-rh span{font-size:.85em;color:#7a6f71}
 .kl-cx-res > .kl-cx-itens{flex:1 1 auto;min-height:0}
-.kl-cx-itens{list-style:none;margin:0;padding:0 0 .25em;overflow:auto;border-bottom:1px dashed #e2d6d7;scrollbar-width:thin}
-.kl-cx-itens li{display:flex;align-items:center;gap:.4em;font-size:.8em;padding:.16em 0}
+/* 15/12/2026: cada produto do pedido com foto, preço da unidade, quantidade e valor */
+.kl-cx-itens{list-style:none;margin:0;padding:0 .15em .1em 0;overflow:auto;display:flex;flex-direction:column;gap:.3em;scrollbar-width:thin}
+.kl-cx-itens li{flex:0 0 auto;display:flex;align-items:center;gap:.5em;font-size:.84em;padding:.15em .3em .15em .15em;border-radius:.6em;background:#faf6f6;border:1px solid #f1e6e7}
+.kl-cx-ft{flex:0 0 auto;width:2.8em;height:2.8em;border-radius:.45em;background:#fff;border:1px solid #eee3e4;display:grid;place-items:center;overflow:hidden}
+.kl-cx-ft img{width:100%;height:100%;object-fit:contain;display:block}
+.kl-cx-ft.logo img{width:82%;height:82%}
+.kl-cx-inf{flex:1;min-width:0;display:flex;flex-direction:column;gap:.1em}
+.kl-cx-un{font-size:.86em;line-height:1.1;color:#8a7d7f}
 .kl-cx-q{display:inline-flex;align-items:center;border:1.5px solid #f0c9cb;border-radius:999px;flex:0 0 auto;background:#fff}
 .kl-cx-q button{border:0;background:none;width:1.45em;height:1.45em;font:800 1em/1 Inter,sans-serif;color:#c3141d;cursor:pointer;padding:0}
 .kl-cx-q b{min-width:1.1em;text-align:center;font-size:.92em;color:#1b1215}
 .kl-cx-in{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#3b2f31}
+.kl-cx-inf .kl-cx-in{font-weight:700;line-height:1.2;color:#1b1215}
 .kl-cx-iv{flex:0 0 auto;font-weight:700;color:#1b1215}
+.kl-cx-itens .kl-cx-iv{min-width:4.3em;text-align:right}
 .kl-cx-l{display:flex;justify-content:space-between;font-size:.82em;color:#6a5f61}
 .kl-cx-l b{color:#1b1215}
 .kl-cx-l b.g{color:#15803d}
 .kl-cx-frete{height:.3em;border-radius:9px;background:#f1e4e5;overflow:hidden;flex:0 0 auto}
 .kl-cx-frete i{display:block;height:100%;background:linear-gradient(90deg,#e3131b,#ff4d55);border-radius:inherit}
-.kl-cx-tot{display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid #ecdfe0;padding-top:.3em;margin-top:.1em}
-.kl-cx-tot span{font-weight:800;font-size:.9em;color:#1b1215}
-.kl-cx-tot b{font:700 1.5em/1 'Saira Condensed',Inter,sans-serif;letter-spacing:.03em;color:#c3141d}
-.kl-cx-mais{position:relative;flex:0 0 auto;display:flex;align-items:flex-start;gap:.6em;text-align:left;border:0;
-  background:linear-gradient(135deg,#5e0409,#3f0206);color:#fff;border-radius:.8em;padding:.6em .7em;cursor:pointer;font-size:1em;
+/* produtos e entrega pequenos à esquerda, total grande à direita (uma linha só) */
+.kl-cx-tot{display:flex;justify-content:space-between;align-items:flex-end;gap:.6em;border-top:1px solid #ecdfe0;padding-top:.3em;margin-top:.05em}
+.kl-cx-sub{display:flex;flex-direction:column;gap:.08em;min-width:0;font-size:.78em;line-height:1.25;color:#6a5f61}
+.kl-cx-sub b{font-weight:700;color:#1b1215}
+.kl-cx-sub b.g{color:#15803d}
+.kl-cx-tv{display:flex;align-items:baseline;gap:.45em;flex:0 0 auto}
+.kl-cx-tv small{font-weight:800;font-size:.82em;letter-spacing:.04em;text-transform:uppercase;color:#1b1215}
+.kl-cx-tv b{font:700 1.5em/1 'Saira Condensed',Inter,sans-serif;letter-spacing:.03em;color:#c3141d}
+.kl-cx-mais{position:relative;flex:0 0 auto;display:flex;align-items:center;gap:.5em;text-align:left;border:0;
+  background:linear-gradient(135deg,#5e0409,#3f0206);color:#fff;border-radius:.8em;padding:.42em .6em;cursor:pointer;font-size:1em;
   box-shadow:0 0 16px rgba(255,255,255,.25),inset 0 0 14px rgba(0,0,0,.25);transition:transform .2s,box-shadow .2s}
 .kl-cx-mais::before{content:'';position:absolute;inset:0;border-radius:inherit;padding:2px;pointer-events:none;
   background:conic-gradient(from var(--kla),rgba(255,255,255,.35) 0 55%,#ffffff 72%,#ffb3b6 82%,rgba(255,255,255,.35) 100%);
@@ -530,11 +550,12 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
 @keyframes klGira{to{--kla:360deg}}
 .kl-cx-mais:hover{transform:translateY(-2px);box-shadow:0 0 24px rgba(255,255,255,.45),inset 0 0 14px rgba(0,0,0,.25)}
 .kl-cx-mais:active{transform:scale(.98)}
-.kl-cx-mic{display:grid;place-items:center;flex:0 0 auto;width:1.9em;height:1.9em;border-radius:50%;background:#fff;color:#c3141d;
-  font:900 1.2em/1 Inter,sans-serif;box-shadow:0 0 12px rgba(255,255,255,.7)}
-.kl-cx-mtx{display:flex;flex-direction:column;gap:.18em;min-width:0}
-.kl-cx-mtx b{font:800 1em/1.15 Inter,sans-serif;color:#fff}
-.kl-cx-mtx small{font-size:.76em;line-height:1.3;color:rgba(255,255,255,.88)}
+.kl-cx-mic{display:grid;place-items:center;flex:0 0 auto;width:1.55em;height:1.55em;border-radius:50%;background:#fff;color:#c3141d;
+  font:900 1.05em/1 Inter,sans-serif;box-shadow:0 0 12px rgba(255,255,255,.7)}
+.kl-cx-mtx{flex:1;display:flex;flex-direction:column;gap:.05em;min-width:0}
+.kl-cx-mtx b{font:800 .92em/1.15 Inter,sans-serif;color:#fff}
+.kl-cx-mtx small{font-size:.72em;line-height:1.25;color:rgba(255,255,255,.88);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kl-cx-mseta{flex:0 0 auto;font:800 1.35em/1 Inter,sans-serif;color:#fff;padding-left:.15em}
 .kl-cx-mtx small b{font:inherit;font-weight:800;color:#fff}
 .kl-cx-mtx em{font-style:normal;font-weight:800;font-size:.76em;letter-spacing:.05em;text-transform:uppercase;color:#fff;margin-top:.1em;text-decoration:underline;text-underline-offset:2px}
 @media (prefers-reduced-motion:reduce){.kl-cx-mais::before,.kl-cx-no.at i{animation:none}.kl-cx-fio b{transition:none}}
@@ -559,7 +580,8 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
 .kl-cx.uma .kl-cx-ops.alto{flex:0 0 auto}
 .kl-cx.uma .kl-cx-lado{order:2;flex:0 0 auto}
 .kl-cx.uma .kl-cx-res{flex:0 0 auto}
-.kl-cx.uma .kl-cx-itens{max-height:7.6em}
+.kl-cx.uma .kl-cx-itens{max-height:12.5em}
+.kl-cx.uma .kl-cx-mtx small{white-space:normal}
 .kl-cx.uma .kl-cx-nav{order:3;position:sticky;bottom:0;z-index:2;margin:0 -12px;padding:12px;background:linear-gradient(180deg,rgba(124,7,13,0),#7c070d 32%)}
 .kl-cx.uma .kl-cx-btn.seg{flex:1}
 .kl-cx.uma .kl-cx-btn.fim{max-width:none;font-size:1em;letter-spacing:.03em}
@@ -668,7 +690,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
             '<span class="kl-badge" hidden>0</span><span class="kl-pill">🛒 Carrinho vazio</span>' +
           '</button>' +
         '</div>' + parede2() + '</div></div>' +
-        '<div class="kl-hint">' + (estreito() ? '👆 Toque no produto · arraste para ver a loja' : '🖱️ Passe o mouse nos produtos · clique para pôr no carrinho') + '</div>' +
+        '<div class="kl-hint">' + (estreito() ? (RM ? '👆 Toque no produto · arraste para ver a loja' : '👆 Toque no produto · role para andar na loja') : '🖱️ Passe o mouse nos produtos · clique para pôr no carrinho') + '</div>' +
         '<button type="button" class="kl-seta e" aria-label="Ver a parte da esquerda da loja" disabled>‹</button>' +
         '<button type="button" class="kl-seta d" aria-label="Ver a parte da direita da loja">›</button>' +
         '<button type="button" class="kl-mini" aria-label="Abrir o carrinho">🛒 <b class="kl-mn">0</b><span class="kl-mt">Carrinho</span></button>' +
@@ -699,6 +721,11 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     cx.setAttribute('aria-label', 'Caixa K10: finalizar o pedido');
     sec.appendChild(cx);
     cx.addEventListener('click', cxClick);
+    cx.addEventListener('error', function (ev) {   /* foto do produto que não abriu: logo da K10 */
+      var im = ev.target, ft = im && im.parentNode;
+      if (!im || im.tagName !== 'IMG' || !ft || !ft.classList || !ft.classList.contains('kl-cx-ft') || im.getAttribute('src') === cxLogo()) return;
+      ft.classList.add('logo'); im.src = cxLogo();
+    }, true);
     cx.addEventListener('keydown', cxKey);
     cx.addEventListener('input', function (ev) { if (ev.target && ev.target.name === 'phone') ev.target.setCustomValidity(''); if (cxK() === 'confirmar') cxRev(); });
 
@@ -1018,13 +1045,13 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
 
     /* 1 · receber */
     var chipE = c.feeE ? '<span class="kl-cx-chip">' + R$(c.feeE) + '</span>' : '<span class="kl-cx-chip livre">Grátis</span>';
-    var subE = c.fs ? (c.feeE ? 'Pediu, chegou gelada! Grátis acima de ' + R$(c.fs) + '.' : 'Seu pedido ganhou frete grátis 🎉') : 'Pediu, chegou gelada!';
+    var subE = c.fs ? (c.feeE ? 'Grátis acima de ' + R$(c.fs) + '.' : 'Seu pedido ganhou frete grátis 🎉') : 'Pediu, chegou gelada!';
     var ender = '';
     try { ender = DB.settings.address || ''; } catch (e) {}
     var nota1 = md === 'retirada' ? '📍 Retire na K10: ' + e_(ender)
       : (cu && cu.street ? '📍 Entregar em: <b>' + e_(cu.street) + ', ' + e_(cu.number || '') + '</b> · ' + e_(cu.neighborhood || '') : '📍 O endereço você confirma no passo 3.');
     var e1 = tt(nk('receber'), 'Como você quer receber?') +
-      '<div class="kl-cx-ops dois alto">' +
+      '<div class="kl-cx-ops dois rec">' +
         op('choose-mode', 'entrega', md === 'entrega', '🛵', 'Entrega', subE, chipE) +
         op('choose-mode', 'retirada', md === 'retirada', '🏪', 'Retirar na loja', 'Você busca na K10, sem taxa.', '<span class="kl-cx-chip livre">Grátis</span>') +
       '</div><p class="kl-cx-nota">' + nota1 + '</p>';
@@ -1118,20 +1145,24 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
 
     /* resumo + "faltou alguma coisa?" */
     var itens = c.ls.map(function (l) {
-      var pts = l.key.indexOf('r:') === 0, val = '';
-      try { val = pts ? rewardCost(l.key.slice(2)) + ' pts' : R$(l.price * l.q); } catch (e) { val = ''; }
-      return '<li><span class="kl-cx-q">' +
+      var pts = l.key.indexOf('r:') === 0, val = '', un = '', src = '';
+      try { val = pts ? rewardCost(l.key.slice(2)) + ' pts' : R$(l.price * l.q); un = pts ? 'Resgate com pontos' : R$(l.price) + ' / un.'; } catch (e) { val = ''; }
+      try { src = foto(l.photo); } catch (e) {}
+      if (!src || /^data:image\/gif/.test(src)) src = l.photo ? 'assets/img/produtos/' + l.photo + '.webp' : cxLogo();
+      return '<li><span class="kl-cx-ft"><img src="' + e_(src) + '" alt="" decoding="async" draggable="false"></span>' +
+        '<span class="kl-cx-inf"><span class="kl-cx-in" title="' + e_(l.name) + '">' + e_(l.name) + '</span>' + (un ? '<small class="kl-cx-un">' + un + '</small>' : '') + '</span>' +
+        '<span class="kl-cx-q">' +
           '<button type="button" data-action="qty" data-id="' + e_(l.key) + '" data-delta="-1" aria-label="Tirar um">−</button>' +
           '<b>' + l.q + '</b>' +
           '<button type="button" data-action="qty" data-id="' + e_(l.key) + '" data-delta="1" aria-label="Pôr mais um">+</button></span>' +
-        '<span class="kl-cx-in">' + e_(l.name) + '</span><b class="kl-cx-iv">' + val + '</b></li>';
+        '<b class="kl-cx-iv">' + val + '</b></li>';
     }).join('');
     var linhaTaxa = md === 'retirada'
-      ? '<div class="kl-cx-l"><span>Retirada na loja</span><b class="g">Grátis</b></div>'
-      : '<div class="kl-cx-l"><span>Entrega</span><b' + (c.fee ? '>' + R$(c.fee) : ' class="g">Grátis') + '</b></div>';
+      ? '<span>Retirada na loja <b class="g">Grátis</b></span>'
+      : '<span>Entrega <b' + (c.fee ? '>' + R$(c.fee) : ' class="g">Grátis') + '</b></span>';
     var barra = c.falta > 0 && c.fs ? '<div class="kl-cx-frete"><i style="width:' + Math.min(100, Math.round(c.sub / c.fs * 100)) + '%"></i></div>' : '';
     var maisTx = c.falta > 0
-      ? 'Faltam <b>' + R$(c.falta) + '</b> para o frete grátis. Seu caixa fica guardado.'
+      ? 'Faltam <b>' + R$(c.falta) + '</b> para o frete grátis.'
       : 'Gelo, energético, mais uma gelada… Seu caixa fica guardado.';
 
     return '<span class="kl-cx-brilho" aria-hidden="true"><i class="kl-cx-luz"></i></span>' +
@@ -1153,12 +1184,13 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
             '<div class="kl-cx-res">' +
               '<div class="kl-cx-rh"><b>Seu pedido</b><span>' + n + (n === 1 ? ' item' : ' itens') + '</span></div>' +
               '<ul class="kl-cx-itens">' + itens + '</ul>' +
-              '<div class="kl-cx-l"><span>Produtos</span><b>' + R$(c.sub) + '</b></div>' + linhaTaxa + barra +
-              '<div class="kl-cx-tot"><span>Total</span><b>' + R$(c.tot) + '</b></div>' +
+              barra +
+              '<div class="kl-cx-tot"><span class="kl-cx-sub"><span>Produtos <b>' + R$(c.sub) + '</b></span>' + linhaTaxa + '</span>' +
+                '<span class="kl-cx-tv"><small>Total</small><b>' + R$(c.tot) + '</b></span></div>' +
             '</div>' +
             '<button type="button" class="kl-cx-mais" data-kc="voltar">' +
               '<span class="kl-cx-mic" aria-hidden="true">+</span>' +
-              '<span class="kl-cx-mtx"><b>Faltou alguma coisa?</b><small>' + maisTx + '</small><em>Acrescentar ao pedido ›</em></span>' +
+              '<span class="kl-cx-mtx"><b>Faltou alguma coisa?</b><small>' + maisTx + '</small></span><span class="kl-cx-mseta" aria-hidden="true">›</span>' +
             '</button>' +
           '</aside>' +
         '</div>' +
@@ -1607,6 +1639,55 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     var r = _abrirCx.apply(this, arguments); ultimoAng = -1; camAgenda(); return r;
   };
   fecharCaixa = function () { var r = _fecharCx.apply(this, arguments); ultimoAng = -1; camAgenda(); return r; };
+
+  /* ---------- celular (15/12/2026): ao rolar a página para baixo a loja fica parada na tela e anda de lado
+     (geladeiras → parede da direita) até o fim da parede; só depois sobe o "Compre fácil aqui" e o resto do site.
+     Rolar para cima volta. Arrastar de lado continua funcionando. Com "reduzir movimento" do sistema: só arrastar. ---------- */
+  var lado = false, rafLado = 0, ladoUlt = -1, ladoW = 0;
+  function podeLado() { return !!(viewEl && estreito() && !RM && !k3d); }
+  function ladoMax() { return viewEl ? Math.max(0, viewEl.scrollWidth - viewEl.clientWidth) : 0; }
+  function ladoTopo() { return parseFloat(sec.style.getPropertyValue('--kl-top')) || 0; }
+  function ladoLiga() {
+    if (!wrap || !sec || !viewEl) return;
+    var tr = wrap.querySelector('.kl-trilho'), on = podeLado();
+    if (on !== lado) {
+      lado = on; sec.classList.toggle('klado', on);
+      if (!on) { if (tr) tr.style.height = ''; sec.style.removeProperty('--kh'); ladoW = 0; }
+    }
+    if (!on || !tr) return;
+    var hd = document.querySelector('header.top'), topo = 0;
+    if (hd) { var cs = getComputedStyle(hd); if (cs.position === 'sticky' || cs.position === 'fixed') topo = hd.offsetHeight; }
+    sec.style.setProperty('--kl-top', Math.round(topo + 6) + 'px');
+    /* a loja inteira cabe na tela enquanto anda de lado (só recalcula quando a largura muda, p/ não pular com a barra do navegador) */
+    if (window.innerWidth !== ladoW) {
+      ladoW = window.innerWidth;
+      var kh = Math.round(Math.min(window.innerHeight * 0.7, 540, window.innerHeight - topo - 16));
+      if (kh >= 240) sec.style.setProperty('--kh', kh + 'px'); else sec.style.removeProperty('--kh');
+    }
+    tr.style.height = cxOpen ? '' : Math.round(sec.offsetHeight + ladoMax()) + 'px';
+    ladoUlt = -1; ladoFrame();
+  }
+  function ladoFrame() {
+    rafLado = 0;
+    if (!lado || cxOpen || !wrap.isConnected) return;
+    var tr = wrap.querySelector('.kl-trilho'), max = ladoMax();
+    if (!tr || !max) return;
+    var p = Math.max(0, Math.min(1, (ladoTopo() - tr.getBoundingClientRect().top) / max));
+    if (Math.abs(p - ladoUlt) < 0.0005) return;
+    ladoUlt = p;
+    viewEl.scrollLeft = Math.round(p * max);
+  }
+  window.addEventListener('scroll', function () { if (lado && !rafLado) rafLado = requestAnimationFrame(ladoFrame); }, { passive: true });
+  var _camLiga = camLiga;
+  camLiga = function () { var r = _camLiga.apply(this, arguments); ladoLiga(); return r; };
+  /* caixa aberto no celular: a página volta para o começo da loja e a rolagem de lado pausa */
+  var _abrirCx2 = abrirCaixa, _fecharCx2 = fecharCaixa;
+  abrirCaixa = function () {
+    if (lado) { var tr = wrap.querySelector('.kl-trilho'), y = tr ? tr.getBoundingClientRect().top - ladoTopo() : 0;
+      if (y < 0) window.scrollTo({ top: window.scrollY + y, behavior: 'auto' }); }
+    var r = _abrirCx2.apply(this, arguments); ladoLiga(); return r;
+  };
+  fecharCaixa = function () { var r = _fecharCx2.apply(this, arguments); ladoLiga(); return r; };
 
   /* ---------- tela de anúncios na porta (14/12/2026): uma tela de verdade presa na porta preta, acima do
      "Carrinho vazio", passando os MESMOS anúncios do site (banner das Caixinhas, Long neck, Refrigerantes,
