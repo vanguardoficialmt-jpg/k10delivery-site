@@ -8,7 +8,9 @@
 - Produtos novos no `k10_catalogo` (Supabase) + fotos em `assets/img/produtos` + ASSETS no catalogo.js do servidor
   (cópia: `catalogo.js.20261215-antes-produtos-novos.bak`): imperio-ultra-ln, michelob-ln, brahma-zero-ln, caracu-lata, h2oh-limao,
   schweppes-citrus, cheetos-requeijao, cheetos-parmesao, doritos (ligados, sem estoque lançado) e lokal-latao, cx-caracu, cx-lokal
-  (desligados, sem preço). Schweppes e Brahma Zero ainda sem foto.
+  (desligados, sem preço).
+- 15/12 00h30: fotos de schweppes-citrus (agora "Schweppes Água Tônica lata", 310 ml) e brahma-zero-ln no ar;
+  catalogo.js?v=20261215fotos2 em index, teste-vitrine e equipe (cópia: `catalogo.js.20261215-antes-fotos-schweppes-brahma.bak`).
 
 ---
 # 14/12/2026 (21h30) — produtos nítidos no armário (no ar: oficial e teste)
