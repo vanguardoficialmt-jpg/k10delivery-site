@@ -1620,9 +1620,9 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     { cat: 'Drinks e destilados', tema: 'ouro', lay: 'garrafa', n: 3, alc: 1, luz: 'rgba(255,190,80,.65)',
       top: 'Drinks e destilados', h: ['BORA', 'BRINDAR'], sub: 'pronto pra festa',
       ids: ['kislla-tradicional', 'kislla-red-fruits', 'cantina', 'catuaba', 'mansao', 'camelinho', 'vinho-campo-largo'] },
-    { cat: 'Garrafa', tema: 'ambar', lay: 'garrafa', n: 4, alc: 1, luz: 'rgba(255,150,40,.7)',
-      top: 'Cerveja de garrafa', h: ['GARRAFA', 'GELADA'], sub: 'pra dividir na mesa',
-      ids: ['skol-600', 'heineken-600', 'original-600', 'amstel-600', 'brahma-600', 'skol-300', 'brahma-300', 'itaipava-300'] },
+    { cat: 'Garrafa', tema: 'ambar', lay: 'garrafa', n: 3, alc: 1, luz: 'rgba(255,150,40,.7)',
+      top: 'Cerveja de garrafa', h: ['GARRAFINHA', 'GELADA'], sub: 'a garrafinha de 300 ml',
+      ids: ['skol-300', 'brahma-300', 'itaipava-300', 'original-300'] },
     { cat: 'Conveniência', tema: 'laranja', lay: 'pacote', n: 4, luz: 'rgba(255,140,30,.7)',
       top: 'Conveniência', h: ['BATEU', 'A FOME?'], sub: 'lámen, cup noodles e mais',
       ids: ['cup-galinha-caipira', 'cup-carne-defumada', 'lamen-carne', 'lamen-galinha-caipira', 'cup-galinha-picante', 'keleek', 'batata-keleek', 'bolacha-mousse', 'gelo-3kg'] }
@@ -1729,7 +1729,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
       var ids = [];
       for (var i = 0; i < s.ids.length && ids.length < s.n; i++) {
         var p = P(s.ids[i]);
-        if (p && p.category !== 'Tabacaria' && ok(p)) ids.push(s.ids[i]);
+        if (p && p.category !== 'Tabacaria' && !/600/.test(s.ids[i] + ' ' + (p.name || '')) && ok(p)) ids.push(s.ids[i]);   /* sem 600 ml nos anúncios */
       }
       var minimo = s.lay === 'caixa' ? 1 : 2;
       if (ids.length < minimo) return;
