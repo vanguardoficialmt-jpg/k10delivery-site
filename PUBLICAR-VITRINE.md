@@ -1,3 +1,12 @@
+# 14/12/2026 (21h) — PUBLICADO no site oficial
+
+- `public_html/assets/js/vitrine-loja.js` = `assets/js/vitrine-loja.js` deste ramo (igual à página de teste aprovada).
+- `public_html/index.html`: preload da foto `loja-k10-t15*` (?v=t15), `vitrine-loja.js?v=20261214c`, `estoque-zerado.js?v=6`,
+  `app.js?v=66dc4a814c-nf2-auto1` (mesmos arquivos do servidor, só a versão para não usar cache antigo).
+- Cópias de antes no servidor: `assets/js/vitrine-loja.js.20261214-antes-oficial.bak` e `index.html.20261214-antes-oficial.bak`.
+- Conferido no ar: foto t15, parede v5, 2 telas de anúncios, 142 pontos, sem erro no console.
+
+---
 # 14/12/2026 (20h) — parede da direita nítida, produtos certos e tela de anúncios na porta
 
 - Parede da direita v3 (`assets/img/ui/parede-dir-v3*.webp`): armário nítido da foto vertical do cliente colado na parede/chão da v2,
