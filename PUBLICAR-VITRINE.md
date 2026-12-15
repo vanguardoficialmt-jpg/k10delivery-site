@@ -8,7 +8,8 @@
 - Tela de anúncios na porta preta, acima do "Carrinho vazio" (`.kl-tv`, bloco "tela de anúncios na porta"):
   passa os MESMOS anúncios do site (ADS17 c-cx, c-ln, c-refri, c-ene, c-drk, com as etiquetas de visor do adFrame),
   um de cada categoria por vez; sem tabacaria/essência, sem 600 ml e sem anúncio de produto esgotado; clique = openAdZoom.
-  Anúncio mais largo que a tela (ex.: caixinhas, Coca) ocupa a altura toda e passa devagar na horizontal (pausa no começo e no fim).
+  Todo anúncio preenche o quadro (sem faixa borrada): porta = 2 quadrados empilhados, Mansão sozinho, deitados passam devagar na horizontal;
+  parede = deitados inteiros, 2 quadrados lado a lado, 3 Mansão lado a lado; o que sobrar passa devagar.
 - Segunda tela (`.kl-tv.larga`, horizontal, maior) na parede da estante, à direita do armário: mesmos anúncios, começando no meio da lista.
 - Parede da direita v5: armário da foto original (lateral/profundidade, luz original) só nivelado, pendurado acima do rodapé.
 

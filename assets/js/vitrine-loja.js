@@ -1626,25 +1626,11 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
 .kl-tv-mon::after{content:"";position:absolute;left:50%;bottom:3.2%;width:14%;height:1.6%;transform:translateX(-50%);border-radius:2px;
   background:linear-gradient(90deg,#3a3b40,#8a8b90,#3a3b40);opacity:.55}
 .kl-tv-tela{position:relative;display:block;width:100%;height:100%;overflow:hidden;border-radius:1px;background:#000;container-type:size}
-.kl-tv-s{position:absolute;inset:0;display:block;opacity:0;transition:opacity .7s ease}
+.kl-tv-s{position:absolute;inset:0;display:block;opacity:0;transition:opacity .7s ease;background:#000;overflow:hidden}
 .kl-tv-s.on{opacity:1;z-index:1}
-.kl-tv-s .kl-tv-fundo{position:absolute;inset:-12%;display:block;background-size:cover;background-position:center;
-  filter:blur(10px) brightness(.5) saturate(1.3)}
-.kl-tv-s .kl-tv-cab{position:absolute;left:0;right:0;top:0;z-index:2;display:block;padding:4cqh 3cqw 6cqh;text-align:center;
-  background:linear-gradient(180deg,rgba(0,0,0,.6),transparent);font:800 8.2cqw/1 Inter,system-ui,sans-serif;letter-spacing:.12em;
-  text-transform:uppercase;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6)}
-.kl-tv-s .kl-tv-cab i{display:block;font-style:normal;font-weight:700;font-size:5.4cqw;letter-spacing:.2em;opacity:.75;margin-bottom:1.2cqh}
-.kl-tv-s .ad-slide{position:absolute!important;left:0;right:0;top:14cqh;bottom:11cqh;width:auto!important;height:auto!important;aspect-ratio:auto!important;
-  z-index:1;overflow:visible;cursor:inherit;pointer-events:none}
-.kl-tv-s .adf{filter:drop-shadow(0 1.6cqw 3cqw rgba(0,0,0,.75))}
-.kl-tv-s .kl-tv-pe{position:absolute;left:0;right:0;bottom:3cqh;z-index:2;display:block;text-align:center;font:700 5.2cqw/1 Inter,system-ui,sans-serif;
-  color:#fff;opacity:.85;letter-spacing:.04em}
-.kl-tv-s.on .adf{animation:klTvEntra .7s cubic-bezier(.2,.8,.2,1) both}
-@keyframes klTvEntra{from{transform:scale(.9);opacity:0}to{transform:none;opacity:1}}
-/* anúncio deitado que não cabe: ocupa a altura toda e passa devagar na horizontal (nítido, sem encolher) */
-.kl-tv-s .ad-slide.pan{justify-content:flex-start!important;overflow:hidden}
-.kl-tv-s .ad-slide.pan .adf{width:calc(100cqh * var(--ar))!important;max-width:none!important;flex:0 0 auto;will-change:transform}
-.kl-tv-s.on .ad-slide.pan .adf{animation:none}
+.kl-tv-g{position:absolute;left:0;top:0;display:flex;flex-direction:row;will-change:transform}
+.kl-tv-g.col{flex-direction:column}
+.kl-tv-g .adf{flex:0 0 auto!important;transition:none!important;margin:0!important}
 .kl-tv-bar{position:absolute;left:0;right:0;bottom:0;height:.9cqh;background:rgba(255,255,255,.18);z-index:3;display:block}
 .kl-tv-bar i{display:block;height:100%;width:100%;transform-origin:0 50%;transform:scaleX(0);background:rgba(255,255,255,.85)}
 .kl-tv.roda .kl-tv-bar i{animation:klTvBar var(--ms,5600ms) linear forwards}
@@ -1657,17 +1643,14 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
 .kl-tv.larga .kl-tv-mon{padding:2.2% 2.2% 3.6%;border-radius:6px}
 .kl-tv.larga .kl-tv-mon::after{bottom:1.2%;width:6%;height:1.2%}
 .kl-tv.larga .kl-tv-luz{left:-22%;right:-22%;top:-30%;bottom:-30%;opacity:.42}
-.kl-tv.larga .kl-tv-s .kl-tv-cab{right:auto;top:3.5cqh;left:2.4cqw;padding:1.6cqh 2.2cqw;border-radius:1.4cqh;background:rgba(0,0,0,.55);
-  font-size:5.2cqh;letter-spacing:.1em;display:flex;align-items:center;gap:1.4cqw;backdrop-filter:blur(4px)}
-.kl-tv.larga .kl-tv-s .kl-tv-cab i{margin:0;font-size:3.6cqh}
-.kl-tv.larga .kl-tv-s .ad-slide{top:3cqh;bottom:4cqh;left:2cqw;right:2cqw}
-.kl-tv.larga .kl-tv-s .kl-tv-pe{left:auto;right:2.6cqw;bottom:3.4cqh;font-size:4.2cqh;padding:1.2cqh 1.8cqw;border-radius:1.2cqh;background:rgba(0,0,0,.5);opacity:.9}
 .kl-tv.larga .kl-tv-bar{height:1cqh}
-@media (prefers-reduced-motion:reduce){.kl-tv-s{transition:none}.kl-tv-s.on .adf{animation:none}.kl-tv.roda .kl-tv-bar i{animation:none}}
+@media (prefers-reduced-motion:reduce){.kl-tv-s{transition:none}.kl-tv.roda .kl-tv-bar i{animation:none}}
 `;
-  /* lista: uma volta = um anúncio de cada categoria (o banner das caixinhas a cada 2 voltas) */
-  function tvEscolhe() {
-    var listas = TV_CATS.map(function (c) {
+  function tvAr(a) { var sz = null; try { sz = ADSZ[a.img]; } catch (e) {} sz = sz || [16, 9]; return sz[0] / sz[1]; }
+  function tvTipo(a) { var ar = tvAr(a); return ar > 1.3 ? 'L' : ar < 0.8 ? 'P' : 'S'; }
+  /* anúncios que entram (mesmos do site, sem tabacaria/essência, sem 600 ml, sem produto esgotado) */
+  function tvAnuncios() {
+    return TV_CATS.map(function (c) {
       var L = [];
       try { L = (ADS17[c.w] || []).map(function (a, i) { return { c: c, a: a, i: i }; }); } catch (e) { L = []; }
       return L.filter(function (o) {
@@ -1680,9 +1663,23 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
         return !p || (p.category !== 'Tabacaria' && ok(p));
       });
     });
-    var out = [], max = Math.max.apply(null, listas.map(function (l) { return l.length; }).concat([0]));
+  }
+  /* cada tela recebe "grupos" que preenchem o quadro: porta (em pé) = 2 quadrados um em cima do outro,
+     Mansão sozinho, deitados sozinhos (passam na horizontal); parede (deitada) = deitados sozinhos,
+     2 quadrados lado a lado, 3 Mansão lado a lado. Uma volta = um grupo de cada categoria. */
+  function tvEscolhe(larga) {
+    var grupos = tvAnuncios().map(function (l) {
+      var out = [], cur = null;
+      l.forEach(function (o) {
+        var tp = tvTipo(o.a), n = larga ? (tp === 'S' ? 2 : tp === 'P' ? 3 : 1) : (tp === 'S' ? 2 : 1);
+        if (cur && cur.tp === tp && cur.itens.length < cur.n) cur.itens.push(o);
+        else { cur = { c: o.c, tp: tp, n: n, itens: [o], col: !larga && tp === 'S' }; out.push(cur); }
+      });
+      return out;
+    });
+    var out = [], max = Math.max.apply(null, grupos.map(function (l) { return l.length; }).concat([0]));
     for (var r = 0; r < Math.max(max, 2); r++) {
-      listas.forEach(function (l, k) {
+      grupos.forEach(function (l, k) {
         if (!l.length) return;
         if (TV_CATS[k].w === 'c-cx') { if (r % 2 === 0) out.push(l[(r / 2) % l.length]); return; }
         if (r < l.length) out.push(l[r]);
@@ -1690,23 +1687,18 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     }
     return out;
   }
-  function tvSlideHTML(o) {
-    var a = o.a, src = '', fr = '';
-    try { src = ADS[a.img]; } catch (e) {}
-    try { fr = adFrame(a); } catch (e) { fr = '<span class="adf"><img src="' + e_(src) + '" alt=""></span>'; }
-    return '<span class="kl-tv-s">' +
-      '<span class="kl-tv-fundo" style="background-image:url(\'' + e_(src) + '\')"></span>' +
-      '<span class="kl-tv-cab"><i>K10 · oferta</i>' + e_(o.c.nome) + '</span>' +
-      '<span class="ad-slide">' + fr + '</span>' +
-      '<span class="kl-tv-pe">Toque para ver ›</span>' +
-      '</span>';
+  function tvSlideHTML(g) {
+    return '<span class="kl-tv-s"><span class="kl-tv-g' + (g.col ? ' col' : '') + '">' + g.itens.map(function (o) {
+      try { return adFrame(o.a); } catch (e) { var src = ''; try { src = ADS[o.a.img]; } catch (e2) {}
+        return '<span class="adf" style="--ar:' + tvAr(o.a).toFixed(4) + '"><img src="' + e_(src) + '" alt=""></span>'; }
+    }).join('') + '</span></span>';
   }
   function tvLiga() {
     if (!wrap) return;
     if (!document.getElementById('kl-tv-css')) { var st = document.createElement('style'); st.id = 'kl-tv-css'; st.textContent = css2; document.head.appendChild(st); }
-    var lista = tvEscolhe();
-    var sig = lista.map(function (o) { var p = null; try { p = adProd(o.a); } catch (e) {} return o.a.img + (p ? ':' + preco(p) + ':' + (ok(p) ? 1 : 0) : ''); }).join('|');
     wrap.querySelectorAll('.kl-tv').forEach(function (el, n) {
+      var lista = tvEscolhe(el.classList.contains('larga'));
+      var sig = lista.map(function (g) { return g.itens.map(function (o) { var p = null; try { p = adProd(o.a); } catch (e) {} return o.a.img + (p ? ':' + preco(p) + ':' + (ok(p) ? 1 : 0) : ''); }).join('+'); }).join('|');
       var t = null;
       TELAS.forEach(function (x) { if (x.el === el) t = x; });
       if (!t) { t = tvNova(el, n); TELAS.push(t); }
@@ -1725,7 +1717,9 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     var t = { el: el, lista: [], i: 0, timer: 0, sig: '', vis: true, hover: false, resto: TV_MS, t0: 0 };
     el.addEventListener('click', function (ev) {
       ev.preventDefault(); ev.stopPropagation();
-      var o = t.lista[t.i]; if (!o) return;
+      var g = t.lista[t.i]; if (!g) return;
+      var fs = [].slice.call(t.el.querySelectorAll('.kl-tv-s.on .adf')), j = fs.indexOf(ev.target.closest && ev.target.closest('.adf'));
+      var o = g.itens[j >= 0 ? j : 0];
       try { openAdZoom(o.c.w, o.i); }
       catch (e) {
         try { category = o.a.cat; search = ''; subLastCat = o.a.cat; subcat = 'Todos'; go('catalog'); window.scrollTo({ top: 0 }); } catch (e2) { console.warn('tela de anúncios', e2); }
@@ -1739,38 +1733,41 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     return t;
   }
   /* só o anúncio atual fica montado (as fotos não pesam todas de uma vez); o próximo é pré-carregado */
+  /* só o grupo atual fica montado; ele preenche o quadro todo e, se sobrar de um lado, passa devagar */
   function tvMostra(t, k) {
     if (!t.lista.length) return;
     t.i = (k + t.lista.length) % t.lista.length;
-    var o = t.lista[t.i], tela = t.el.querySelector('.kl-tv-tela');
-    var tmp = document.createElement('span'); tmp.innerHTML = tvSlideHTML(o);
+    var g = t.lista[t.i], tela = t.el.querySelector('.kl-tv-tela');
+    var tmp = document.createElement('span'); tmp.innerHTML = tvSlideHTML(g);
     var s = tmp.firstChild, velhos = tela.querySelectorAll('.kl-tv-s');
     tela.insertBefore(s, tela.querySelector('.kl-tv-vidro'));
     t.dur = TV_MS; t.anim = null;
-    /* anúncio mais largo que a tela: passa devagar da esquerda para a direita (pausa no começo e no fim) */
     try {
-      var box = s.querySelector('.ad-slide'), f = s.querySelector('.adf'), sz = ADSZ[o.a.img] || [16, 9], ar = sz[0] / sz[1];
-      var bw = box.clientWidth, bh = box.clientHeight;
-      if (bw > 20 && bh > 20 && ar > (bw / bh) * 1.3 && f && f.animate) {
-        box.classList.add('pan');
-        var fim = bw - bh * ar, larguras = (bh * ar) / bw - 1, pausa = 1400, viagem = Math.max(2600, larguras * 4200);
+      var grp = s.querySelector('.kl-tv-g'), fs = s.querySelectorAll('.adf'), bw = tela.clientWidth, bh = tela.clientHeight;
+      var ars = g.itens.map(function (o) { return tvAr(o.a); });
+      var gar = g.col ? 1 / ars.reduce(function (x, a) { return x + 1 / a; }, 0) : ars.reduce(function (x, a) { return x + a; }, 0);
+      var W, H;
+      if (gar >= bw / bh) { H = bh; W = bh * gar; } else { W = bw; H = bw / gar; }
+      for (var j = 0; j < fs.length; j++) fs[j].style.width = (g.col ? W : H * ars[j]).toFixed(2) + 'px';
+      var dx = bw - W, dy = bh - H, panX = dx < -bw * 0.03, panY = dy < -bh * 0.03;
+      var x0 = panX ? 0 : dx / 2, y0 = panY ? 0 : dy / 2, x1 = panX ? dx : x0, y1 = panY ? dy : y0;
+      var A = 'translate(' + x0.toFixed(1) + 'px,' + y0.toFixed(1) + 'px)', B = 'translate(' + x1.toFixed(1) + 'px,' + y1.toFixed(1) + 'px)';
+      grp.style.transform = A;
+      if ((panX || panY) && grp.animate && !RM) {
+        var telas = panX ? -dx / bw : -dy / bh, pausa = 1400, viagem = Math.max(2600, telas * 4200);
         t.dur = Math.max(TV_MS, pausa * 2 + viagem);
         var h = pausa / t.dur;
-        t.anim = f.animate([
-          { transform: 'translateX(0px)', offset: 0 },
-          { transform: 'translateX(0px)', offset: h, easing: 'ease-in-out' },
-          { transform: 'translateX(' + fim.toFixed(1) + 'px)', offset: 1 - h },
-          { transform: 'translateX(' + fim.toFixed(1) + 'px)', offset: 1 }
-        ], { duration: t.dur, fill: 'forwards' });
-        if (RM) { t.anim.cancel(); t.anim = null; box.classList.remove('pan'); t.dur = TV_MS; }
+        t.anim = grp.animate([{ transform: A, offset: 0 }, { transform: A, offset: h, easing: 'ease-in-out' }, { transform: B, offset: 1 - h }, { transform: B, offset: 1 }],
+          { duration: t.dur, fill: 'forwards' });
       }
     } catch (e) {}
     void s.offsetWidth; s.classList.add('on');
     velhos.forEach(function (v) { v.classList.remove('on'); setTimeout(function () { if (v.parentNode) v.parentNode.removeChild(v); }, 800); });
+    var o = g.itens[0], nomes = g.itens.map(function (x) { return x.a.alt || x.c.nome; }).join(' · ');
     t.el.style.setProperty('--luz', (o.a && o.a.c) || o.c.luz);
-    t.el.setAttribute('aria-label', 'Tela de ofertas: ' + (o.a.alt || o.c.nome) + '. Clique para ampliar');
-    t.el.title = o.a.alt || o.c.nome;
-    var nx = t.lista[(t.i + 1) % t.lista.length]; try { if (nx) { var im = new Image(); im.src = ADS[nx.a.img]; } } catch (e) {}
+    t.el.setAttribute('aria-label', 'Tela de ofertas: ' + nomes + '. Clique para ampliar');
+    t.el.title = nomes;
+    var nx = t.lista[(t.i + 1) % t.lista.length]; try { if (nx) nx.itens.forEach(function (x) { var im = new Image(); im.src = ADS[x.a.img]; }); } catch (e) {}
     clearTimeout(t.timer); t.timer = 0;
     t.el.classList.remove('roda'); void t.el.offsetWidth;
     t.resto = t.dur;
