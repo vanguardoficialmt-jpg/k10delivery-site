@@ -1,3 +1,16 @@
+# 15/12/2026 (00h) — parede da direita v7 + nitidez + produtos novos (no ar: oficial e teste)
+
+- `parede-dir-v7*.webp` (script `/home/claude/scripts/build_wall7.py` na sessão): estante melhorada do cliente (imagem do ChatGPT,
+  armário bem maior), estante preta de LED da foto real no canto esquerdo, troféu real nítido, fotos reais dos produtos nos nichos,
+  placa de proibição à esquerda, rodapé/chão/porta da parede anterior. TV da parede (`.kl-tv.larga`) à direita do armário.
+- Paredes desenhadas em canvas no tamanho exato de pixels da tela (bloco "nitidez" no vitrine-loja.js), só no computador.
+- Oficial: `vitrine-loja.js?v=20261215f` (cópia de antes: `vitrine-loja.js.20261215-antes-v7.bak`); teste: `?v=15`.
+- Produtos novos no `k10_catalogo` (Supabase) + fotos em `assets/img/produtos` + ASSETS no catalogo.js do servidor
+  (cópia: `catalogo.js.20261215-antes-produtos-novos.bak`): imperio-ultra-ln, michelob-ln, brahma-zero-ln, caracu-lata, h2oh-limao,
+  schweppes-citrus, cheetos-requeijao, cheetos-parmesao, doritos (ligados, sem estoque lançado) e lokal-latao, cx-caracu, cx-lokal
+  (desligados, sem preço). Schweppes e Brahma Zero ainda sem foto.
+
+---
 # 14/12/2026 (21h30) — produtos nítidos no armário (no ar: oficial e teste)
 
 - `parede-dir-v6*.webp`: nos nichos do armário entram as fotos reais do catálogo (`assets/img/produtos`), com a perspectiva
