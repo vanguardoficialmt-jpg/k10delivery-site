@@ -1,3 +1,15 @@
+# 15/12/2026 (01h) — celular: rolagem anda pela loja e vira em 3D (no ar: oficial e teste)
+
+- No celular (até 760 px ou prévia `#celular`) a câmera 3D também liga: rolar para baixo anda pela parede da frente
+  (esquerda → direita), vira 90° no canto para a parede da direita e anda por ela; arrastar de lado com o dedo e as setas
+  fazem o mesmo caminho (setas param no canto, no fim da virada e no fim). Caixa aberto: a rolagem pausa (trilho recolhe).
+  Com "reduzir movimento": volta ao arrastar com as paredes lado a lado. Funções: `celMede`, `camFrameCel`, `celArrasto`, `celSeta`.
+- Montado por cima do commit 83f41f0 (outra conversa: caixa com foto/preço dos produtos e a rolagem de lado `klado`,
+  que agora só liga se o 3D não puder ligar). As duas mudanças foram juntas para o oficial.
+- Oficial: `vitrine-loja.js?v=20261215cel3d` (cópia: `vitrine-loja.js.20261215-antes-cel3d.bak`); teste: `?v=17`
+  (cópia: `vitrine-loja-teste.js.20261215-antes-cel3d.bak`).
+
+---
 # 15/12/2026 (00h) — parede da direita v7 + nitidez + produtos novos (no ar: oficial e teste)
 
 - `parede-dir-v7*.webp` (script `/home/claude/scripts/build_wall7.py` na sessão): estante melhorada do cliente (imagem do ChatGPT,
