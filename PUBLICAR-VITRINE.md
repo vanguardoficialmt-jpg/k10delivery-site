@@ -1,3 +1,11 @@
+# 14/12/2026 (21h30) — produtos nítidos no armário (no ar: oficial e teste)
+
+- `parede-dir-v6*.webp`: nos nichos do armário entram as fotos reais do catálogo (`assets/img/produtos`), com a perspectiva
+  da parede, luz quente do LED e pilha de maços atrás: 16 cigarros, 10 essências, 3 Prudence, Camelinho e Catuaba.
+  Halls, Trident, balas, seda, carvão e papel-alumínio continuam da foto. Pontos de clique iguais aos da v5.
+- Oficial: `vitrine-loja.js?v=20261214d`; teste: `vitrine-loja-teste.js?v=13`.
+
+---
 # 14/12/2026 (21h) — PUBLICADO no site oficial
 
 - `public_html/assets/js/vitrine-loja.js` = `assets/js/vitrine-loja.js` deste ramo (igual à página de teste aprovada).
