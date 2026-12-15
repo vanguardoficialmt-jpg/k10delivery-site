@@ -77,21 +77,23 @@
     ['spaten',722,808,821,888],['~presidente',2226,472,2298,582],['~jamel',2118,966,2242,1132],
     ['~bala|jujuba|pirulito',2310,318,2505,432],['~chocolate|bombom|baton',2418,486,2512,582]
   ];
-  /* PAREDE DA DIREITA (14/12/2026): foto assets/img/ui/parede-dir-v1*.webp (mesmo tamanho da foto da loja, 2576×1288).
+  /* PAREDE DA DIREITA (14/12/2026): foto assets/img/ui/parede-dir-v3*.webp (mesmo tamanho da foto da loja, 2576×1288),
+     montada com a foto nítida do armário mandada pelo cliente (sem o neon antigo da K10). Pontos conferidos produto a produto.
      [id, x0, y0, x1, y1, 1] — o 1 no fim diz que o ponto é da parede da direita. */
-  var FOTO2 = 'assets/img/ui/parede-dir-v2';   /* versão deitada (2:1) mandada pelo cliente em 14/12 */
+  var FOTO2 = 'assets/img/ui/parede-dir-v3';
   var SPOTS2 = [
-    ['ess-zomo-strong-mint',966,375,1043,482,1],['ess-ziggy-menta',1077,375,1159,482,1],['ess-ziggy-melancia',1192,375,1275,482,1],
-    ['ess-ziggy-uva',1308,375,1388,482,1],['ess-zomo-alphis',1423,375,1504,482,1],['camelinho',970,508,1034,627,1],['catuaba',970,648,1034,764,1],
-    ['carvao-narguile',961,796,1048,900,1],['carvao-narguile',955,918,1048,985,1],['rothmans-silver',1067,520,1122,627,1],
-    ['rothmans-red',1125,520,1179,627,1],['ny-azul',1181,520,1236,627,1],['palheiro-santropez',1239,520,1289,627,1],['rothmans-blue',1305,520,1361,627,1],
-    ['rothmans-azul',1362,520,1414,627,1],['marlboro-gold',1416,520,1470,627,1],['marlboro-melancia',1471,520,1519,627,1],['carlton',1067,648,1122,758,1],
-    ['marlboro-blue',1125,648,1179,758,1],['marlboro-red',1181,648,1236,758,1],['lucky-double',1239,648,1289,758,1],['kent-blue',1362,648,1414,758,1],
-    ['kent-prata',1416,648,1470,758,1],['kent-red',1471,648,1519,758,1],['prudence',1548,523,1623,624,1],['prudence-uva',1548,659,1623,765,1],
-    ['prudence-morango',1548,788,1623,889,1],['seda',1536,924,1637,983,1],['papel-aluminio',1536,1005,1637,1115,1],['halls',1072,802,1288,857,1],
-    ['halls',1303,802,1520,857,1],['trident',1072,900,1288,970,1],['trident',1301,900,1374,970,1],['ess-adalya-love66',963,999,1048,1118,1],
-    ['ess-ziggy-banana',1079,999,1165,1118,1],['ess-ziggy-goiaba',1195,999,1281,1118,1],['ess-ziggy-yogurt',1308,999,1394,1118,1],
-    ['ess-ziggy-fruti',1424,999,1507,1118,1]
+    ['ess-zomo-alphis',1012,410,1082,515,1],['ess-ziggy-menta',1108,410,1180,515,1],['ess-ziggy-yogurt',1205,410,1275,515,1],['ess-ziggy-uva',1310,410,1382,515,1],
+    ['ess-zomo-strong-mint',1413,410,1486,515,1],['camelinho',1012,540,1071,656,1],['rothmans-silver',1098,545,1145,659,1],['rothmans-red',1146,545,1192,659,1],
+    ['ny-azul',1193,545,1240,659,1],['palheiro-santropez',1241,545,1286,659,1],['rothmans-blue',1303,545,1352,659,1],['rothmans-azul',1353,545,1401,659,1],
+    ['marlboro-gold',1401,545,1450,659,1],['marlboro-forest',1451,545,1497,659,1],['prudence-morango',1523,548,1595,659,1],['catuaba',1012,675,1071,782,1],
+    ['marlboro-melancia',1098,668,1145,782,1],['marlboro-blue',1146,668,1192,782,1],['marlboro-red',1193,668,1240,782,1],['lucky-double',1241,668,1286,782,1],
+    ['carlton',1303,668,1352,782,1],['kent-blue',1353,668,1401,782,1],['kent-prata',1401,668,1450,782,1],['kent-red',1451,668,1497,782,1],
+    ['prudence-uva',1523,686,1595,791,1],['seda',1006,829,1078,912,1],['halls',1101,832,1287,890,1],['halls',1303,832,1495,890,1],
+    ['prudence',1523,820,1595,923,1],['carvao-narguile',1003,937,1078,1004,1],['trident',1101,926,1287,997,1],['trident',1303,928,1361,995,1],
+    ['~pirulito',1363,919,1417,997,1],['~bala|jujuba',1421,940,1487,997,1],['seda',1521,967,1602,1019,1],['ess-adalya-love66',1012,1018,1091,1141,1],
+    ['ess-ziggy-banana',1113,1018,1180,1141,1],['ess-ziggy-melancia',1209,1018,1277,1141,1],['ess-ziggy-frutas-roxas',1310,1018,1378,1141,1],['ess-ziggy-goiaba',1411,1018,1479,1141,1],
+    ['papel-aluminio',1514,1051,1602,1149,1]
+
   ];
   SPOTS2.forEach(function (s) { SPOTS.push(s); });
   /* lugares das unidades dentro do cesto (viewBox 400×360). O fundo do cesto vai de
@@ -644,7 +646,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
   }
   function parede2() {
     return '<div class="kl-stage kl-dir">' +
-      '<img class="kl-bg" src="' + FOTO2 + '-1600.webp?v=2" srcset="' + FOTO2 + '-1000.webp?v=2 1000w, ' + FOTO2 + '-1600.webp?v=2 1600w, ' + FOTO2 + '.webp?v=2 2576w, ' + FOTO2 + '-3840.webp?v=2 3840w" ' +
+      '<img class="kl-bg" src="' + FOTO2 + '-1600.webp?v=3" srcset="' + FOTO2 + '-1000.webp?v=3 1000w, ' + FOTO2 + '-1600.webp?v=3 1600w, ' + FOTO2 + '.webp?v=3 2576w, ' + FOTO2 + '-3840.webp?v=3 3840w" ' +
         'sizes="(max-width:760px) 850px, 1170px" width="2576" height="1288" decoding="async" ' +
         'alt="Parede da direita da K10: tabacaria, balas, chicletes e preservativos">' +
       '<div class="kl-spots">' + spotsHTML(1) + '</div></div>';
@@ -659,6 +661,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
             'sizes="(max-width:760px) 850px, 1170px" width="2576" height="1288" fetchpriority="high" decoding="async" ' +
             'alt="Distribuidora K10 por dentro: geladeiras e prateleiras com cervejas, refrigerantes, águas, energéticos, destilados e conveniência">' +
           '<div class="kl-spots">' + spotsHTML(0) + '</div>' +
+          '<button type="button" class="kl-tv" hidden><span class="kl-tv-luz"></span><span class="kl-tv-mon"><span class="kl-tv-tela"></span></span></button>' +
           '<button type="button" class="kl-cart" aria-label="Carrinho">' +
             '<span class="kl-sombra"></span>' + FUNDO + '<div class="kl-load"></div>' + FRENTE +
             '<span class="kl-badge" hidden>0</span><span class="kl-pill">🛒 Carrinho vazio</span>' +
@@ -779,6 +782,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     syncCart();
     setas();
     camLiga();
+    tvLiga();
     return true;
   }
 
@@ -1601,6 +1605,222 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     var r = _abrirCx.apply(this, arguments); ultimoAng = -1; camAgenda(); return r;
   };
   fecharCaixa = function () { var r = _fecharCx.apply(this, arguments); ultimoAng = -1; camAgenda(); return r; };
+
+  /* ---------- tela de anúncios na porta (14/12/2026): uma tela de verdade presa na porta preta, acima do
+     "Carrinho vazio", passando um anúncio por categoria (sem tabacaria/cigarro). Só entram produtos à venda
+     no site; o preço é o menor dos produtos do anúncio. Clique/toque abre a categoria no catálogo. ---------- */
+  var TV = [
+    { cat: 'Long neck', tema: 'folhas', lay: 'garrafa', n: 4, alc: 1, luz: 'rgba(255,214,40,.75)',
+      top: 'Cerveja gelada', h: ['LONG', 'NECK'], sub: 'trincando de gelada',
+      ids: ['heineken-ln', 'stella-artois-ln', 'corona-ln', 'bud-ln', 'imperio-gold-ln', 'stella-ln', 'heineken-zero-ln'] },
+    { cat: 'Caixinhas', tema: 'vermelho', lay: 'caixa', n: 2, alc: 1, luz: 'rgba(255,60,60,.7)',
+      top: 'Pra galera toda', h: ['CAIXINHA', 'GELADA'], sub: 'a caixa sai mais em conta',
+      ids: ['cx-skol', 'cx-original', 'cx-brahma', 'cx-amstel', 'cx-imperio-ultra', 'cx-itaipava', 'cx-itaipava-latao'] },
+    { cat: 'Cerveja lata', tema: 'noite', lay: 'lata', n: 4, alc: 1, luz: 'rgba(80,170,255,.7)',
+      top: 'Cerveja em lata', h: ['LATA', 'GELADA'], sub: 'direto do freezer',
+      ids: ['heineken-lata-350', 'spaten', 'original-lata', 'amstel-lata', 'brahma-lata', 'skol-lata', 'imperio-ultra-lata', 'heineken-zero-lata'] },
+    { cat: 'Refrigerante e água', tema: 'bolhas', lay: 'garrafa', n: 4, luz: 'rgba(60,200,255,.7)',
+      top: 'Pra família', h: ['REFRI', 'GELADO'], sub: '2 litros bem gelados',
+      ids: ['coca-2l', 'guarana-2l', 'fanta-2l', 'sprite-2l', 'pepsi-2l', 'coca-zero-2l', 'kitubaina-2l'] },
+    { cat: 'Energéticos', tema: 'neon', lay: 'lata', n: 3, luz: 'rgba(120,255,60,.6)',
+      top: 'Pra virar a noite', h: ['ENERGIA', 'NA HORA'], sub: 'Monster, Red Bull e mais',
+      ids: ['monster', 'redbull', 'monster-mango-loco', 'vulcano'] },
+    { cat: 'Drinks e destilados', tema: 'ouro', lay: 'garrafa', n: 3, alc: 1, luz: 'rgba(255,190,80,.65)',
+      top: 'Drinks e destilados', h: ['BORA', 'BRINDAR'], sub: 'pronto pra festa',
+      ids: ['kislla-tradicional', 'kislla-red-fruits', 'cantina', 'catuaba', 'mansao', 'camelinho', 'vinho-campo-largo'] },
+    { cat: 'Garrafa', tema: 'ambar', lay: 'garrafa', n: 4, alc: 1, luz: 'rgba(255,150,40,.7)',
+      top: 'Cerveja de garrafa', h: ['GARRAFA', 'GELADA'], sub: 'pra dividir na mesa',
+      ids: ['skol-600', 'heineken-600', 'original-600', 'amstel-600', 'brahma-600', 'skol-300', 'brahma-300', 'itaipava-300'] },
+    { cat: 'Conveniência', tema: 'laranja', lay: 'pacote', n: 4, luz: 'rgba(255,140,30,.7)',
+      top: 'Conveniência', h: ['BATEU', 'A FOME?'], sub: 'lámen, cup noodles e mais',
+      ids: ['cup-galinha-caipira', 'cup-carne-defumada', 'lamen-carne', 'lamen-galinha-caipira', 'cup-galinha-picante', 'keleek', 'batata-keleek', 'bolacha-mousse', 'gelo-3kg'] }
+  ];
+  var TV_FOLHAS = '<svg class="kl-tv-folhas" viewBox="0 0 100 200" preserveAspectRatio="xMinYMid slice" aria-hidden="true"><defs><linearGradient id="klTvF" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#35a447"/><stop offset="1" stop-color="#0b5a22"/></linearGradient></defs><g fill="url(#klTvF)" opacity=".95"><path d="M-6 205 Q4 90 62 8" fill="none" stroke="#0b5a22" stroke-width="1.6"/><ellipse cx="3.9" cy="175.1" rx="10.3" ry="3.3" transform="rotate(-44.5 3.9 175.1)"/><ellipse cx="-8.8" cy="173.4" rx="10.3" ry="3.3" transform="rotate(-120.5 -8.8 173.4)"/><ellipse cx="9.0" cy="152.2" rx="12.2" ry="3.9" transform="rotate(-41.8 9.0 152.2)"/><ellipse cx="-5.8" cy="149.5" rx="12.2" ry="3.9" transform="rotate(-117.8 -5.8 149.5)"/><ellipse cx="15.0" cy="130.4" rx="13.7" ry="4.4" transform="rotate(-38.9 15.0 130.4)"/><ellipse cx="-1.5" cy="126.5" rx="13.7" ry="4.4" transform="rotate(-114.9 -1.5 126.5)"/><ellipse cx="21.5" cy="109.7" rx="14.7" ry="4.7" transform="rotate(-36.0 21.5 109.7)"/><ellipse cx="4.2" cy="104.7" rx="14.7" ry="4.7" transform="rotate(-112.0 4.2 104.7)"/><ellipse cx="28.6" cy="90.1" rx="15.0" ry="4.8" transform="rotate(-33.0 28.6 90.1)"/><ellipse cx="11.1" cy="84.1" rx="15.0" ry="4.8" transform="rotate(-109.0 11.1 84.1)"/><ellipse cx="36.0" cy="71.6" rx="14.7" ry="4.7" transform="rotate(-29.8 36.0 71.6)"/><ellipse cx="19.3" cy="64.8" rx="14.7" ry="4.7" transform="rotate(-105.8 19.3 64.8)"/><ellipse cx="43.8" cy="54.0" rx="13.7" ry="4.4" transform="rotate(-26.6 43.8 54.0)"/><ellipse cx="28.5" cy="46.8" rx="13.7" ry="4.4" transform="rotate(-102.6 28.5 46.8)"/><ellipse cx="51.9" cy="37.3" rx="12.2" ry="3.9" transform="rotate(-23.4 51.9 37.3)"/><ellipse cx="38.7" cy="30.1" rx="12.2" ry="3.9" transform="rotate(-99.4 38.7 30.1)"/><ellipse cx="60.6" cy="21.2" rx="10.3" ry="3.3" transform="rotate(-20.0 60.6 21.2)"/><ellipse cx="49.8" cy="14.5" rx="10.3" ry="3.3" transform="rotate(-96.0 49.8 14.5)"/></g><g fill="#1f7f35" opacity=".8"><path d="M-4 150 Q0 110 40 60" fill="none" stroke="#0b5a22" stroke-width="1.6"/><ellipse cx="5.0" cy="131.1" rx="8.5" ry="2.7" transform="rotate(-38.5 5.0 131.1)"/><ellipse cx="-5.2" cy="128.6" rx="8.5" ry="2.7" transform="rotate(-114.5 -5.2 128.6)"/><ellipse cx="11.5" cy="116.8" rx="10.3" ry="3.3" transform="rotate(-31.7 11.5 116.8)"/><ellipse cx="-0.5" cy="112.4" rx="10.3" ry="3.3" transform="rotate(-107.7 -0.5 112.4)"/><ellipse cx="18.9" cy="102.7" rx="11.0" ry="3.5" transform="rotate(-25.9 18.9 102.7)"/><ellipse cx="6.7" cy="96.7" rx="11.0" ry="3.5" transform="rotate(-101.9 6.7 96.7)"/><ellipse cx="27.0" cy="88.5" rx="10.3" ry="3.3" transform="rotate(-21.0 27.0 88.5)"/><ellipse cx="16.1" cy="82.0" rx="10.3" ry="3.3" transform="rotate(-97.0 16.1 82.0)"/><ellipse cx="35.8" cy="73.9" rx="8.5" ry="2.7" transform="rotate(-16.9 35.8 73.9)"/><ellipse cx="27.2" cy="67.9" rx="8.5" ry="2.7" transform="rotate(-92.9 27.2 67.9)"/></g></svg>';
+  var TV_RAIO = '<svg class="kl-tv-raio" viewBox="0 0 60 120" aria-hidden="true"><path d="M38 2 8 66h20L16 118 54 46H33z"/></svg>';
+  var TV_MS = 5600, tvEl = null, tvLista = [], tvI = 0, tvTimer = 0, tvSig = '', tvVis = true, tvHover = false, tvIO = null;
+  var css2 = `
+.kl-tv{position:absolute;z-index:3;left:71.27%;top:23.45%;width:9.01%;height:38.35%;padding:0;margin:0;border:0;background:none;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;display:block;--luz:rgba(255,214,40,.7)}
+.kl-tv[hidden]{display:none}
+.kl-tv-luz{position:absolute;left:-46%;right:-46%;top:-16%;bottom:-16%;border-radius:50%;pointer-events:none;
+  background:radial-gradient(closest-side,var(--luz),transparent);opacity:.55;mix-blend-mode:screen;transition:background 1s}
+.kl-tv-mon{position:absolute;inset:0;box-sizing:border-box;padding:4.2% 4.2% 9%;border-radius:5px;
+  background:linear-gradient(160deg,#34353a,#111214 38%,#08080a);
+  box-shadow:0 0 0 1px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.18),inset 0 -1px 0 rgba(255,255,255,.05),
+    3px 7px 12px rgba(0,0,0,.6),1px 2px 3px rgba(0,0,0,.7)}
+.kl-tv-mon::after{content:"";position:absolute;left:50%;bottom:3.2%;width:14%;height:1.6%;transform:translateX(-50%);border-radius:2px;
+  background:linear-gradient(90deg,#3a3b40,#8a8b90,#3a3b40);opacity:.55}
+.kl-tv-tela{position:relative;display:block;width:100%;height:100%;overflow:hidden;border-radius:1px;background:#000;container-type:size;
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.9)}
+.kl-tv-s{position:absolute;inset:0;display:block;opacity:0;transition:opacity .75s ease;color:var(--t);
+  background:radial-gradient(120% 70% at 50% 34%,var(--c),transparent 72%),linear-gradient(172deg,var(--a),var(--b));
+  font-family:Inter,system-ui,sans-serif;text-align:center;overflow:hidden}
+.kl-tv-s.on{opacity:1;z-index:1}
+.kl-tv-s > span{position:absolute;left:0;right:0;display:block}
+.kl-tv-top{top:4.6cqh;font:800 6.2cqw/1 Inter,system-ui,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--t2,var(--t));opacity:.92}
+.kl-tv-h{top:8.6cqh;font-family:'Saira Condensed','Roboto Condensed','Arial Narrow',sans-serif;font-weight:700;color:var(--t)}
+.kl-tv-h span{display:block;font-size:min(27cqw,calc(176cqw / var(--n)));line-height:.86;letter-spacing:.005em;text-shadow:var(--sh,none)}
+.kl-tv-h span:nth-child(2){color:var(--t3,var(--t))}
+.kl-tv-sub{top:31.5cqh;font:600 5.8cqw/1.1 Inter,system-ui,sans-serif;padding:0 6cqw;opacity:.9}
+.kl-tv-p{top:37cqh;height:43cqh;left:3cqw!important;right:3cqw!important;display:flex!important;align-items:flex-end;justify-content:center}
+.kl-tv-p::after{content:"";position:absolute;left:8%;right:8%;bottom:-1.2cqh;height:3cqh;border-radius:50%;
+  background:radial-gradient(closest-side,rgba(0,0,0,.38),transparent);z-index:-1}
+.kl-tv-p img{display:block;min-width:0;flex:1 1 0;height:100%;object-fit:contain;object-position:50% 100%;
+  filter:drop-shadow(0 1.2cqw 1.4cqw rgba(0,0,0,.35));margin:0 -2.4cqw}
+.l-garrafa .kl-tv-p img:nth-child(odd){height:96%}
+.l-lata .kl-tv-p{height:30cqh;top:48cqh}
+.l-lata .kl-tv-p img{margin:0 -.6cqw}
+.l-caixa .kl-tv-p{flex-direction:column;align-items:center;justify-content:flex-end}
+.l-caixa .kl-tv-p img{flex:0 0 auto;width:84cqw;height:20.5cqh;margin:-1.4cqh 0}
+.l-caixa .kl-tv-p img:nth-child(1){transform:translateX(-5cqw)}
+.l-caixa .kl-tv-p img:nth-child(2){transform:translateX(5cqw)}
+.l-pacote .kl-tv-p{flex-wrap:wrap;align-content:flex-end}
+.l-pacote .kl-tv-p img{flex:0 0 47cqw;height:20cqh;margin:.4cqh 0}
+.kl-tv-pr{top:81.5cqh;font:600 5cqw/1 Inter,system-ui,sans-serif}
+.kl-tv-pr small{display:block;font-size:inherit;opacity:.9;margin-bottom:.6cqh;text-transform:uppercase;letter-spacing:.12em;font-weight:700}
+.kl-tv-pr b{display:inline-block;font:800 12.5cqw/1 Inter,system-ui,sans-serif;padding:.9cqh 4.2cqw 1.1cqh;border-radius:2.4cqw;
+  background:var(--pb,#e3131b);color:var(--pt,#fff);box-shadow:0 .8cqw 1.8cqw rgba(0,0,0,.3);letter-spacing:-.02em}
+.kl-tv-av{bottom:2.6cqh;font:700 3.5cqw/1.15 Inter,system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;opacity:.72;padding:0 5cqw}
+.kl-tv-bar{position:absolute;left:0;right:0;bottom:0;height:.9cqh;background:rgba(255,255,255,.18);z-index:3;display:block}
+.kl-tv-bar i{display:block;height:100%;width:100%;transform-origin:0 50%;transform:scaleX(0);background:rgba(255,255,255,.85)}
+.kl-tv.roda .kl-tv-bar i{animation:klTvBar var(--ms,5600ms) linear forwards}
+.kl-tv.pausa .kl-tv-bar i{animation-play-state:paused}
+@keyframes klTvBar{to{transform:scaleX(1)}}
+.kl-tv-vidro{position:absolute;inset:0;z-index:4;pointer-events:none;display:block;
+  background:linear-gradient(118deg,rgba(255,255,255,.16) 0,rgba(255,255,255,.05) 26%,transparent 27%,transparent 100%)}
+/* entrada de cada anúncio */
+.kl-tv-s .kl-tv-h span,.kl-tv-s .kl-tv-top,.kl-tv-s .kl-tv-sub{transform:translateY(40%);opacity:0;transition:transform .6s cubic-bezier(.2,.8,.2,1),opacity .5s}
+.kl-tv-s.on .kl-tv-top{transform:none;opacity:.92;transition-delay:.1s}
+.kl-tv-s.on .kl-tv-h span{transform:none;opacity:1;transition-delay:calc(.18s + var(--j) * .1s)}
+.kl-tv-s.on .kl-tv-sub{transform:none;opacity:.9;transition-delay:.42s}
+.kl-tv-s .kl-tv-p img{transform:translateY(14cqh) scale(.92);opacity:0;transition:transform .7s cubic-bezier(.2,.8,.2,1),opacity .5s}
+.kl-tv-s.on .kl-tv-p img{transform:none;opacity:1;transition-delay:calc(.32s + var(--j) * .09s)}
+.l-caixa.on .kl-tv-p img:nth-child(1){transform:translateX(-5cqw)}
+.l-caixa.on .kl-tv-p img:nth-child(2){transform:translateX(5cqw)}
+.kl-tv-s .kl-tv-pr b{transform:scale(.6);opacity:0;transition:transform .45s cubic-bezier(.3,1.6,.5,1),opacity .3s}
+.kl-tv-s.on .kl-tv-pr b{transform:none;opacity:1;transition-delay:.75s}
+/* temas */
+.t-folhas{--a:#ffe11a;--b:#f6c400;--c:rgba(255,255,210,.75);--t:#0c4a1e;--t2:#0c4a1e;--pb:#0c4a1e;--pt:#ffe11a}
+.kl-tv-folhas{position:absolute;left:-14cqw;top:15cqh;height:85cqh;width:42cqw;opacity:.85}
+.kl-tv-folhas.d{left:auto;right:-8cqw;transform:scaleX(-1) translateY(18cqh);height:86cqh;opacity:.55}
+.t-vermelho{--a:#e3191f;--b:#9b0b10;--c:rgba(255,120,110,.55);--t:#fff;--t3:#ffd54a;--pb:#fff;--pt:#c40e15;--sh:0 .6cqw 1.6cqw rgba(0,0,0,.3)}
+.t-vermelho .kl-tv-deco,.t-noite .kl-tv-deco{position:absolute;inset:0;background:
+  radial-gradient(circle at 12% 8%,rgba(255,255,255,.55) 0 .5cqw,transparent .7cqw),radial-gradient(circle at 84% 14%,rgba(255,255,255,.5) 0 .4cqw,transparent .6cqw),
+  radial-gradient(circle at 70% 4%,rgba(255,255,255,.45) 0 .35cqw,transparent .5cqw),radial-gradient(circle at 26% 22%,rgba(255,255,255,.35) 0 .3cqw,transparent .5cqw),
+  linear-gradient(180deg,rgba(255,255,255,.22),transparent 12cqh)}
+.t-noite{--a:#0b3a7a;--b:#06142f;--c:rgba(90,170,255,.45);--t:#fff;--t3:#8fd3ff;--pb:#ffd54a;--pt:#0b1d3f;--sh:0 0 3cqw rgba(120,200,255,.55)}
+.t-bolhas{--a:#22c3f0;--b:#0a59c9;--c:rgba(200,245,255,.6);--t:#fff;--t3:#fff36a;--pb:#fff;--pt:#0a59c9;--sh:0 .6cqw 1.4cqw rgba(0,40,110,.35)}
+.t-bolhas .kl-tv-deco{position:absolute;inset:0;background:
+  radial-gradient(circle at 14% 30%,transparent 0 2.2cqw,rgba(255,255,255,.55) 2.3cqw 2.7cqw,transparent 2.8cqw),
+  radial-gradient(circle at 86% 22%,transparent 0 1.4cqw,rgba(255,255,255,.5) 1.5cqw 1.9cqw,transparent 2cqw),
+  radial-gradient(circle at 80% 44%,transparent 0 3cqw,rgba(255,255,255,.35) 3.1cqw 3.5cqw,transparent 3.6cqw),
+  radial-gradient(circle at 20% 60%,transparent 0 1cqw,rgba(255,255,255,.45) 1.1cqw 1.4cqw,transparent 1.5cqw),
+  radial-gradient(circle at 92% 66%,transparent 0 .8cqw,rgba(255,255,255,.45) .9cqw 1.2cqw,transparent 1.3cqw)}
+.t-neon{--a:#0c140c;--b:#020402;--c:rgba(80,255,40,.28);--t:#fff;--t3:#7dff3a;--pb:#7dff3a;--pt:#061006;--sh:0 0 2.4cqw rgba(125,255,58,.8)}
+.kl-tv-raio{position:absolute;right:-4cqw;top:3cqh;width:30cqw;height:auto;fill:#7dff3a;opacity:.85;filter:drop-shadow(0 0 2.4cqw rgba(125,255,58,.9))}
+.kl-tv-raio.e{right:auto;left:-6cqw;top:auto;bottom:22cqh;width:20cqw;opacity:.45;transform:rotate(14deg)}
+.t-ouro{--a:#3b0f52;--b:#12041c;--c:rgba(255,190,90,.35);--t:#ffe2a0;--t3:#ffc24a;--t2:#ffd27a;--pb:linear-gradient(180deg,#ffe08a,#e7a92f);--pt:#2a0a3a;--sh:0 0 2.6cqw rgba(255,190,80,.55)}
+.t-ouro .kl-tv-deco{position:absolute;inset:0;background:
+  radial-gradient(circle at 16% 12%,#ffd27a 0 .45cqw,transparent .7cqw),radial-gradient(circle at 82% 20%,#ffd27a 0 .35cqw,transparent .6cqw),
+  radial-gradient(circle at 90% 50%,#ffd27a 0 .3cqw,transparent .5cqw),radial-gradient(circle at 8% 46%,#ffd27a 0 .35cqw,transparent .6cqw),
+  conic-gradient(from 200deg at 50% 0,transparent 0 20deg,rgba(255,210,122,.14) 24deg 30deg,transparent 34deg 50deg,rgba(255,210,122,.12) 54deg 60deg,transparent 64deg)}
+.t-ambar{--a:#c96a07;--b:#5e2a00;--c:rgba(255,200,110,.55);--t:#fff3dc;--t3:#ffd36b;--pb:#fff3dc;--pt:#7a3600;--sh:0 .6cqw 1.6cqw rgba(0,0,0,.35)}
+.t-ambar .kl-tv-deco{position:absolute;inset:0;background:repeating-conic-gradient(from 0deg at 50% 52%,rgba(255,236,200,.10) 0 8deg,transparent 8deg 20deg)}
+.t-laranja{--a:#ff8a1a;--b:#d84300;--c:rgba(255,230,160,.6);--t:#fff;--t3:#fff36a;--pb:#fff;--pt:#d84300;--sh:0 .6cqw 1.4cqw rgba(120,30,0,.35)}
+.t-laranja .kl-tv-deco{position:absolute;inset:0;background:repeating-linear-gradient(135deg,rgba(255,255,255,.07) 0 3cqw,transparent 3cqw 7cqw)}
+.kl.k3d.virado .kl-tv .kl-tv-bar i{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){.kl-tv-s,.kl-tv-s *{transition:none!important}.kl-tv.roda .kl-tv-bar i{animation:none}}
+`;
+  function tvEscolhe() {
+    var out = [];
+    TV.forEach(function (s) {
+      var ids = [];
+      for (var i = 0; i < s.ids.length && ids.length < s.n; i++) {
+        var p = P(s.ids[i]);
+        if (p && p.category !== 'Tabacaria' && ok(p)) ids.push(s.ids[i]);
+      }
+      var minimo = s.lay === 'caixa' ? 1 : 2;
+      if (ids.length < minimo) return;
+      var menor = Math.min.apply(null, ids.map(function (id) { return preco(P(id)) || 1e9; }));
+      out.push({ s: s, ids: ids, min: menor < 1e9 ? menor : 0 });
+    });
+    return out;
+  }
+  function tvSlideHTML(o, k) {
+    var s = o.s;
+    return '<span class="kl-tv-s t-' + s.tema + ' l-' + s.lay + (k === tvI ? ' on' : '') + '" data-k="' + k + '">' +
+      '<span class="kl-tv-deco"></span>' +
+      (s.tema === 'folhas' ? TV_FOLHAS + TV_FOLHAS.replace('class="kl-tv-folhas"', 'class="kl-tv-folhas d"') : '') +
+      (s.tema === 'neon' ? TV_RAIO + TV_RAIO.replace('class="kl-tv-raio"', 'class="kl-tv-raio e"') : '') +
+      '<span class="kl-tv-top">' + e_(s.top) + '</span>' +
+      '<span class="kl-tv-h">' + s.h.map(function (l, j) { return '<span style="--n:' + Math.max(4, l.length) + ';--j:' + j + '">' + e_(l) + '</span>'; }).join('') + '</span>' +
+      '<span class="kl-tv-sub">' + e_(s.sub) + '</span>' +
+      '<span class="kl-tv-p">' + o.ids.map(function (id, j) {
+        return '<img src="' + e_(foto(id)) + '" alt="" style="--j:' + j + '" decoding="async" draggable="false">'; }).join('') + '</span>' +
+      (o.min ? '<span class="kl-tv-pr"><small>a partir de</small><b>' + R$(o.min) + '</b></span>' : '') +
+      '<span class="kl-tv-av">' + (s.alc ? 'Beba com moderação · proibido para menores de 18 anos' : 'Toque para ver tudo') + '</span>' +
+      '</span>';
+  }
+  function tvLiga() {
+    if (!wrap) return;
+    var el = wrap.querySelector('.kl-tv');
+    if (!el) return;
+    if (el !== tvEl) {
+      tvEl = el; tvSig = '';
+      if (!document.getElementById('kl-tv-css')) { var st = document.createElement('style'); st.id = 'kl-tv-css'; st.textContent = css2; document.head.appendChild(st); }
+      el.addEventListener('click', function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        var o = tvLista[tvI]; if (!o) return;
+        try {
+          category = o.s.cat; search = ''; subLastCat = o.s.cat; subcat = 'Todos';
+          var si = document.getElementById('search'); if (si) si.value = '';
+          go('catalog'); window.scrollTo({ top: 0 });
+        } catch (e) { console.warn('tela da porta', e); }
+      });
+      el.addEventListener('pointerenter', function (ev) { if (!ev.pointerType || ev.pointerType === 'mouse') { tvHover = true; tvRoda(); } });
+      el.addEventListener('pointerleave', function () { tvHover = false; tvRoda(); });
+      if (window.IntersectionObserver) {
+        if (tvIO) tvIO.disconnect();
+        tvIO = new IntersectionObserver(function (es) { tvVis = es[es.length - 1].isIntersecting; tvRoda(); }, { threshold: 0.2 });
+        tvIO.observe(el);
+      }
+    }
+    var lista = tvEscolhe();
+    var sig = lista.map(function (o) { return o.s.cat + ':' + o.ids.join(',') + ':' + o.min; }).join('|');
+    if (sig === tvSig) return;
+    tvSig = sig; tvLista = lista;
+    if (!lista.length) { el.hidden = true; return; }
+    if (tvI >= lista.length) tvI = 0;
+    el.hidden = false;
+    el.querySelector('.kl-tv-tela').innerHTML = lista.map(tvSlideHTML).join('') + '<span class="kl-tv-vidro"></span><span class="kl-tv-bar"><i></i></span>';
+    tvMostra(tvI, true);
+  }
+  function tvMostra(k, ja) {
+    if (!tvEl || !tvLista.length) return;
+    tvI = (k + tvLista.length) % tvLista.length;
+    var o = tvLista[tvI];
+    tvEl.querySelectorAll('.kl-tv-s').forEach(function (x) { x.classList.toggle('on', +x.getAttribute('data-k') === tvI); });
+    tvEl.style.setProperty('--luz', o.s.luz);
+    tvEl.setAttribute('aria-label', 'Tela de ofertas: ' + o.s.cat + '. Clique para ver a categoria');
+    tvEl.title = 'Ver ' + o.s.cat;
+    clearTimeout(tvTimer); tvTimer = 0;
+    tvEl.classList.remove('roda'); void tvEl.offsetWidth;
+    tvEl._resto = TV_MS;
+    tvRoda();
+  }
+  function tvRoda() {
+    if (!tvEl) return;
+    var anda = tvVis && !tvHover && !document.hidden && tvLista.length > 1 && tvEl.isConnected;
+    if (tvTimer) { clearTimeout(tvTimer); tvTimer = 0; guardaResto(); }
+    tvEl.style.setProperty('--ms', TV_MS + 'ms');
+    tvEl.classList.toggle('pausa', !anda);
+    if (!anda) return;
+    if (!tvEl.classList.contains('roda')) { tvEl.classList.add('roda'); tvEl._resto = TV_MS; }
+    tvEl._t0 = Date.now();
+    tvTimer = setTimeout(function () { tvTimer = 0; tvMostra(tvI + 1); }, tvEl._resto || TV_MS);
+  }
+  document.addEventListener('visibilitychange', function () { tvRoda(); });
+  function guardaResto() { if (tvEl && tvEl._t0) tvEl._resto = Math.max(300, (tvEl._resto || TV_MS) - (Date.now() - tvEl._t0)); }
 
   /* ---------- liga no app ---------- */
   var _render = render;

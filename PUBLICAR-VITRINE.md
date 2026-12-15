@@ -1,3 +1,15 @@
+# 14/12/2026 (20h) — parede da direita nítida, produtos certos e tela de anúncios na porta
+
+- Parede da direita v3 (`assets/img/ui/parede-dir-v3*.webp`): armário nítido da foto vertical do cliente colado na parede/chão da v2,
+  sem o neon antigo da K10, com a placa de venda proibida a menores refeita (nítida).
+- `SPOTS2` refeito ponto a ponto (antes vários estavam trocados: Zomo azul = Alphis, Zgy branco = Yogurt, Zomo verde = Strong Mint,
+  Marlboro roxo = Forest, Marlboro vermelho/verde = Melancia, Dunhill = `carlton`, fileira de baixo: Adalya, Banana, Melancia,
+  Frutas Roxas, Duas Goiabas; Prudence de cima = Morango, do meio = Uva, de baixo = tradicional; seda no display Zomo e na caixa Smoking).
+- Tela de anúncios na porta preta, acima do "Carrinho vazio" (`.kl-tv`, bloco "tela de anúncios na porta" no `vitrine-loja-teste.js`):
+  um anúncio por categoria (Long neck, Caixinhas, Lata, Refri, Energéticos, Drinks, Garrafa, Conveniência), sem tabacaria;
+  só produtos à venda no site; "a partir de" = menor preço do anúncio; clique abre a categoria no catálogo.
+
+---
 # 14/12/2026 (07h) — câmera 3D, parede da direita e local exato da entrega
 
 - Página de teste (`vitrine-loja-teste.js`): no computador a loja fica parada na tela ao rolar e a câmera vira 90° para a
