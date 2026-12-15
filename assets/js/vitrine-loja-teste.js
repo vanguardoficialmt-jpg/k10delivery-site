@@ -77,22 +77,23 @@
     ['spaten',722,808,821,888],['~presidente',2226,472,2298,582],['~jamel',2118,966,2242,1132],
     ['~bala|jujuba|pirulito',2310,318,2505,432],['~chocolate|bombom|baton',2418,486,2512,582]
   ];
-  /* PAREDE DA DIREITA (14/12/2026): foto assets/img/ui/parede-dir-v3*.webp (mesmo tamanho da foto da loja, 2576×1288),
-     montada com a foto nítida do armário mandada pelo cliente (sem o neon antigo da K10). Pontos conferidos produto a produto.
+  /* PAREDE DA DIREITA (14/12/2026): foto assets/img/ui/parede-dir-v4*.webp (mesmo tamanho da foto da loja, 2576×1288),
+     montada com a foto nítida do armário mandada pelo cliente (sem o neon antigo da K10), com o armário desentortado
+     (de frente) e o troféu em pé em cima. Versão de 1170 px para o computador (sem reamostrar = nítida). Pontos conferidos produto a produto.
      [id, x0, y0, x1, y1, 1] — o 1 no fim diz que o ponto é da parede da direita. */
-  var FOTO2 = 'assets/img/ui/parede-dir-v3';
+  var FOTO2 = 'assets/img/ui/parede-dir-v4';
   var SPOTS2 = [
-    ['ess-zomo-alphis',1012,410,1082,515,1],['ess-ziggy-menta',1108,410,1180,515,1],['ess-ziggy-yogurt',1205,410,1275,515,1],['ess-ziggy-uva',1310,410,1382,515,1],
-    ['ess-zomo-strong-mint',1413,410,1486,515,1],['camelinho',1012,540,1071,656,1],['rothmans-silver',1098,545,1145,659,1],['rothmans-red',1146,545,1192,659,1],
-    ['ny-azul',1193,545,1240,659,1],['palheiro-santropez',1241,545,1286,659,1],['rothmans-blue',1303,545,1352,659,1],['rothmans-azul',1353,545,1401,659,1],
-    ['marlboro-gold',1401,545,1450,659,1],['marlboro-forest',1451,545,1497,659,1],['prudence-morango',1523,548,1595,659,1],['catuaba',1012,675,1071,782,1],
-    ['marlboro-melancia',1098,668,1145,782,1],['marlboro-blue',1146,668,1192,782,1],['marlboro-red',1193,668,1240,782,1],['lucky-double',1241,668,1286,782,1],
-    ['carlton',1303,668,1352,782,1],['kent-blue',1353,668,1401,782,1],['kent-prata',1401,668,1450,782,1],['kent-red',1451,668,1497,782,1],
-    ['prudence-uva',1523,686,1595,791,1],['seda',1006,829,1078,912,1],['halls',1101,832,1287,890,1],['halls',1303,832,1495,890,1],
-    ['prudence',1523,820,1595,923,1],['carvao-narguile',1003,937,1078,1004,1],['trident',1101,926,1287,997,1],['trident',1303,928,1361,995,1],
-    ['~pirulito',1363,919,1417,997,1],['~bala|jujuba',1421,940,1487,997,1],['seda',1521,967,1602,1019,1],['ess-adalya-love66',1012,1018,1091,1141,1],
-    ['ess-ziggy-banana',1113,1018,1180,1141,1],['ess-ziggy-melancia',1209,1018,1277,1141,1],['ess-ziggy-frutas-roxas',1310,1018,1378,1141,1],['ess-ziggy-goiaba',1411,1018,1479,1141,1],
-    ['papel-aluminio',1514,1051,1602,1149,1]
+    ['ess-zomo-alphis',996,407,1073,519,1],['ess-ziggy-menta',1100,410,1177,520,1],['ess-ziggy-yogurt',1202,413,1275,522,1],['ess-ziggy-uva',1310,416,1382,523,1],
+    ['ess-zomo-strong-mint',1412,419,1484,525,1],['camelinho',995,543,1061,665,1],['rothmans-silver',1088,550,1139,668,1],['rothmans-red',1140,550,1189,668,1],
+    ['ny-azul',1189,551,1238,668,1],['palheiro-santropez',1238,552,1286,668,1],['rothmans-blue',1302,552,1352,668,1],['rothmans-azul',1353,553,1400,668,1],
+    ['marlboro-gold',1401,553,1449,667,1],['marlboro-forest',1449,554,1495,667,1],['prudence-morango',1519,557,1589,667,1],['catuaba',995,685,1060,798,1],
+    ['marlboro-melancia',1088,677,1139,796,1],['marlboro-blue',1139,677,1188,795,1],['marlboro-red',1189,677,1238,794,1],['lucky-double',1238,677,1285,793,1],
+    ['carlton',1302,676,1352,792,1],['kent-blue',1352,676,1400,791,1],['kent-prata',1400,676,1448,791,1],['kent-red',1449,676,1494,790,1],
+    ['prudence-uva',1519,693,1588,797,1],['seda',988,845,1067,935,1],['halls',1091,843,1286,908,1],['halls',1301,838,1492,901,1],
+    ['prudence',1519,824,1588,927,1],['carvao-narguile',984,958,1066,1032,1],['trident',1090,939,1285,1019,1],['trident',1301,938,1360,1008,1],
+    ['~pirulito',1361,927,1416,1007,1],['~bala|jujuba',1419,946,1485,1005,1],['seda',1517,968,1594,1023,1],['ess-adalya-love66',992,1042,1079,1176,1],
+    ['ess-ziggy-banana',1102,1037,1174,1169,1],['ess-ziggy-melancia',1204,1033,1274,1163,1],['ess-ziggy-frutas-roxas',1308,1028,1376,1156,1],['ess-ziggy-goiaba',1409,1023,1476,1150,1],
+    ['papel-aluminio',1510,1050,1594,1152,1]
 
   ];
   SPOTS2.forEach(function (s) { SPOTS.push(s); });
@@ -646,7 +647,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
   }
   function parede2() {
     return '<div class="kl-stage kl-dir">' +
-      '<img class="kl-bg" src="' + FOTO2 + '-1600.webp?v=3" srcset="' + FOTO2 + '-1000.webp?v=3 1000w, ' + FOTO2 + '-1600.webp?v=3 1600w, ' + FOTO2 + '.webp?v=3 2576w, ' + FOTO2 + '-3840.webp?v=3 3840w" ' +
+      '<img class="kl-bg" src="' + FOTO2 + '-1600.webp?v=4" srcset="' + FOTO2 + '-1000.webp?v=4 1000w, ' + FOTO2 + '-1170.webp?v=4 1170w, ' + FOTO2 + '-1600.webp?v=4 1600w, ' + FOTO2 + '.webp?v=4 2576w, ' + FOTO2 + '-3840.webp?v=4 3840w" ' +
         'sizes="(max-width:760px) 850px, 1170px" width="2576" height="1288" decoding="async" ' +
         'alt="Parede da direita da K10: tabacaria, balas, chicletes e preservativos">' +
       '<div class="kl-spots">' + spotsHTML(1) + '</div></div>';
