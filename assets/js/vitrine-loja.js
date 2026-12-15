@@ -72,7 +72,7 @@
      com o armário da foto original do cliente (produtos e luz originais, lateral à mostra = profundidade), só nivelado,
      pendurado na parede logo acima do rodapé; sem o neon antigo da K10. Versão de 1170 px para o computador (nítida).
      [id, x0, y0, x1, y1, 1] — o 1 no fim diz que o ponto é da parede da direita. */
-  var FOTO2 = 'assets/img/ui/parede-dir-v5';
+  var FOTO2 = 'assets/img/ui/parede-dir-v6';   /* v6: produtos com as fotos reais e nítidas do catálogo nos nichos */
   var SPOTS2 = [
     ['ess-zomo-alphis',1008,381,1079,486,1],['ess-ziggy-menta',1105,383,1177,487,1],['ess-ziggy-yogurt',1201,384,1270,488,1],['ess-ziggy-uva',1304,386,1374,489,1],
     ['ess-zomo-strong-mint',1403,388,1473,490,1],['camelinho',1007,510,1068,625,1],['rothmans-silver',1094,516,1142,628,1],['rothmans-red',1142,516,1189,628,1],
@@ -638,7 +638,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
   }
   function parede2() {
     return '<div class="kl-stage kl-dir">' +
-      '<img class="kl-bg" src="' + FOTO2 + '-1600.webp?v=5" srcset="' + FOTO2 + '-1000.webp?v=5 1000w, ' + FOTO2 + '-1170.webp?v=5 1170w, ' + FOTO2 + '-1600.webp?v=5 1600w, ' + FOTO2 + '.webp?v=5 2576w, ' + FOTO2 + '-3840.webp?v=5 3840w" ' +
+      '<img class="kl-bg" src="' + FOTO2 + '-1600.webp?v=6" srcset="' + FOTO2 + '-1000.webp?v=6 1000w, ' + FOTO2 + '-1170.webp?v=6 1170w, ' + FOTO2 + '-1600.webp?v=6 1600w, ' + FOTO2 + '.webp?v=6 2576w, ' + FOTO2 + '-3840.webp?v=6 3840w" ' +
         'sizes="(max-width:760px) 850px, 1170px" width="2576" height="1288" decoding="async" ' +
         'alt="Parede da direita da K10: tabacaria, balas, chicletes e preservativos">' +
       '<div class="kl-spots">' + spotsHTML(1) + '</div>' +
