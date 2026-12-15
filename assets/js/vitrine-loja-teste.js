@@ -1666,7 +1666,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     if (!CEL) return;
     var e = camEls(), C = CEL, p = cxOpen ? 0 : progresso(), st = celParadas(), a1 = st[1], a2 = st[2], ang = 0, x = 0, x2 = -1;
     if (p <= a1) x = a1 > 0 ? (C.Sw - C.Vw) * p / a1 : 0;
-    else if (p < a2) ang = ANG_MAX * suave((p - a1) / (a2 - a1));
+    else if (p < a2) { x = C.Sw - C.Vw; ang = ANG_MAX * suave((p - a1) / (a2 - a1)); if (ang > 89.95) { ang = ANG_MAX; x2 = 0; } }
     else { ang = ANG_MAX; x2 = a2 < 1 ? (C.Sw - C.Vw) * (p - a2) / (1 - a2) : 0; }
     var chave = ang.toFixed(2) + '|' + Math.round(x) + '|' + Math.round(x2);
     if (chave === ultimoCel) return;
