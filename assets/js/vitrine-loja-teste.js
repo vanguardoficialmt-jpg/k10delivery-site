@@ -785,6 +785,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     setas();
     camLiga();
     tvLiga();
+    nitLiga();
     return true;
   }
 
@@ -1796,6 +1797,75 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     t.timer = setTimeout(function () { t.timer = 0; tvMostra(t, t.i + 1); }, t.resto || dur);
   }
   document.addEventListener('visibilitychange', function () { TELAS.forEach(function (t) { tvRoda(t); }); });
+
+  /* ---------- nitidez (14/12/2026): no computador, cada parede é desenhada num canvas do tamanho EXATO de pixels
+     da tela (redução de alta qualidade + leve nitidez), em vez de o navegador esticar/reduzir a foto e posicionar
+     em meio pixel (o que embaçava o armário). Celular continua com a foto normal. ---------- */
+  var nitTimer = 0, nitRO = null;
+  function nitFonte(base, v, alvo, tams) {
+    var w = tams.filter(function (x) { return x >= alvo * 1.3; })[0] || 3840;
+    return base + (w === 2576 ? '' : '-' + w) + '.webp?v=' + v;
+  }
+  function nitAfiar(ctx, W, H, q) {
+    try {
+      var d = ctx.getImageData(0, 0, W, H), s = d.data, o = new Uint8ClampedArray(s), r = W * 4;
+      for (var y = 1; y < H - 1; y++) for (var x = 1; x < W - 1; x++) {
+        var i = y * r + x * 4;
+        for (var c = 0; c < 3; c++) {
+          var m = (o[i - r + c] + o[i + r + c] + o[i - 4 + c] + o[i + 4 + c]) * 0.25;
+          s[i + c] = o[i + c] + q * (o[i + c] - m);
+        }
+      }
+      ctx.putImageData(d, 0, 0);
+    } catch (e) {}
+  }
+  function nitDesenha() {
+    nitTimer = 0;
+    if (!wrap || !wrap.isConnected) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2), liga = !estreito() && !RM;
+    [['.kl-frente', FOTO, 't15', [1000, 1600, 2576, 3840]], ['.kl-dir', FOTO2, '6', [1000, 1170, 1600, 2576, 3840]]].forEach(function (p) {
+      var st = wrap.querySelector(p[0]); if (!st) return;
+      var img = st.querySelector('img.kl-bg'), cv = st.querySelector('canvas.kl-cv');
+      if (!liga) { if (cv) cv.style.display = 'none'; if (img) img.style.visibility = ''; return; }
+      var W = Math.round(st.clientWidth * dpr), H = Math.round(st.clientHeight * dpr);
+      if (W < 50 || H < 25) return;
+      if (!cv) { cv = document.createElement('canvas'); cv.className = 'kl-cv'; cv.setAttribute('aria-hidden', 'true'); img.parentNode.insertBefore(cv, img.nextSibling); }
+      var url = nitFonte(p[1], p[2], W, p[3]);
+      if (cv._w === W && cv._h === H && cv._u === url) { cv.style.display = ''; return; }
+      var fonte = new Image(); fonte.decoding = 'async'; fonte.src = url;
+      (fonte.decode ? fonte.decode() : new Promise(function (ok) { fonte.onload = ok; })).then(function () {
+        var pronto = (window.createImageBitmap ? createImageBitmap(fonte, { resizeWidth: W, resizeHeight: H, resizeQuality: 'high' }) : Promise.reject())
+          .catch(function () { return null; });
+        return pronto.then(function (bm) {
+          cv.width = W; cv.height = H;
+          cv.style.width = (W / dpr) + 'px'; cv.style.height = (H / dpr) + 'px';
+          var ctx = cv.getContext('2d');
+          if (bm) { ctx.drawImage(bm, 0, 0); if (bm.close) bm.close(); }
+          else {   /* sem createImageBitmap com redimensionamento: reduz em etapas */
+            var tmp = fonte, tw = fonte.naturalWidth, th = fonte.naturalHeight;
+            while (tw / 2 >= W) { var c2 = document.createElement('canvas'); tw = Math.round(tw / 2); th = Math.round(th / 2); c2.width = tw; c2.height = th;
+              var x2 = c2.getContext('2d'); x2.imageSmoothingQuality = 'high'; x2.drawImage(tmp, 0, 0, tw, th); tmp = c2; }
+            ctx.imageSmoothingQuality = 'high'; ctx.drawImage(tmp, 0, 0, W, H);
+          }
+          nitAfiar(ctx, W, H, 0.32);
+          cv._w = W; cv._h = H; cv._u = url;
+          cv.style.display = ''; img.style.visibility = 'hidden';
+        });
+      }).catch(function () { if (img) img.style.visibility = ''; });
+    });
+  }
+  function nitAgenda() { clearTimeout(nitTimer); nitTimer = setTimeout(nitDesenha, 250); }
+  function nitLiga() {
+    nitAgenda();
+    if (!nitRO && window.ResizeObserver && viewEl) { nitRO = new ResizeObserver(nitAgenda); nitRO.observe(viewEl); }
+  }
+  (function () {
+    var st = document.createElement('style');
+    st.textContent = '.kl-cv{position:absolute;left:0;top:0;display:block;pointer-events:none;user-select:none}' +
+      '.kl.k3d.fim3d .kl-cam,.kl.k3d.plano .kl-cam{will-change:auto}';   /* parado: sem camada flutuando em meio pixel */
+    document.head.appendChild(st);
+  })();
+  window.addEventListener('resize', nitAgenda);
 
   /* ---------- liga no app ---------- */
   var _render = render;
