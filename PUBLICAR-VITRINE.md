@@ -5,9 +5,10 @@
 - `SPOTS2` refeito ponto a ponto (antes vários estavam trocados: Zomo azul = Alphis, Zgy branco = Yogurt, Zomo verde = Strong Mint,
   Marlboro roxo = Forest, Marlboro vermelho/verde = Melancia, Dunhill = `carlton`, fileira de baixo: Adalya, Banana, Melancia,
   Frutas Roxas, Duas Goiabas; Prudence de cima = Morango, do meio = Uva, de baixo = tradicional; seda no display Zomo e na caixa Smoking).
-- Tela de anúncios na porta preta, acima do "Carrinho vazio" (`.kl-tv`, bloco "tela de anúncios na porta" no `vitrine-loja-teste.js`):
-  um anúncio por categoria (Long neck, Caixinhas, Lata, Refri, Energéticos, Drinks, Garrafa, Conveniência), sem tabacaria;
-  só produtos à venda no site; "a partir de" = menor preço do anúncio; clique abre a categoria no catálogo.
+- Tela de anúncios na porta preta, acima do "Carrinho vazio" (`.kl-tv`, bloco "tela de anúncios na porta"):
+  passa os MESMOS anúncios do site (ADS17 c-cx, c-ln, c-refri, c-ene, c-drk, com as etiquetas de visor do adFrame),
+  um de cada categoria por vez; sem tabacaria/essência, sem 600 ml e sem anúncio de produto esgotado; clique = openAdZoom.
+- Parede da direita v5: armário da foto original (lateral/profundidade, luz original) só nivelado, pendurado acima do rodapé.
 
 ---
 # 14/12/2026 (07h) — câmera 3D, parede da direita e local exato da entrega
