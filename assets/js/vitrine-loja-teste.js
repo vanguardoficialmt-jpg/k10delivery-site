@@ -1710,7 +1710,11 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
   }
   function celRola(dy) {
     var l = celLimites(), y = Math.max(l[0], Math.min(l[1], window.scrollY + dy));
-    if (Math.abs(y - window.scrollY) >= 0.5) window.scrollTo(window.scrollX, y);
+    if (Math.abs(y - window.scrollY) >= 0.5) {   /* o site usa rolagem suave no html: aqui tem que ser na hora, senão o arrasto atrasa */
+      var de = document.documentElement, sb = de.style.scrollBehavior; de.style.scrollBehavior = 'auto';
+      try { window.scrollTo({ top: y, left: window.scrollX, behavior: 'instant' }); } catch (e) { window.scrollTo(window.scrollX, y); }
+      de.style.scrollBehavior = sb;
+    }
     return y > l[0] + 0.5 && y < l[1] - 0.5;
   }
   function celSeta(dir) {
