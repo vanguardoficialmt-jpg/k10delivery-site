@@ -81,7 +81,7 @@
     '.ce.on{border-color:#e3131b;box-shadow:0 0 0 2px rgba(227,19,27,.18)}.ce.fim{opacity:.45;filter:grayscale(1);cursor:not-allowed}.ce.fim small{color:#c1121f}' +
     '.ce-q{display:flex;align-items:center;gap:10px;margin-top:auto}.ce-q button{width:38px;height:38px;border-radius:50%;border:0;background:#e3131b;color:#fff;font-size:20px;line-height:1;cursor:pointer}' +
     '.ce-q button:disabled{background:#c9cfdd;cursor:not-allowed}.ce-q i{font-style:normal;font-weight:800;min-width:16px}' +
-    '.ce-pe{position:sticky;bottom:0;background:inherit;padding-top:8px}.ce-pe .button:disabled{opacity:.5;cursor:not-allowed}';
+    '.ce-pe{position:sticky;bottom:-24px;margin-bottom:-24px;background:#fff;padding:8px 0 24px;z-index:2}.ce-pe .button:disabled{opacity:.5;cursor:not-allowed}';
   document.head.appendChild(css);
   var esc_ = null;   /* { id, qt: { produto: quantidade } } */
   function soma() { return Object.keys(esc_.qt).reduce(function (t, k) { return t + esc_.qt[k]; }, 0); }
