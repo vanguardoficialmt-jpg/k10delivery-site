@@ -1,0 +1,3 @@
+insert into k10_catalogo (id, tipo, publico, privado, ordem) values
+('combo-gelo-sabor','c','{"name":"Combo 3 Gelos de Sabor","items":[],"price":1200,"enabled":true,"description":"3 gelos saborizados · escolha qualquer sabor, pode misturar","escolha":{"n":3,"prefixo":"gelo-sab-","titulo":"Escolha 3 sabores"}}','{}',1002),
+('combo-narguile','c','{"name":"Combo Narguilé","items":[["carvao-narguile",10],["papel-aluminio",2]],"price":2500,"enabled":true,"description":"1 essência à sua escolha + 10 carvões + 2 alumínios","escolha":{"n":1,"prefixo":"ess-","titulo":"Escolha a essência","extra":{"ess-adalya":300}}}','{}',1003);
