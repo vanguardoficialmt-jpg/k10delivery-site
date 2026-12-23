@@ -1,3 +1,11 @@
+# 22/12/2026 — vitrine completa (loja-k10-t16 + parede-dir-v9)
+
+- 23 produtos com estoque que não apareciam na vitrine entraram na foto. Prateleira de cima refeita (whiskys, gin, Campari, Mansão).
+- `vitrine-loja.js` do servidor = a versão de 22/12 (freezers de gelo) + as trocas de `ferramentas/vitrine-t16-trocas.json`.
+  O `vitrine-loja.js` deste ramo é o de 19/12 e NÃO tem os freezers: não copiar por cima do servidor.
+- Pack Budweiser saiu da foto a pedido (continua no catálogo).
+
+---
 # 15/12/2026 (01h) — celular: rolagem anda pela loja e vira em 3D (no ar: oficial e teste)
 
 - No celular (até 760 px ou prévia `#celular`) a câmera 3D também liga: rolar para baixo anda pela parede da frente
