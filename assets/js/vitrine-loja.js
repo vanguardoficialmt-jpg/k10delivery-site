@@ -1,3 +1,5 @@
+/* SITE OFICIAL · 22/12/2026 (noite): vitrine completa — foto loja-k10-t16 e parede-dir-v9, com os 23 produtos que tinham estoque e não apareciam.
+   Cópia da versão anterior no servidor: vitrine-loja.js.20261222-antes-t16.bak */
 /* SITE OFICIAL · 15/12/2026: no celular a rolagem anda pela loja e vira em 3D para a parede da direita (igual ao computador);
    caixa com foto e preço de cada produto. Cópia da versão anterior no servidor: vitrine-loja.js.20261215-antes-cel3d.bak */
 /* SITE OFICIAL · 14/12/2026: tudo o que estava na página de teste — foto t15 da loja, câmera 3D que vira para a parede da
@@ -28,64 +30,66 @@
   if (typeof hero !== 'function' || typeof render !== 'function' || typeof changeCart !== 'function') return;
 
   var W = 2576, H = 1288;
-  var FOTO = 'assets/img/ui/loja-k10-t15';
+  var FOTO = 'assets/img/ui/loja-k10-t16';
   /* [id do produto, x0, y0, x1, y1] em pixels da foto 2576×1288 */
   var SPOTS = [
     ['cx-budweiser',135,505,240,582],['cx-imperio-ultra',245,518,345,582],['cx-brahma',135,618,240,714],['cx-skol',242,618,347,714],
-    ['cx-itaipava',135,746,240,837],['cx-petra',244,746,347,837],['cx-imperio',130,860,246,932],
+    ['cx-itaipava',133,738,242,783],['cx-itaipava-latao',133,784,242,836],['cx-petra',244,746,347,837],['cx-imperio',130,860,246,932],
     ['cx-heineken',248,860,350,932],['cx-amstel',128,953,235,1022],['cx-original',236,953,352,1022],
-    ['stella-artois-ln',424,503,540,587],['bud-ln',541,503,652,587],['imperio-gold-ln',424,618,538,702],
+    ['stella-artois-ln',424,503,496,587],['stella-ln',497,503,540,587],['bud-ln',541,503,652,587],['imperio-gold-ln',424,618,499,702],['imperio-ultra-ln',500,618,541,702],
     ['corona-ln',542,618,652,702],['heineken-ln',424,733,544,817],['heineken-zero-ln',546,733,652,817],
-    ['cabare-ice',424,848,652,927],['kit-budweiser',420,948,496,1027],['kit-heineken',498,948,577,1027],
-    ['kit-corona',579,948,652,1027],
-    ['original-300',718,493,926,572],['brahma-300',722,603,818,692],['skol-300',820,603,926,692],
+    ['cabare-ice',424,848,652,927],['kit-heineken',428,942,502,1017],
+    ['kit-corona',503,942,577,1017],['kit-imperio-gold',582,940,648,1017],
+    ['original-300',718,493,833,572],['skol-600',834,480,926,572],['brahma-300',722,603,818,692],['skol-300',820,603,926,692],
     ['heineken-lata',722,718,786,778],['heineken-lata-350',788,700,853,778],['heineken-zero-lata',855,718,926,778],['petra-lata',823,808,926,888],
-    ['itaipava-300',718,918,926,1017],
+    ['itaipava-300',718,918,862,1017],['brahma-zero-ln',863,912,926,1017],
     ['original-lata',988,518,1093,582],['amstel-lata',1095,518,1202,582],['skol-lata',988,613,1093,687],
     ['brahma-lata',1095,613,1202,687],['amstel-lata',988,713,1093,777],['bud-lata',1095,713,1202,777],
     ['imperio-ultra-lata',988,808,1093,872],['imperio-lata',1095,808,1202,872],
     ['itaipava-latao',988,913,1092,1002],['itaipava-lata',1094,913,1202,1002],
     ['coca-lata',1262,518,1314,567],['coca-zero-lata',1314,518,1354,567],['fanta-lata',1354,518,1391,567],['fanta-uva-lata',1391,518,1428,567],['sprite-lata',1428,518,1475,567],
-    ['guarana-lata',1263,625,1316,677],['dv-lata-uva',1316,625,1365,677],['dv-lata-pessego',1365,625,1413,677],['tonica-lata',1413,625,1475,677],['delvalle-1l',1262,688,1367,762],['kapo',1367,688,1475,762],['gatorade',1262,803,1475,878],
+    ['guarana-lata',1263,625,1316,677],['dv-lata-uva',1316,625,1365,677],['dv-lata-pessego',1365,625,1413,677],['tonica-lata',1413,625,1431,677],['schweppes-citrus',1432,625,1475,677],['delvalle-1l',1262,688,1367,762],['kapo',1367,688,1475,762],['gatorade',1262,803,1475,878],
     
     
     ['cantina',1263,925,1316,1005],['cantina-15',1316,910,1378,1005],['catuaba',1378,944,1438,1005],['vulcano',1438,907,1475,1005],
     ['coca-2l',1538,503,1576,607],['coca-zero-2l',1577,503,1615,607],['coca-15',1616,526,1652,607],
     ['coca-zero-15',1653,526,1688,607],['coca-1l',1689,531,1720,607],['coca-600',1721,540,1752,607],
-    ['fanta-2l',1538,629,1574,729],['sukita-2l',1575,629,1609,729],['fanta-uva-2l',1610,629,1643,729],
-    ['sprite-2l',1644,629,1678,729],['guarana-2l',1679,629,1712,729],['pepsi-2l',1713,629,1752,729],
-    ['lebrinha-15',1537,794,1592,873],['lebrinha-500',1592,810,1634,873],['purissima',1634,810,1676,873],['redbull',1676,814,1700,873],
+    ['fanta-2l',1538,629,1567,729],['sukita-2l',1568,629,1598,729],['fanta-uva-2l',1599,629,1628,729],
+    ['sprite-2l',1629,629,1658,729],['guarana-2l',1659,629,1689,729],['kitubaina-2l',1690,629,1719,729],['pepsi-2l',1720,629,1752,729],
+    ['lebrinha-15',1537,794,1565,873],['h2oh-limao',1566,806,1592,873],['lebrinha-500',1592,810,1634,873],['purissima',1634,810,1676,873],['redbull',1676,814,1700,873],
     ['monster',1700,812,1724,873],['monster-mango-loco',1724,812,1749,873],['mansao',1540,906,1746,1004],
-    ['redbull',72,128,188,252],['buchanans',298,118,397,252],['buchanans',503,118,602,252],
-    ['buchanans',710,118,772,252],['redbull',773,182,808,252],['old-parr',922,118,1012,252],
-    ['old-parr',1103,118,1197,252],['old-parr',1272,118,1338,252],['monster',1339,182,1372,252],
-    ['red-label',1662,110,1762,252],['red-label',1872,110,1968,252],['red-label',2058,110,2122,252],
-    ['redbull',2123,182,2152,252],['red-label',2252,110,2342,252],['monster',2412,122,2528,252],
+    ['redbull',72,128,188,252],['buchanans',260,130,441,254],['buchanans',464,130,648,254],
+    ['old-parr',670,130,858,254],['old-parr',878,130,1062,254],
+    ['red-label',1090,124,1212,254],['red-label',1268,124,1390,254],
+    ['gin-rocks-1l',1436,128,1578,254],['campari-998',1622,126,1810,254],['mansao',1848,130,2002,254],['mansao',2032,130,2188,254],
+    ['mansao',2220,130,2376,254],['monster',2412,122,2528,252],
     ['kislla-tradicional',2122,295,2212,432],['kislla-red-fruits',2214,295,2302,432],['vinho-campo-largo',2110,472,2226,582],
     ['batata-keleek',2114,612,2254,700],['keleek',2256,612,2522,700],['lamen-galinha-caipira',2120,722,2225,802],
     ['lamen-carne',2227,722,2325,802],['cup-carne-defumada',2328,722,2387,802],
     ['cup-galinha-caipira',2388,722,2447,802],['cup-galinha-picante',2448,722,2507,802],
-    ['camelinho',2112,826,2320,938],['cantina',2321,820,2427,938],['cantina-15',2428,820,2512,938],['mansao',2248,962,2514,1132],
+    ['camelinho',2112,826,2320,938],['cantina',2321,820,2427,938],['cantina-15',2428,820,2512,938],['carvao-3kg',2250,990,2372,1134],['copo-700ml',2378,1018,2516,1134],
     /* ainda não cadastrados: "~nome" procura pelo nome do produto; quando for cadastrado, o ponto passa a funcionar sozinho */
     ['spaten',722,808,821,888],['~presidente',2226,472,2298,582],['~jamel',2118,966,2242,1132],
-    ['~bala|jujuba|pirulito',2310,318,2505,432],['~chocolate|bombom|baton',2418,486,2512,582]
+    ['doritos',2312,338,2379,432],['cheetos-requeijao',2380,338,2446,432],['cheetos-parmesao',2447,338,2516,432],['leite-piracanjuba-1l',2304,486,2422,582],['bolacha-mousse',2423,486,2514,582]
   ];
   /* PAREDE DA DIREITA (15/12/2026, v7): estante melhorada pelo cliente (maior), com a estante preta de LED da foto real
      chegando no canto esquerdo, troféu real nítido, fotos reais dos produtos nos nichos, placa de proibição e rodapé.
      [id, x0, y0, x1, y1, 1] — o 1 no fim diz que o ponto é da parede da direita. */
-  var FOTO2 = 'assets/img/ui/parede-dir-v7';
+  var FOTO2 = 'assets/img/ui/parede-dir-v9';   /* v8 (22/12/2026): freezer 065 Gelo sob a placa e freezer do gelo 3 kg com a porta aberta */
   var SPOTS2 = [
     ['ess-zomo-alphis',798,354,879,466,1],['ess-ziggy-menta',981,354,1064,466,1],['ess-ziggy-yogurt',1169,354,1249,466,1],['ess-ziggy-uva',1352,354,1432,466,1],
-    ['ess-zomo-strong-mint',1540,354,1620,466,1],['rothmans-silver',891,487,951,610,1],['rothmans-red',987,487,1047,610,1],['ny-azul',1085,487,1146,610,1],
+    ['ess-zomo-strong-mint',1540,354,1620,466,1],['ess-ziggy-fruti',1726,354,1812,466,1],['rothmans-silver',891,487,951,610,1],['rothmans-red',987,487,1047,610,1],['ny-azul',1085,487,1146,610,1],
     ['palheiro-santropez',1188,487,1249,610,1],['rothmans-blue',1325,487,1386,610,1],['rothmans-azul',1424,487,1484,610,1],['marlboro-gold',1520,487,1581,610,1],
     ['marlboro-forest',1623,487,1684,610,1],['marlboro-melancia',892,625,952,751,1],['marlboro-blue',989,625,1050,751,1],['marlboro-red',1086,625,1147,751,1],
     ['lucky-double',1188,625,1249,751,1],['carlton',1327,625,1388,751,1],['kent-blue',1426,625,1487,751,1],['kent-prata',1523,625,1584,751,1],
     ['kent-red',1625,625,1686,751,1],['camelinho',757,484,832,610,1],['catuaba',757,625,832,755,1],['seda',751,769,839,880,1],
     ['carvao-narguile',749,888,841,963,1],['prudence-morango',1747,498,1837,610,1],['prudence-uva',1747,636,1837,757,1],['prudence',1746,765,1838,882,1],
-    ['seda',1733,896,1847,965,1],['halls',888,786,1269,849,1],['halls',1314,786,1689,849,1],['trident',890,874,1266,954,1],
-    ['trident',1314,874,1412,954,1],['~pirulito',1439,864,1540,957,1],['~bala|jujuba',1570,882,1675,957,1],['ess-adalya-love66',780,976,872,1098,1],
+    ['seda-unidade',1733,892,1847,965,1],['halls',888,786,1269,849,1],['halls',1314,786,1689,849,1],['trident',890,874,1266,954,1],
+    ['trident',1314,874,1412,954,1],['bic-grande',1439,884,1520,957,1],['bic-pequeno',1521,884,1597,957,1],['fosforo',1598,884,1688,957,1],['ess-adalya-love66',780,976,872,1098,1],
     ['ess-ziggy-banana',969,976,1056,1098,1],['ess-ziggy-melancia',1158,976,1248,1098,1],['ess-ziggy-frutas-roxas',1349,976,1435,1098,1],['ess-ziggy-goiaba',1541,976,1628,1098,1],
-    ['papel-aluminio',1719,976,1827,1098,1]
+    ['papel-aluminio',1719,976,1827,1098,1],
+    /* freezers (22/12/2026) */
+    ['gelo-sab-maracuja',326,505,414,704,1],['gelo-sab-morango',418,505,504,704,1],['gelo-sab-melancia',507,505,596,704,1],['gelo-sab-limao',326,711,414,906,1],['gelo-sab-maca-verde',418,711,504,906,1],['gelo-sab-agua-de-coco',507,711,596,906,1],['gelo-sab-cozumel',326,912,414,1117,1],['gelo-sab-tadala',418,912,504,1117,1],['gelo-sab-ice-brisa',507,912,596,1117,1],['gelo-3kg',1986,481,2269,1130,1]
 
   ];
   SPOTS2.forEach(function (s) { SPOTS.push(s); });
@@ -666,10 +670,10 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
   }
   function parede2() {
     return '<div class="kl-stage kl-dir">' +
-      '<img class="kl-bg" src="' + FOTO2 + '-1600.webp?v=7" srcset="' + FOTO2 + '-1000.webp?v=7 1000w, ' + FOTO2 + '-1170.webp?v=7 1170w, ' + FOTO2 + '-1600.webp?v=7 1600w, ' + FOTO2 + '.webp?v=7 2576w, ' + FOTO2 + '-3840.webp?v=7 3840w" ' +
+      '<img class="kl-bg" src="' + FOTO2 + '-1600.webp?v=9" srcset="' + FOTO2 + '-1000.webp?v=9 1000w, ' + FOTO2 + '-1170.webp?v=9 1170w, ' + FOTO2 + '-1600.webp?v=9 1600w, ' + FOTO2 + '.webp?v=9 2576w, ' + FOTO2 + '-3840.webp?v=9 3840w" ' +
         'sizes="(max-width:760px) 850px, 1170px" width="2576" height="1288" decoding="async" ' +
-        'alt="Parede da direita da K10: tabacaria, balas, chicletes e preservativos">' +
-      '<div class="kl-spots">' + spotsHTML(1) + '</div>' +
+        'alt="Parede da direita da K10: tabacaria, balas, chicletes, preservativos e os freezers de gelo saborizado e gelo 3 kg">' +
+      '<div class="kl-frio" aria-hidden="true">' + [[-6,0,-26],[10,1.1,14],[24,2.2,-10],[2,3.3,30],[18,4.4,-34]].map(function (f) { return '<i style="--x:' + f[0] + '%;--a:-' + f[1] + 's;--d:' + f[2] + '%"></i>'; }).join('') + '</div><div class="kl-spots">' + spotsHTML(1) + '</div>' +
       '<button type="button" class="kl-tv larga" hidden><span class="kl-tv-luz"></span><span class="kl-tv-mon"><span class="kl-tv-tela"></span></span></button></div>';
   }
   function build() {
@@ -678,7 +682,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     wrap.innerHTML =
       '<div class="kl-trilho"><section class="kl" aria-label="Loja K10: escolha os produtos na foto">' +
         '<div class="kl-view"><div class="kl-cam"><div class="kl-piso" aria-hidden="true"></div><div class="kl-teto" aria-hidden="true"></div><div class="kl-stage kl-frente">' +
-          '<img class="kl-bg" src="' + FOTO + '-1600.webp?v=t15" srcset="' + FOTO + '-1000.webp?v=t15 1000w, ' + FOTO + '-1600.webp?v=t15 1600w, ' + FOTO + '.webp?v=t15 2576w, ' + FOTO + '-3840.webp?v=t15 3840w" ' +
+          '<img class="kl-bg" src="' + FOTO + '-1600.webp?v=t16" srcset="' + FOTO + '-1000.webp?v=t16 1000w, ' + FOTO + '-1600.webp?v=t16 1600w, ' + FOTO + '.webp?v=t16 2576w, ' + FOTO + '-3840.webp?v=t16 3840w" ' +
             'sizes="(max-width:760px) 850px, 1170px" width="2576" height="1288" fetchpriority="high" decoding="async" ' +
             'alt="Distribuidora K10 por dentro: geladeiras e prateleiras com cervejas, refrigerantes, águas, energéticos, destilados e conveniência">' +
           '<div class="kl-spots">' + spotsHTML(0) + '</div>' +
@@ -1006,7 +1010,9 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     var ls = linhas(), sub = 0, fs = 0, tx = 0;
     try { sub = cartTotal(); } catch (e) {}
     try { fs = Number(DB.settings.freeShipping) || 0; tx = Number(DB.settings.fee) || 0; } catch (e) {}
-    var md = gMode(), feeE = sub < fs ? tx : 0, fee = md === 'entrega' ? feeE : 0;
+    var md = gMode(), feeE = sub < fs ? tx : 0;
+    try { if (window.K10Taxa && K10Taxa.ativa()) feeE = K10Taxa.fee('entrega'); } catch (e) {}
+    var fee = md === 'entrega' ? feeE : 0;
     return { ls: ls, sub: sub, fs: fs, tx: tx, feeE: feeE, fee: fee, md: md, tot: sub + fee, falta: md === 'entrega' && fs ? Math.max(0, fs - sub) : 0 };
   }
   function cxLayout() {
@@ -1043,8 +1049,8 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     var trilha = '<ol class="kl-cx-trilha" style="--pct:' + ((de - 1) / (N - 1) * 100) + '%;--n:' + N + '"><li class="kl-cx-fio" aria-hidden="true"><b></b></li>' + nos + '</ol>';
 
     /* 1 · receber */
-    var chipE = c.feeE ? '<span class="kl-cx-chip">' + R$(c.feeE) + '</span>' : '<span class="kl-cx-chip livre">Grátis</span>';
-    var subE = c.fs ? (c.feeE ? 'Grátis acima de ' + R$(c.fs) + '.' : 'Seu pedido ganhou frete grátis 🎉') : 'Pediu, chegou gelada!';
+    var chipE = (window.K10Taxa && K10Taxa.ativa()) ? K10Taxa.chip() : c.feeE ? '<span class="kl-cx-chip">' + R$(c.feeE) + '</span>' : '<span class="kl-cx-chip livre">Grátis</span>';
+    var subE = (window.K10Taxa && K10Taxa.ativa()) ? K10Taxa.subEntrega() : c.fs ? (c.feeE ? 'Grátis acima de ' + R$(c.fs) + '.' : 'Seu pedido ganhou frete grátis 🎉') : 'Pediu, chegou gelada!';
     var ender = '';
     try { ender = DB.settings.address || ''; } catch (e) {}
     var nota1 = md === 'retirada' ? '📍 Retire na K10: ' + e_(ender)
@@ -1134,7 +1140,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
 
     var btnFim = fechada
       ? '<button type="button" class="kl-cx-btn fim" disabled>🔴 Loja fechada no momento</button>'
-      : '<button type="button" class="kl-cx-btn fim" data-kc="enviar">' + (ag ? 'Confirmar e pagar' : 'Confirmar pedido') + ' · ' + R$(c.tot) + '</button>';
+      : '<button type="button" class="kl-cx-btn fim" data-kc="enviar">' + (ag ? 'Confirmar e pagar' : 'Confirmar pedido') + ' · <span data-k10tot="' + c.sub + '">' + R$(c.tot) + '</span></button>';
     var rotProx = passo < N ? 'Ir para ' + ps[passo][1] + ' ›' : '';
     if (ps[passo - 1][0] === 'conta' && !cu) rotProx = cxContaModo === 'entrar' ? 'Entrar e continuar ›' : 'Criar conta e continuar ›';
     var nav = '<div class="kl-cx-nav">' +
@@ -1158,6 +1164,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     }).join('');
     var linhaTaxa = md === 'retirada'
       ? '<span>Retirada na loja <b class="g">Grátis</b></span>'
+      : (window.K10Taxa && K10Taxa.ativa()) ? '<span>Entrega <b data-k10taxa="1">' + K10Taxa.texto() + '</b></span>'
       : '<span>Entrega <b' + (c.fee ? '>' + R$(c.fee) : ' class="g">Grátis') + '</b></span>';
     var barra = c.falta > 0 && c.fs ? '<div class="kl-cx-frete"><i style="width:' + Math.min(100, Math.round(c.sub / c.fs * 100)) + '%"></i></div>' : '';
     var maisTx = c.falta > 0
@@ -1185,7 +1192,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
               '<ul class="kl-cx-itens">' + itens + '</ul>' +
               barra +
               '<div class="kl-cx-tot"><span class="kl-cx-sub"><span>Produtos <b>' + R$(c.sub) + '</b></span>' + linhaTaxa + '</span>' +
-                '<span class="kl-cx-tv"><small>Total</small><b>' + R$(c.tot) + '</b></span></div>' +
+                '<span class="kl-cx-tv"><small>Total</small><b data-k10tot="' + c.sub + '">' + R$(c.tot) + '</b></span></div>' +
             '</div>' +
             '<button type="button" class="kl-cx-mais" data-kc="voltar">' +
               '<span class="kl-cx-mic" aria-hidden="true">+</span>' +
@@ -1856,7 +1863,11 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
 .kl-tv-vidro{position:absolute;inset:0;z-index:4;pointer-events:none;display:block;
   background:linear-gradient(118deg,rgba(255,255,255,.14) 0,rgba(255,255,255,.04) 26%,transparent 27%,transparent 100%)}
 /* tela larga na parede da estante (horizontal) */
-.kl-tv.larga{left:74.38%;top:26.01%;width:20.57%;height:23.14%}
+.kl-tv.larga{left:75.4%;top:2.4%;width:18.5%;height:20.8%}
+.kl-frio{position:absolute;left:73.5%;top:52%;width:21%;height:48%;overflow:hidden;pointer-events:none;z-index:1}
+.kl-frio i{position:absolute;left:var(--x);top:0;width:52%;height:62%;border-radius:50%;opacity:0;background:radial-gradient(closest-side,rgba(240,250,255,.62),rgba(232,246,255,.26) 55%,rgba(232,246,255,0));animation:klFrio 5.5s linear var(--a) infinite;will-change:transform,opacity}
+@keyframes klFrio{0%{transform:translate(0,-12%) scale(.55,.5);opacity:0}22%{opacity:.8}65%{opacity:.6}100%{transform:translate(var(--d),86%) scale(1.5,.62);opacity:0}}
+@media (prefers-reduced-motion:reduce){.kl-frio{display:none}}
 .kl-tv.larga .kl-tv-mon{padding:2.2% 2.2% 3.6%;border-radius:6px}
 .kl-tv.larga .kl-tv-mon::after{bottom:1.2%;width:6%;height:1.2%}
 .kl-tv.larga .kl-tv-luz{left:-22%;right:-22%;top:-30%;bottom:-30%;opacity:.42}
@@ -2030,7 +2041,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     nitTimer = 0;
     if (!wrap || !wrap.isConnected) return;
     var dpr = Math.min(window.devicePixelRatio || 1, 2), liga = !estreito() && !RM;
-    [['.kl-frente', FOTO, 't15', [1000, 1600, 2576, 3840]], ['.kl-dir', FOTO2, '7', [1000, 1170, 1600, 2576, 3840]]].forEach(function (p) {
+    [['.kl-frente', FOTO, 't16', [1000, 1600, 2576, 3840]], ['.kl-dir', FOTO2, '9', [1000, 1170, 1600, 2576, 3840]]].forEach(function (p) {
       var st = wrap.querySelector(p[0]); if (!st) return;
       var img = st.querySelector('img.kl-bg'), cv = st.querySelector('canvas.kl-cv');
       if (!liga) { if (cv) cv.style.display = 'none'; if (img) img.style.visibility = ''; return; }
@@ -2120,9 +2131,11 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     var _rgCx = renderGate;
     renderGate = function () {
       var st = ''; try { st = gateStep; } catch (e) {}
-      if (st === 'who' || st === 'client') { try { finishGate('home'); return; } catch (e) {} }
+      if (st === 'terms' || st === 'minor' || st === 'who' || st === 'client') { try { finishGate('home'); return; } catch (e) {} }
       return _rgCx.apply(this, arguments);
     };
+    /* 19/12/2026: sem idade na entrada; a data de nascimento fica só na criação da conta */
+    try { if (gateStep !== 'done') renderGate(); } catch (e) {}
   }
   document.addEventListener('click', function (ev) {
     var b = ev.target.closest && ev.target.closest('[data-kl="caixa"]');

@@ -2,7 +2,7 @@
 
 - 23 produtos com estoque que não apareciam na vitrine entraram na foto. Prateleira de cima refeita (whiskys, gin, Campari, Mansão).
 - `vitrine-loja.js` do servidor = a versão de 22/12 (freezers de gelo) + as trocas de `ferramentas/vitrine-t16-trocas.json`.
-  O `vitrine-loja.js` deste ramo é o de 19/12 e NÃO tem os freezers: não copiar por cima do servidor.
+  O `vitrine-loja.js` deste ramo é o publicado em 22/12 à noite (igual ao servidor).
 - Pack Budweiser saiu da foto a pedido (continua no catálogo).
 
 ---
