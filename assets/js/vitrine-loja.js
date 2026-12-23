@@ -75,7 +75,7 @@
   /* PAREDE DA DIREITA (15/12/2026, v7): estante melhorada pelo cliente (maior), com a estante preta de LED da foto real
      chegando no canto esquerdo, troféu real nítido, fotos reais dos produtos nos nichos, placa de proibição e rodapé.
      [id, x0, y0, x1, y1, 1] — o 1 no fim diz que o ponto é da parede da direita. */
-  var FOTO2 = 'assets/img/ui/parede-dir-v10';   /* v8 (22/12/2026): freezer 065 Gelo sob a placa e freezer do gelo 3 kg com a porta aberta */
+  var FOTO2 = 'assets/img/ui/parede-dir-v11';   /* v8 (22/12/2026): freezer 065 Gelo sob a placa e freezer do gelo 3 kg com a porta aberta */
   var SPOTS2 = [
     ['ess-zomo-alphis',753,362,901,466,1],['ess-ziggy-menta',948,362,1096,466,1],['ess-ziggy-yogurt',1133,362,1281,466,1],['ess-ziggy-uva',1317,362,1465,466,1],
     ['ess-zomo-strong-mint',1506,362,1654,466,1],['ess-ziggy-fruti',1693,362,1841,466,1],['rothmans-silver',878,498,959,608,1],['rothmans-red',983,498,1064,608,1],
@@ -670,7 +670,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
   }
   function parede2() {
     return '<div class="kl-stage kl-dir">' +
-      '<img class="kl-bg" src="' + FOTO2 + '-1600.webp?v=10" srcset="' + FOTO2 + '-1000.webp?v=10 1000w, ' + FOTO2 + '-1170.webp?v=10 1170w, ' + FOTO2 + '-1600.webp?v=10 1600w, ' + FOTO2 + '.webp?v=10 2576w, ' + FOTO2 + '-3840.webp?v=10 3840w" ' +
+      '<img class="kl-bg" src="' + FOTO2 + '-1600.webp?v=11" srcset="' + FOTO2 + '-1000.webp?v=11 1000w, ' + FOTO2 + '-1170.webp?v=11 1170w, ' + FOTO2 + '-1600.webp?v=11 1600w, ' + FOTO2 + '.webp?v=11 2576w, ' + FOTO2 + '-3840.webp?v=11 3840w" ' +
         'sizes="(max-width:760px) 850px, 1170px" width="2576" height="1288" decoding="async" ' +
         'alt="Parede da direita da K10: tabacaria, balas, chicletes, preservativos e os freezers de gelo saborizado e gelo 3 kg">' +
       '<div class="kl-frio" aria-hidden="true">' + [[-6,0,-26],[10,1.1,14],[24,2.2,-10],[2,3.3,30],[18,4.4,-34]].map(function (f) { return '<i style="--x:' + f[0] + '%;--a:-' + f[1] + 's;--d:' + f[2] + '%"></i>'; }).join('') + '</div><div class="kl-spots">' + spotsHTML(1) + '</div>' +
@@ -2041,7 +2041,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     nitTimer = 0;
     if (!wrap || !wrap.isConnected) return;
     var dpr = Math.min(window.devicePixelRatio || 1, 2), liga = !estreito() && !RM;
-    [['.kl-frente', FOTO, 't16', [1000, 1600, 2576, 3840]], ['.kl-dir', FOTO2, '10', [1000, 1170, 1600, 2576, 3840]]].forEach(function (p) {
+    [['.kl-frente', FOTO, 't16', [1000, 1600, 2576, 3840]], ['.kl-dir', FOTO2, '11', [1000, 1170, 1600, 2576, 3840]]].forEach(function (p) {
       var st = wrap.querySelector(p[0]); if (!st) return;
       var img = st.querySelector('img.kl-bg'), cv = st.querySelector('canvas.kl-cv');
       if (!liga) { if (cv) cv.style.display = 'none'; if (img) img.style.visibility = ''; return; }
