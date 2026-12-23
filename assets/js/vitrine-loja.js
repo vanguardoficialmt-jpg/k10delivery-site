@@ -75,19 +75,19 @@
   /* PAREDE DA DIREITA (15/12/2026, v7): estante melhorada pelo cliente (maior), com a estante preta de LED da foto real
      chegando no canto esquerdo, troféu real nítido, fotos reais dos produtos nos nichos, placa de proibição e rodapé.
      [id, x0, y0, x1, y1, 1] — o 1 no fim diz que o ponto é da parede da direita. */
-  var FOTO2 = 'assets/img/ui/parede-dir-v9';   /* v8 (22/12/2026): freezer 065 Gelo sob a placa e freezer do gelo 3 kg com a porta aberta */
+  var FOTO2 = 'assets/img/ui/parede-dir-v10';   /* v8 (22/12/2026): freezer 065 Gelo sob a placa e freezer do gelo 3 kg com a porta aberta */
   var SPOTS2 = [
-    ['ess-zomo-alphis',798,354,879,466,1],['ess-ziggy-menta',981,354,1064,466,1],['ess-ziggy-yogurt',1169,354,1249,466,1],['ess-ziggy-uva',1352,354,1432,466,1],
-    ['ess-zomo-strong-mint',1540,354,1620,466,1],['ess-ziggy-fruti',1726,354,1812,466,1],['rothmans-silver',891,487,951,610,1],['rothmans-red',987,487,1047,610,1],['ny-azul',1085,487,1146,610,1],
-    ['palheiro-santropez',1188,487,1249,610,1],['rothmans-blue',1325,487,1386,610,1],['rothmans-azul',1424,487,1484,610,1],['marlboro-gold',1520,487,1581,610,1],
-    ['marlboro-forest',1623,487,1684,610,1],['marlboro-melancia',892,625,952,751,1],['marlboro-blue',989,625,1050,751,1],['marlboro-red',1086,625,1147,751,1],
-    ['lucky-double',1188,625,1249,751,1],['carlton',1327,625,1388,751,1],['kent-blue',1426,625,1487,751,1],['kent-prata',1523,625,1584,751,1],
-    ['kent-red',1625,625,1686,751,1],['camelinho',757,484,832,610,1],['catuaba',757,625,832,755,1],['seda',751,769,839,880,1],
-    ['carvao-narguile',749,888,841,963,1],['prudence-morango',1747,498,1837,610,1],['prudence-uva',1747,636,1837,757,1],['prudence',1746,765,1838,882,1],
-    ['seda-unidade',1733,892,1847,965,1],['halls',888,786,1269,849,1],['halls',1314,786,1689,849,1],['trident',890,874,1266,954,1],
-    ['trident',1314,874,1412,954,1],['bic-grande',1439,884,1520,957,1],['bic-pequeno',1521,884,1597,957,1],['fosforo',1598,884,1688,957,1],['ess-adalya-love66',780,976,872,1098,1],
-    ['ess-ziggy-banana',969,976,1056,1098,1],['ess-ziggy-melancia',1158,976,1248,1098,1],['ess-ziggy-frutas-roxas',1349,976,1435,1098,1],['ess-ziggy-goiaba',1541,976,1628,1098,1],
-    ['papel-aluminio',1719,976,1827,1098,1],
+    ['ess-zomo-alphis',753,362,901,466,1],['ess-ziggy-menta',948,362,1096,466,1],['ess-ziggy-yogurt',1133,362,1281,466,1],['ess-ziggy-uva',1317,362,1465,466,1],
+    ['ess-zomo-strong-mint',1506,362,1654,466,1],['ess-ziggy-fruti',1693,362,1841,466,1],['rothmans-silver',878,498,959,608,1],['rothmans-red',983,498,1064,608,1],
+    ['ny-azul',1087,498,1168,608,1],['palheiro-santropez',1192,498,1273,608,1],['rothmans-blue',1311,498,1392,608,1],['rothmans-azul',1414,498,1495,608,1],
+    ['marlboro-gold',1517,498,1598,608,1],['marlboro-forest',1620,498,1701,608,1],['marlboro-melancia',878,640,959,750,1],['marlboro-blue',983,640,1064,750,1],
+    ['marlboro-red',1087,640,1168,750,1],['lucky-double',1192,640,1273,750,1],['carlton',1311,640,1392,750,1],['kent-blue',1414,640,1495,750,1],
+    ['kent-prata',1517,640,1598,750,1],['kent-red',1620,640,1701,750,1],['camelinho',741,494,841,606,1],['catuaba',741,634,841,752,1],
+    ['seda',742,778,840,876,1],['carvao-narguile',736,903,846,957,1],['prudence-morango',1751,494,1832,606,1],['prudence-uva',1751,636,1832,752,1],
+    ['prudence',1751,770,1832,876,1],['seda-unidade',1743,896,1842,957,1],['halls',880,772,1270,845,1],['halls',1314,772,1697,845,1],
+    ['trident',884,884,1268,951,1],['trident',1309,884,1413,951,1],['bic-grande',1420,880,1520,952,1],['bic-pequeno',1530,896,1620,952,1],
+    ['fosforo',1628,868,1704,952,1],['ess-adalya-love66',745,990,893,1095,1],['ess-ziggy-banana',935,990,1083,1095,1],['ess-ziggy-melancia',1126,990,1274,1095,1],
+    ['ess-ziggy-frutas-roxas',1317,990,1465,1095,1],['ess-ziggy-goiaba',1513,990,1661,1095,1],['papel-aluminio',1716,988,1830,1095,1],
     /* freezers (22/12/2026) */
     ['gelo-sab-maracuja',326,505,414,704,1],['gelo-sab-morango',418,505,504,704,1],['gelo-sab-melancia',507,505,596,704,1],['gelo-sab-limao',326,711,414,906,1],['gelo-sab-maca-verde',418,711,504,906,1],['gelo-sab-agua-de-coco',507,711,596,906,1],['gelo-sab-cozumel',326,912,414,1117,1],['gelo-sab-tadala',418,912,504,1117,1],['gelo-sab-ice-brisa',507,912,596,1117,1],['gelo-3kg',1986,481,2269,1130,1]
 
@@ -670,7 +670,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
   }
   function parede2() {
     return '<div class="kl-stage kl-dir">' +
-      '<img class="kl-bg" src="' + FOTO2 + '-1600.webp?v=9" srcset="' + FOTO2 + '-1000.webp?v=9 1000w, ' + FOTO2 + '-1170.webp?v=9 1170w, ' + FOTO2 + '-1600.webp?v=9 1600w, ' + FOTO2 + '.webp?v=9 2576w, ' + FOTO2 + '-3840.webp?v=9 3840w" ' +
+      '<img class="kl-bg" src="' + FOTO2 + '-1600.webp?v=10" srcset="' + FOTO2 + '-1000.webp?v=10 1000w, ' + FOTO2 + '-1170.webp?v=10 1170w, ' + FOTO2 + '-1600.webp?v=10 1600w, ' + FOTO2 + '.webp?v=10 2576w, ' + FOTO2 + '-3840.webp?v=10 3840w" ' +
         'sizes="(max-width:760px) 850px, 1170px" width="2576" height="1288" decoding="async" ' +
         'alt="Parede da direita da K10: tabacaria, balas, chicletes, preservativos e os freezers de gelo saborizado e gelo 3 kg">' +
       '<div class="kl-frio" aria-hidden="true">' + [[-6,0,-26],[10,1.1,14],[24,2.2,-10],[2,3.3,30],[18,4.4,-34]].map(function (f) { return '<i style="--x:' + f[0] + '%;--a:-' + f[1] + 's;--d:' + f[2] + '%"></i>'; }).join('') + '</div><div class="kl-spots">' + spotsHTML(1) + '</div>' +
@@ -2041,7 +2041,7 @@ html #app .kl-cx .kl-cx-box .kl-cx-f input:not([type=checkbox]):not([type=radio]
     nitTimer = 0;
     if (!wrap || !wrap.isConnected) return;
     var dpr = Math.min(window.devicePixelRatio || 1, 2), liga = !estreito() && !RM;
-    [['.kl-frente', FOTO, 't16', [1000, 1600, 2576, 3840]], ['.kl-dir', FOTO2, '9', [1000, 1170, 1600, 2576, 3840]]].forEach(function (p) {
+    [['.kl-frente', FOTO, 't16', [1000, 1600, 2576, 3840]], ['.kl-dir', FOTO2, '10', [1000, 1170, 1600, 2576, 3840]]].forEach(function (p) {
       var st = wrap.querySelector(p[0]); if (!st) return;
       var img = st.querySelector('img.kl-bg'), cv = st.querySelector('canvas.kl-cv');
       if (!liga) { if (cv) cv.style.display = 'none'; if (img) img.style.visibility = ''; return; }
