@@ -1,3 +1,16 @@
+# 26/12/2026 — finalizar fácil no celular (PRONTO, AINDA NÃO PUBLICADO)
+
+- Arquivo novo `assets/js/finalizar-facil.js` (só celular, até 760 px; no computador nada muda). Não altera o `vitrine-loja.js`.
+- Motivo: a barra de baixo e a `#k10Barra` ("VER CARRINHO") cobriam o botão de seguir; só sobravam os números 1, 2, 3.
+- Tem: tela cheia, um botão verde dizendo a próxima etapa, "Complete seu pedido" (lista `COM`), "Leve também por pouco" no
+  pagamento (lista `BARATOS`, com o total novo), aviso do mínimo de R$ 15 e do ponto no mapa já na etapa certa.
+- Para publicar: 1) cópia do `index.html` do servidor; 2) enviar `assets/js/finalizar-facil.js`; 3) no `index.html` DO SERVIDOR
+  acrescentar, depois do `celular-novo.js`, a linha `<script src="assets/js/finalizar-facil.js?v=1"></script>`.
+  Não subir o `index.html` deste ramo por cima: o do servidor pode ter mudanças depois de 22/12 (ex.: tag do Google).
+- Conferir no celular depois: mapa e taxa de entrega, Pix/cartão e o botão "Termos de uso" (na prévia o mapa não carrega).
+- Para desligar: tirar essa linha do `index.html`.
+
+---
 # 22/12/2026 — vitrine completa (loja-k10-t16 + parede-dir-v9)
 
 - 23 produtos com estoque que não apareciam na vitrine entraram na foto. Prateleira de cima refeita (whiskys, gin, Campari, Mansão).
