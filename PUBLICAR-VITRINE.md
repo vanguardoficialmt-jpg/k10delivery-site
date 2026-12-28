@@ -1,3 +1,14 @@
+# 27/12/2026 — finalizar no computador (PRONTO, AINDA NÃO PUBLICADO)
+
+- Arquivo novo `assets/js/finalizar-pc.js` (só no caixa da parede vermelha, no computador; no celular nada muda). Não altera o `vitrine-loja.js`.
+- Tem: caixa na parede vermelha inteira, fotos maiores e sem corte, rodapé com total e botão verde da próxima etapa,
+  "Aproveite e leve também" no pagamento (listas `COM` e `BARATOS`, só com estoque).
+- Para publicar: 1) cópia do `index.html` do servidor; 2) enviar `assets/js/finalizar-pc.js`; 3) no `index.html` DO SERVIDOR
+  acrescentar por último `<script src="assets/js/finalizar-pc.js?v=1"></script>`. Não subir o `index.html` deste ramo por cima.
+- Janela estreita (loja com menos de 980 px de largura) continua no caixa antigo.
+- Para desligar: tirar essa linha do `index.html`.
+
+---
 # 26/12/2026 — finalizar fácil no celular (PRONTO, AINDA NÃO PUBLICADO)
 
 - Arquivo novo `assets/js/finalizar-facil.js` (só celular, até 760 px; no computador nada muda). Não altera o `vitrine-loja.js`.
