@@ -199,6 +199,8 @@
     R + '.kl-cx-inf .kl-cx-in{font-size:1.06em}' + R + '.kl-cx-un{flex:0 0 auto;color:#6a5f61}',
     R + '.kl-cx-q{grid-column:2;justify-self:start}' + R + '.kl-cx-q button{width:1.9em;height:1.75em}' + R + '.kl-cx-q b{min-width:1.4em;font-size:1em}',
     R + '.kl-cx-iv{grid-column:3;font-size:1.12em;font-weight:800}',
+    /* aviso do pedido mínimo (pedido-minimo.js): uma linha fina para não espremer os produtos */
+    R + '.k10-min{margin:0;padding:.35em .6em;border-radius:.5em;font-size:.76em;line-height:1.25}' + R + '.k10-min.ok{padding:0;border:0;background:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     R + '.kl-cx-tv{display:none}' + R + '.kl-cx-tot{display:block}' + R + '.kl-cx-sub{flex-direction:row;justify-content:space-between;gap:.8em;font-size:.84em}',
     R + '.kl-cx-mais{padding:.32em .6em}' + R + '.kl-cx-mais small{display:none}',
     /* rodapé */
